@@ -278,6 +278,17 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 		}
 	}
 
+	// AI auto-reply final safety net — mirrors the DND check above. ai_worker
+	// only checks conv.AIEnabled once, at the top of handleMessage, before the
+	// LLM call and before this job is even queued; a staff member can flip AI
+	// off on the conversation any time between that check and this job being
+	// dispatched. Re-check right here, immediately before sending, so a reply
+	// generated while AI was still on doesn't go out once it's been disabled.
+	if j.SourceKind == SourceAI && !conv.AIEnabled {
+		w.failJob(ctx, j, "ai_enabled=false — automated send blocked", true)
+		return
+	}
+
 	channel, err := w.repo.GetChannelByID(ctx, j.StudioID, conv.ChannelAccountID)
 	if err != nil {
 		w.failJob(ctx, j, "channel lookup: "+err.Error(), true) // dead — channel deleted

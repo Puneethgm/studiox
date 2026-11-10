@@ -1482,6 +1482,14 @@ func (h *Handler) setConversationAI(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
 		return
 	}
+	// Turning AI off should also stop anything already queued moments before
+	// the toggle — otherwise a reply queued just before this request still
+	// goes out. Best-effort: the toggle itself already succeeded above.
+	if !body.Enabled {
+		if _, err := h.svc.repo.CancelPendingAIJobsForConversation(r.Context(), studioID, id); err != nil {
+			slog.Error("cancel pending ai jobs after ai disabled", "conversation", id, "err", err)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"enabled": body.Enabled})
 }
 

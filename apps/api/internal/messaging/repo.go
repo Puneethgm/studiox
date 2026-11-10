@@ -2048,10 +2048,21 @@ func (r *Repo) ListPendingJobs(ctx context.Context, studioID uuid.UUID) ([]Pendi
 // for a conversation (e.g. queued autocontact follow-ups) so a lead who has
 // opted out doesn't receive any further scheduled messages. Returns the
 // number of jobs removed.
+//
+// Excludes a job ClaimOutboundBatch has already picked up: claiming bumps
+// next_attempt_at to ~1 minute out (see that function) without changing
+// status, so a job mid-send is still 'pending' in this table. Deleting its
+// row out from under the in-flight worker doesn't stop the send — the
+// dispatch goroutine already has it in memory and sends regardless — it just
+// makes MarkOutboundSent's later UPDATE silently affect 0 rows, leaving a
+// real sent message with no outbound_jobs row to show for it (see the
+// 2026-11 BFT Jalan Ampang orphaned-escalation-message investigation). The
+// next_attempt_at <= now() filter leaves genuinely-still-queued jobs
+// cancellable while skipping ones currently being sent.
 func (r *Repo) CancelPendingJobsForConversation(ctx context.Context, studioID, conversationID uuid.UUID) (int, error) {
 	tag, err := r.pool.Exec(ctx, `
 		DELETE FROM outbound_jobs
-		WHERE studio_id = $1 AND conversation_id = $2 AND status = 'pending'
+		WHERE studio_id = $1 AND conversation_id = $2 AND status = 'pending' AND next_attempt_at <= now()
 	`, studioID, conversationID)
 	if err != nil {
 		return 0, fmt.Errorf("cancel pending jobs: %w", err)
@@ -2063,14 +2074,35 @@ func (r *Repo) CancelPendingJobsForConversation(ctx context.Context, studioID, c
 // Actions job for a conversation, but never a studio_user-sourced one — so a staff member's
 // manual reply cancels any stale follow-up/nudge without touching their own just-enqueued
 // reply. Returns the number of jobs removed.
+//
+// See CancelPendingJobsForConversation's doc comment for why next_attempt_at
+// <= now() is required: without it, this can delete a job a worker already
+// claimed and is actively sending, orphaning the resulting message.
 func (r *Repo) CancelPendingAutomatedJobsForConversation(ctx context.Context, studioID, conversationID uuid.UUID) (int, error) {
 	tag, err := r.pool.Exec(ctx, `
 		DELETE FROM outbound_jobs
-		WHERE studio_id = $1 AND conversation_id = $2 AND status = 'pending'
+		WHERE studio_id = $1 AND conversation_id = $2 AND status = 'pending' AND next_attempt_at <= now()
 		  AND source_kind IN ('automation', 'ai')
 	`, studioID, conversationID)
 	if err != nil {
 		return 0, fmt.Errorf("cancel pending automated jobs: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// CancelPendingAIJobsForConversation deletes every still-queued (not yet
+// claimed by a worker — see CancelPendingJobsForConversation) AI-sourced job
+// for a conversation. Called when a staff member turns AI auto-reply off for
+// a single conversation, so a reply already queued moments before the toggle
+// doesn't still go out. Returns the number of jobs removed.
+func (r *Repo) CancelPendingAIJobsForConversation(ctx context.Context, studioID, conversationID uuid.UUID) (int, error) {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM outbound_jobs
+		WHERE studio_id = $1 AND conversation_id = $2 AND status = 'pending' AND next_attempt_at <= now()
+		  AND source_kind = 'ai'
+	`, studioID, conversationID)
+	if err != nil {
+		return 0, fmt.Errorf("cancel pending ai jobs: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
 }
