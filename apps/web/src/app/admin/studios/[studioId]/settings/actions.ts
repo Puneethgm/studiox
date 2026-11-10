@@ -763,6 +763,83 @@ export async function deleteExternalLeadsSheet(studioId: string, sheetId: string
   return { ok: true };
 }
 
+export interface BirthdayTemplateData {
+  messageTemplate: string;
+  imageUrl: string;
+  // Local time-of-day (24h) messaging's BirthdaySendWorker waits for before
+  // dispatching an approved birthday message — evaluated in `timezone`
+  // (read-only here; it's the studio's existing availability timezone, not
+  // a separate setting). sendHour/sendMinute default to 9:00 server-side.
+  sendHour: number;
+  sendMinute: number;
+  timezone: string;
+}
+
+export interface BirthdayTemplateResult {
+  ok: boolean;
+  error?: string;
+  data?: BirthdayTemplateData;
+}
+
+// Dedicated endpoint (not part of updateStudioSettings's PATCH /me/studios/:id)
+// — mirrors the backend's narrow GetBirthdayTemplate/SetBirthdayTemplate
+// repo pair, same reasoning as trial_page_layout: keep this out of the giant
+// Update(...) signature.
+export async function getBirthdayTemplate(studioId: string): Promise<BirthdayTemplateResult> {
+  const cookieStore = await cookies();
+  const cookieHeader = cookieStore
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join('; ');
+
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/me/studios/${studioId}/birthday-template`, {
+      method: 'GET',
+      headers: {
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return { ok: true, data };
+  } catch (err: any) {
+    return { ok: false, error: err.message };
+  }
+}
+
+export async function saveBirthdayTemplate(
+  studioId: string,
+  data: BirthdayTemplateData,
+): Promise<UpdateStudioResult> {
+  const cookieStore = await cookies();
+  const cookieHeader = cookieStore
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join('; ');
+
+  const res = await fetch(`${API_BASE}/api/v1/me/studios/${studioId}/birthday-template`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      ...(await csrfHeader()),
+    },
+    body: JSON.stringify(data),
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    return { ok: false, error: body?.error || `HTTP ${res.status}`, code: body?.code };
+  }
+
+  revalidatePath(`/admin/studios/${studioId}/templates`);
+  return { ok: true };
+}
+
 export interface AIActiveHoursResult {
   ok: boolean;
   error?: string;

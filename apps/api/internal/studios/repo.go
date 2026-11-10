@@ -262,6 +262,82 @@ func (r *Repo) SetTrialPageLayout(ctx context.Context, studioID uuid.UUID, layou
 	return err
 }
 
+// BirthdayTemplate is a studio's customizable lead-birthday WhatsApp
+// message (+ optional image) plus the daily send-time window the
+// messaging.BirthdaySendWorker gates dispatch on — read/written as one
+// unit, same narrow dedicated-column approach as
+// GetTrialPageLayout/SetTrialPageLayout above rather than threading more
+// params through the giant Update(...) signature. SendHour/SendMinute are
+// local to Timezone (which is read-only here — it's just studios'
+// existing availability_timezone, reused rather than adding a second
+// per-studio timezone column; set it via the availability settings, not
+// this endpoint).
+type BirthdayTemplate struct {
+	MessageTemplate string `json:"messageTemplate"`
+	ImageURL        string `json:"imageUrl"`
+	SendHour        int    `json:"sendHour"`
+	SendMinute      int    `json:"sendMinute"`
+	Timezone        string `json:"timezone"`
+}
+
+func (r *Repo) GetBirthdayTemplate(ctx context.Context, studioID uuid.UUID) (*BirthdayTemplate, error) {
+	var t BirthdayTemplate
+	var tmpl, img, tz *string
+	var hour, minute *int
+	err := r.pool.QueryRow(ctx, `
+		SELECT birthday_message_template, birthday_message_image_url,
+		       birthday_send_hour, birthday_send_minute, availability_timezone
+		FROM studios WHERE id = $1
+	`, studioID).Scan(&tmpl, &img, &hour, &minute, &tz)
+	if err != nil {
+		return nil, err
+	}
+	if tmpl != nil {
+		t.MessageTemplate = *tmpl
+	}
+	if img != nil {
+		t.ImageURL = *img
+	}
+	t.SendHour = 9 // matches the migration's column default
+	if hour != nil {
+		t.SendHour = *hour
+	}
+	if minute != nil {
+		t.SendMinute = *minute
+	}
+	t.Timezone = "UTC"
+	if tz != nil && *tz != "" {
+		t.Timezone = *tz
+	}
+	return &t, nil
+}
+
+func (r *Repo) SetBirthdayTemplate(ctx context.Context, studioID uuid.UUID, messageTemplate, imageURL string, sendHour, sendMinute int) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE studios SET birthday_message_template = $2, birthday_message_image_url = $3,
+		       birthday_send_hour = $4, birthday_send_minute = $5, updated_at = now()
+		WHERE id = $1
+	`, studioID, nullIfEmptyStudios(messageTemplate), nullIfEmptyStudios(imageURL), sendHour, sendMinute)
+	if err != nil {
+		return fmt.Errorf("update birthday template: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// nullIfEmptyStudios stores an empty string as SQL NULL — mirrors the
+// nullIfEmpty helper used elsewhere in this codebase (e.g. leads/repo.go),
+// named distinctly here only to avoid colliding with any package-local
+// helper of the same bare name already in this file.
+func nullIfEmptyStudios(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 // GetInitialContactDelayMinutes returns how long the autocontact worker
 // should wait before sending a newly-created lead's initial WhatsApp
 // message. Read fresh on every call (not cached) since it's cheap and
@@ -329,7 +405,6 @@ func (r *Repo) SetStaffActiveWindowMinutes(ctx context.Context, studioID uuid.UU
 	`, studioID, minutes)
 	return err
 }
-
 
 // IncrementStaffReplyCount bumps the running counter of staff-authored
 // (source_kind='studio_user') outbound messages sent for a studio. Called

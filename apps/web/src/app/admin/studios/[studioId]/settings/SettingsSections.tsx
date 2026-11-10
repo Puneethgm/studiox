@@ -6,6 +6,7 @@ import type { Studio } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
 import { Input } from '@/components/ui/Input';
+import { readCSRFCookie } from '@/lib/api';
 import {
   updateStudioSettings,
   changeMyPassword,
@@ -79,7 +80,12 @@ async function uploadImage(studioId: string, file: File): Promise<string> {
   // Must be 'file' — the backend handler reads r.FormFile("file"); sending it as
   // 'image' made every upload here 400 before it ever reached S3/disk.
   formData.append('file', file);
-  const res = await fetch(`/api/v1/studios/${studioId}/social-posts/upload-image`, { method: 'POST', body: formData });
+  const token = readCSRFCookie();
+  const res = await fetch(`/api/v1/studios/${studioId}/social-posts/upload-image`, {
+    method: 'POST',
+    body: formData,
+    headers: token ? { 'X-CSRF-Token': token } : undefined,
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { error?: string } | null;
     throw new Error(body?.error ?? 'Upload failed');

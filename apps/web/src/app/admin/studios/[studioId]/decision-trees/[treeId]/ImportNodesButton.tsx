@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Upload, X, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { ApiError } from '@/lib/api';
+import { ApiError, readCSRFCookie } from '@/lib/api';
 
 interface ImportRowError {
   rowNum: number;
@@ -77,9 +77,10 @@ export function ImportNodesButton({
     formData.append('file', file);
 
     try {
+      const token = readCSRFCookie();
       const res = await fetch(
         `/api/v1/studios/${studioId}/decision-trees/${treeId}/nodes/import`,
-        { method: 'POST', body: formData, credentials: 'include' },
+        { method: 'POST', body: formData, credentials: 'include', headers: token ? { 'X-CSRF-Token': token } : undefined },
       );
       const body = await res.json().catch(() => null);
       if (!res.ok) {

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { FieldError, FieldHint, Label } from '@/components/ui/Label';
 import type { Studio } from '@/lib/types';
+import { readCSRFCookie } from '@/lib/api';
 import {
   changeMyPassword,
   updateStudioSettings,
@@ -872,7 +873,12 @@ export function SettingsForm({
                         try {
                           // 'file' — the backend reads r.FormFile("file"); 'image' 400s before upload.
                           const fd = new FormData(); fd.append('file', file);
-                          const res = await fetch(`/api/v1/studios/${studio.id}/social-posts/upload-image`, { method: 'POST', body: fd });
+                          const token = readCSRFCookie();
+                          const res = await fetch(`/api/v1/studios/${studio.id}/social-posts/upload-image`, {
+                            method: 'POST',
+                            body: fd,
+                            headers: token ? { 'X-CSRF-Token': token } : undefined,
+                          });
                           if (!res.ok) throw new Error('Upload failed');
                           // Endpoint returns { mediaUrl }, not { url }.
                           const { mediaUrl } = await res.json();

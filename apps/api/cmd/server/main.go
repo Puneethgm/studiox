@@ -441,6 +441,18 @@ func main() {
 	followupDigestWorker := leads.NewFollowupDigestWorker(leadsRepo, studiosRepo, mailer, frontendURL, log.With("component", "followup_digest"))
 	go followupDigestWorker.Run(rootCtx)
 
+	// Lead birthday reminders: one worker emails each studio a review
+	// digest the day before a lead's birthday (requires SMTP, same gate as
+	// followupDigestWorker); a separate worker (needs messaging's
+	// conversation/outbound machinery, so it lives in that package)
+	// dispatches whatever the owner has approved. Neither ever auto-sends
+	// an un-approved message.
+	birthdayApprovalWorker := leads.NewBirthdayApprovalWorker(leadsRepo, studiosRepo, mailer, frontendURL, log.With("component", "birthday_approval"))
+	go birthdayApprovalWorker.Run(rootCtx)
+
+	birthdaySendWorker := messaging.NewBirthdaySendWorker(leadsRepo, msgRepo, msgSvc, log.With("component", "birthday_send"))
+	go birthdaySendWorker.Run(rootCtx)
+
 	metaWebhook := messaging.NewMetaWebhookHandler(msgSvc,
 		cfg.Meta.WebhookVerifyToken, cfg.Meta.AppSecret,
 		log.With("component", "meta_webhook"))

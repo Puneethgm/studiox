@@ -570,6 +570,70 @@ func (s *Sender) SendFollowupDigest(toEmail, studioName string, items []Followup
 	return s.send(toEmail, subject, html)
 }
 
+// BirthdayApprovalItem is one pending lead-birthday approval shown in
+// SendBirthdayApprovalDigest.
+type BirthdayApprovalItem struct {
+	LeadName    string
+	MessageBody string // the exact message that will send once approved
+	ApprovalURL string // deep link to review/approve/edit/reject this one
+}
+
+// SendBirthdayApprovalDigest emails a studio a once-daily list of leads
+// whose birthday is tomorrow, each with a ready-to-send message awaiting
+// approval — see leads.BirthdayApprovalWorker, the only caller. A message
+// never auto-sends; the owner must approve (or edit/reject) every row via
+// approvalsLink before messaging.BirthdaySendWorker will dispatch it.
+// Never sent with an empty items list.
+func (s *Sender) SendBirthdayApprovalDigest(toEmail, studioName string, items []BirthdayApprovalItem, approvalsLink string) error {
+	var rows strings.Builder
+	for _, it := range items {
+		rows.WriteString(fmt.Sprintf(`
+            <tr>
+              <td style="padding:10px 0;border-top:1px solid #e4e4e7;">
+                <a href="%s" style="color:#18181b;font-weight:700;font-size:14px;text-decoration:none;">%s</a>
+                <p style="margin:4px 0 0;font-size:13px;color:#52525b;">%s</p>
+              </td>
+            </tr>`, it.ApprovalURL, htmlpkg.EscapeString(it.LeadName), htmlpkg.EscapeString(it.MessageBody)))
+	}
+
+	html := fmt.Sprintf(`<!doctype html>
+<html>
+<body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="padding:32px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;">
+        <tr><td>
+          <h1 style="margin:0 0 8px;font-size:20px;font-weight:800;color:#18181b;">🎂 Birthdays tomorrow</h1>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#52525b;">
+            <strong>%d</strong> lead%s at <strong>%s</strong> %s a birthday tomorrow. Review and approve each message below before it sends — nothing goes out until you do.
+          </p>
+
+          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">%s</table>
+
+          <p style="margin:0 0 24px;">
+            <a href="%s" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:12px;">
+              Review Birthday Messages
+            </a>
+          </p>
+          %s
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`, len(items), pluralSuffix(len(items)), htmlpkg.EscapeString(studioName), hasHaveSuffix(len(items)), rows.String(), approvalsLink, signatureHTML())
+
+	subject := fmt.Sprintf("🎂 %d birthday%s tomorrow — review before send — %s", len(items), pluralSuffix(len(items)), studioName)
+	return s.send(toEmail, subject, html)
+}
+
+func hasHaveSuffix(n int) string {
+	if n == 1 {
+		return "has"
+	}
+	return "have"
+}
+
 func pluralSuffix(n int) string {
 	if n == 1 {
 		return ""

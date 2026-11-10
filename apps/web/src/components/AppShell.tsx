@@ -31,6 +31,7 @@ import {
   GitBranch,
   Network,
   MessageSquareText,
+  Cake,
   Link2,
   TrendingUp,
   Users,
@@ -86,6 +87,7 @@ function navItemsFor(me: Me, currentPath: string, onOpenSettings: () => void): N
         { href: `${base}/knowledge-base`,  label: 'Knowledge Base', icon: <Database className="h-[18px] w-[18px]" />,      match: (p) => p.startsWith(`${base}/knowledge-base`) },
         { href: `${base}/decision-trees`, label: 'Decision Trees', icon: <Network className="h-[18px] w-[18px]" />,       match: (p) => p.startsWith(`${base}/decision-trees`) },
         { href: `${base}/templates`,      label: 'Templates',      icon: <MessageSquareText className="h-[18px] w-[18px]" />, match: (p) => p.startsWith(`${base}/templates`) },
+        { href: `${base}/birthdays`,      label: 'Birthdays',      icon: <Cake className="h-[18px] w-[18px]" />,           match: (p) => p.startsWith(`${base}/birthdays`) },
         { href: `${base}/users`,          label: 'Users',          icon: <Users className="h-[18px] w-[18px]" />,          match: (p) => p.startsWith(`${base}/users`) },
         { href: `${base}/roles`,          label: 'Roles',          icon: <ShieldCheck className="h-[18px] w-[18px]" />,    match: (p) => p.startsWith(`${base}/roles`) },
         { href: `${base}/settings`,       label: 'Settings',       icon: <Settings className="h-[18px] w-[18px]" />,      match: (p) => p.startsWith(`${base}/settings`), onClick: onOpenSettings },
@@ -160,6 +162,11 @@ function navItemsFor(me: Me, currentPath: string, onOpenSettings: () => void): N
     { href: `${base}/knowledge-base`,  label: 'Knowledge Base', icon: <Database className="h-[18px] w-[18px]" />,  match: (p) => p.startsWith(`${base}/knowledge-base`), permKey: 'knowledge-base' },
     { href: `${base}/decision-trees`, label: 'Decision Trees', icon: <Network className="h-[18px] w-[18px]" />,  match: (p) => p.startsWith(`${base}/decision-trees`), permKey: 'decision-trees' },
     { href: `${base}/templates`,      label: 'Templates',      icon: <MessageSquareText className="h-[18px] w-[18px]" />, match: (p) => p.startsWith(`${base}/templates`), permKey: 'templates' },
+    // No permKey: the backend's studio_staff permission catalog doesn't have
+    // a 'birthdays' key yet (out of scope for this frontend-only change), so
+    // leaving it unset keeps this tab visible to everyone rather than
+    // silently hiding it from staff who can never satisfy an unknown key.
+    { href: `${base}/birthdays`,      label: 'Birthdays',      icon: <Cake className="h-[18px] w-[18px]" />,           match: (p) => p.startsWith(`${base}/birthdays`) },
     { href: `${base}/settings`,       label: 'Settings',       icon: <Settings className="h-[18px] w-[18px]" />, match: (p) => p.startsWith(`${base}/settings`), onClick: onOpenSettings, permKey: 'settings' },
   );
 
@@ -677,6 +684,9 @@ function Topbar({
   } else if (pathname.includes('/templates')) {
     pageTitle = 'Templates';
     pageIcon = <MessageSquareText className="h-[18px] w-[18px] text-brand-500" />;
+  } else if (pathname.includes('/birthdays')) {
+    pageTitle = 'Birthdays';
+    pageIcon = <Cake className="h-[18px] w-[18px] text-brand-500" />;
   } else if (pathname.includes('/settings')) {
     pageTitle = 'Settings';
     pageIcon = <Settings className="h-[18px] w-[18px] text-slate-500" />;
