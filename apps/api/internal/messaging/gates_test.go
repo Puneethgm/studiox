@@ -47,7 +47,7 @@ func TestStaffActiveWithinWindow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := staffActiveWithinWindow(c.history, now, staffActiveWindow); got != c.want {
+			if got := staffActiveWithinWindow(c.history, now, staffActiveWindowDefault); got != c.want {
 				t.Errorf("staffActiveWithinWindow() = %v, want %v", got, c.want)
 			}
 		})

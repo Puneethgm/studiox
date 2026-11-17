@@ -13,6 +13,7 @@ import (
 	"github.com/projectx/api/internal/integrations/embeddings"
 	"github.com/projectx/api/internal/integrations/llm"
 	"github.com/projectx/api/internal/integrations/llmgateway"
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/studios"
 )
 
@@ -60,10 +61,11 @@ type StyleWorker struct {
 	llmRepo       *llm.Repo
 	llmGateway    *llmgateway.Client
 	log           *slog.Logger
+	elector       *leaderlock.Elector
 }
 
-func NewStyleWorker(studiosRepo *studios.Repo, msgRepo *Repo, bifrostClient *bifrost.Client, embClient *embeddings.Client, llmRepo *llm.Repo, llmGateway *llmgateway.Client, logger *slog.Logger) *StyleWorker {
-	return &StyleWorker{studiosRepo: studiosRepo, msgRepo: msgRepo, bifrostClient: bifrostClient, embeddings: embClient, llmRepo: llmRepo, llmGateway: llmGateway, log: logger}
+func NewStyleWorker(studiosRepo *studios.Repo, msgRepo *Repo, bifrostClient *bifrost.Client, embClient *embeddings.Client, llmRepo *llm.Repo, llmGateway *llmgateway.Client, logger *slog.Logger, elector *leaderlock.Elector) *StyleWorker {
+	return &StyleWorker{studiosRepo: studiosRepo, msgRepo: msgRepo, bifrostClient: bifrostClient, embeddings: embClient, llmRepo: llmRepo, llmGateway: llmGateway, log: logger, elector: elector}
 }
 
 func (w *StyleWorker) Run(ctx context.Context) {
@@ -80,7 +82,13 @@ func (w *StyleWorker) Run(ctx context.Context) {
 	// every studio that existed before today — would otherwise sit at
 	// counter=0 forever and never cross styleRefreshThreshold, no matter how
 	// much real history it has. This sweep makes existing history count too.
-	w.reconcileAllStudios(ctx)
+	//
+	// Leader-elected (multi-instance-high-availability task 1.2) — this and
+	// the ticker below both write studio-wide state, so only one instance
+	// may run them at a time.
+	if w.elector.Elected(ctx, "style_worker") {
+		w.reconcileAllStudios(ctx)
+	}
 
 	t := time.NewTicker(stylePollInterval)
 	defer t.Stop()
@@ -90,7 +98,9 @@ func (w *StyleWorker) Run(ctx context.Context) {
 			w.log.Info("style worker stopping")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			if w.elector.Elected(ctx, "style_worker") {
+				w.tick(ctx)
+			}
 		}
 	}
 }

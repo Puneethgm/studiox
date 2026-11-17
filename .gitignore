@@ -23,6 +23,17 @@ deploy/.env
 deploy/secrets/*
 deploy/backups/
 
+# Terraform (multi-instance-high-availability) — real values and state,
+# never committed. terraform.tfvars.example (the template) and
+# .terraform.lock.hcl (provider version pins — Terraform's own
+# recommendation is to commit this one) both stay tracked.
+deploy/terraform/.terraform/
+deploy/terraform/terraform.tfvars
+deploy/terraform/*.auto.tfvars
+deploy/terraform/*.tfstate
+deploy/terraform/*.tfstate.*
+deploy/terraform/tfplan*
+
 # Node
 node_modules/
 .next/

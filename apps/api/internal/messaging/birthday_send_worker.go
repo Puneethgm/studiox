@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/projectx/api/internal/leads"
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 // birthdaySendTickInterval is much finer than
@@ -45,16 +46,27 @@ type BirthdaySendWorker struct {
 	msgRepo   *Repo
 	msgSvc    *Service
 	log       *slog.Logger
+	elector   *leaderlock.Elector
 }
 
-func NewBirthdaySendWorker(leadsRepo *leads.Repo, msgRepo *Repo, msgSvc *Service, log *slog.Logger) *BirthdaySendWorker {
-	return &BirthdaySendWorker{leadsRepo: leadsRepo, msgRepo: msgRepo, msgSvc: msgSvc, log: log}
+func NewBirthdaySendWorker(leadsRepo *leads.Repo, msgRepo *Repo, msgSvc *Service, log *slog.Logger, elector *leaderlock.Elector) *BirthdaySendWorker {
+	return &BirthdaySendWorker{leadsRepo: leadsRepo, msgRepo: msgRepo, msgSvc: msgSvc, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances would each send
+// the same birthday message.
+func (w *BirthdaySendWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "birthday_send") {
+		w.tick(ctx)
+	}
 }
 
 func (w *BirthdaySendWorker) Run(ctx context.Context) {
 	w.log.Info("Birthday send worker started", "component", "birthday_send", "tick_interval", birthdaySendTickInterval)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(birthdaySendTickInterval)
 	defer t.Stop()
@@ -64,7 +76,7 @@ func (w *BirthdaySendWorker) Run(ctx context.Context) {
 			w.log.Info("Birthday send worker stopping", "component", "birthday_send")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
 	}
 }

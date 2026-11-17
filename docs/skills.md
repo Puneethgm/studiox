@@ -573,5 +573,5 @@ deploy/deploy.sh`. That's it.
 
 - [ ] Domain + TLS (currently HTTP-only on the EC2 IP)
 - [ ] CI/CD (currently manual `bash deploy/deploy.sh` on the box)
-- [ ] Backups → S3 (currently local-disk only)
+- [x] Backups → S3 (DB nightly via `backup.sh`, uploads/WhatsApp-auth nightly via `backup_volumes.sh`, quarterly restore drill via `restore_test.sh` — see `docs/disaster-recovery.md`)
 - [ ] L2 scope kickoff: multi-vendor, lead status workflow polish, channel integrations

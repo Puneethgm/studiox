@@ -18,16 +18,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/platform/secrets"
 )
 
 type SocialWorker struct {
-	pool   *pgxpool.Pool
-	cipher *secrets.Cipher
-	log    *slog.Logger
+	pool    *pgxpool.Pool
+	cipher  *secrets.Cipher
+	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func NewSocialWorker(pool *pgxpool.Pool, encryptionKey string, log *slog.Logger) *SocialWorker {
+func NewSocialWorker(pool *pgxpool.Pool, encryptionKey string, log *slog.Logger, elector *leaderlock.Elector) *SocialWorker {
 	var cipher *secrets.Cipher
 	if encryptionKey != "" {
 		var err error
@@ -38,9 +40,10 @@ func NewSocialWorker(pool *pgxpool.Pool, encryptionKey string, log *slog.Logger)
 	}
 
 	return &SocialWorker{
-		pool:   pool,
-		cipher: cipher,
-		log:    log,
+		pool:    pool,
+		cipher:  cipher,
+		log:     log,
+		elector: elector,
 	}
 }
 
@@ -55,7 +58,13 @@ func (w *SocialWorker) Run(ctx context.Context) {
 			w.log.Info("social publishing worker stopping")
 			return
 		case <-ticker.C:
-			w.tick(ctx)
+			// Leader-elected (multi-instance-high-availability task 1.2) —
+			// without this, N API instances would each publish the same
+			// scheduled post to the actual social platform, not just
+			// duplicate internal state.
+			if w.elector.Elected(ctx, "social_worker") {
+				w.tick(ctx)
+			}
 		}
 	}
 }

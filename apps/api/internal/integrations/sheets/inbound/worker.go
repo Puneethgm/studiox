@@ -20,6 +20,7 @@ import (
 
 	"github.com/projectx/api/internal/integrations/sheets"
 	"github.com/projectx/api/internal/leads"
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 const pollInterval = 15 * time.Second
@@ -27,13 +28,14 @@ const pollInterval = 15 * time.Second
 // Worker polls every studio's active external-sheet config on an interval,
 // importing any row beyond the last-seen row number as a new lead.
 type Worker struct {
-	client *sheets.Client
-	repo   *leads.Repo
-	log    *slog.Logger
+	client  *sheets.Client
+	repo    *leads.Repo
+	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func New(client *sheets.Client, repo *leads.Repo, log *slog.Logger) *Worker {
-	return &Worker{client: client, repo: repo, log: log}
+func New(client *sheets.Client, repo *leads.Repo, log *slog.Logger, elector *leaderlock.Elector) *Worker {
+	return &Worker{client: client, repo: repo, log: log, elector: elector}
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -45,7 +47,7 @@ func (w *Worker) Run(ctx context.Context) {
 	w.log.Info("Sheets | External leads import worker started",
 		"component", "external_leads_sheet", "poll_interval", pollInterval)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(pollInterval)
 	defer t.Stop()
@@ -55,8 +57,19 @@ func (w *Worker) Run(ctx context.Context) {
 			w.log.Info("Sheets | External leads import worker stopping", "component", "external_leads_sheet")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
+	}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — the row-number watermark this worker advances
+// is read-then-write, not an atomic claim, so N instances racing would
+// each import the same new sheet rows as duplicate leads.
+func (w *Worker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "external_leads_sheet") {
+		w.tick(ctx)
 	}
 }
 

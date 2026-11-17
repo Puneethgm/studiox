@@ -31,7 +31,7 @@ func testClient(t *testing.T) *Client {
 	if port == "" {
 		port = "6379"
 	}
-	c := New(fmt.Sprintf("%s:%s", host, port), password, 0)
+	c := New(fmt.Sprintf("%s:%s", host, port), password, 0, false)
 	t.Cleanup(func() { _ = c.Close() })
 	return c
 }

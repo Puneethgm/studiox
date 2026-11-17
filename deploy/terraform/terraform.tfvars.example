@@ -1,0 +1,24 @@
+# Copy to terraform.tfvars (gitignored — never commit real values) and
+# fill in every value below. See variables.tf for what each one means and
+# where to find it.
+
+aws_region = "ap-southeast-1"
+
+vpc_id     = "vpc-REPLACE_ME"
+subnet_ids = ["subnet-REPLACE_ME_AZ_A", "subnet-REPLACE_ME_AZ_B"]
+
+existing_instance_security_group_id = "sg-REPLACE_ME"
+
+ec2_ami_id        = "ami-REPLACE_ME"
+ec2_instance_type = "t3.medium"
+ec2_key_name      = "REPLACE_ME"
+
+postgres_db_name         = "projectx"
+postgres_master_username = "projectx_admin"
+postgres_master_password = "REPLACE_ME_run_openssl_rand_base64_32"
+postgres_engine_version  = "16.4"
+
+redis_auth_token = "REPLACE_ME_run_openssl_rand_base64_32"
+
+acm_certificate_domain = "REPLACE_ME.example.com"
+route53_zone_id        = "" # leave blank to validate the ACM cert by hand

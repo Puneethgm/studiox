@@ -10,12 +10,47 @@ on:
     branches: [main, dev]
 
 jobs:
+  shellcheck:
+    name: Shellcheck (deploy/*.sh)
+    # disaster-recovery-automation task 1.1 — static analysis over every
+    # deploy script, including the restore/sync/heartbeat scripts this
+    # change adds, so a quoting/word-splitting bug is caught before any
+    # unit or integration job even runs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: "./deploy"
+          severity: warning
+
   backup-encryption-check:
     name: Backup encryption round-trip (task 6.4)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: ./deploy/backup_encryption_check.sh
+
+  retention-policy-check:
+    name: Retention keep-set unit check (disaster-recovery-automation 5.3/5.4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy/retention_policy_check.sh
+
+  backup-heartbeat-threshold-check:
+    name: Backup heartbeat threshold unit check (disaster-recovery-automation 6.4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy/backup_heartbeat_threshold_check.sh
+
+  deploy-dry-run-check:
+    name: deploy.sh --dry-run check (multi-instance-high-availability 6.2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy/deploy_dry_run_check.sh
 
   secret-scan:
     name: Secret scanning (gitleaks)

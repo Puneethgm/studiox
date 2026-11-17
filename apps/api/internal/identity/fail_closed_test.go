@@ -21,7 +21,7 @@ func TestRequireAuth_FailsClosedWhenRevocationStoreUnreachable(t *testing.T) {
 	// An address nothing listens on — rediscache.New is lazy, so this
 	// only fails once a command is actually attempted, exactly like a
 	// real Redis outage.
-	unreachable := rediscache.New("127.0.0.1:1", "wrong-password-but-irrelevant-connection-never-succeeds", 0)
+	unreachable := rediscache.New("127.0.0.1:1", "wrong-password-but-irrelevant-connection-never-succeeds", 0, false)
 	sessions := NewSessionStore(unreachable, time.Minute)
 	tokens := NewTokenIssuer("test-secret-at-least-32-characters-long", time.Hour, time.Hour, 24*time.Hour, testCipher(t))
 	h := &Handler{tokens: tokens, cookie: config.CookieConfig{Name: "px_session"}, sessions: sessions}

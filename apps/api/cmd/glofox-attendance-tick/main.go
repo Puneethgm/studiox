@@ -55,7 +55,10 @@ func main() {
 
 	crmRepo := crm.NewRepo(pool, cipher)
 	attendanceRepo := attendance.NewRepo(pool)
-	worker := attendance.New(crmRepo, attendanceRepo, log)
+	// nil elector is safe here: this one-shot tool only ever calls
+	// TickStudio directly, never Run()'s ticker, so the leader-election
+	// path is never reached.
+	worker := attendance.New(crmRepo, attendanceRepo, log, nil)
 
 	if err := worker.TickStudio(ctx, studioID); err != nil {
 		log.Error("tick studio", "studio_id", studioID, "err", err)

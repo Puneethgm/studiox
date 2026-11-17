@@ -5,6 +5,7 @@ package rediscache
 
 import (
 	"context"
+	"crypto/tls"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -22,12 +23,25 @@ type Client struct {
 // refuses to start without one) and the given logical DB index. Discrete
 // fields, not a redis://user:pass@host/db URL, so a password containing
 // URL-special characters (@, :, /, #, …) can never be mis-parsed.
-func New(addr, password string, db int) *Client {
-	return &Client{rdb: redis.NewClient(&redis.Options{
+//
+// useTLS must be true when pointed at ElastiCache with AUTH enabled — AWS
+// requires transit encryption whenever an auth token is configured
+// (multi-instance-high-availability design.md). The self-hosted redis
+// container has no TLS listener, so this stays false for it.
+func New(addr, password string, db int, useTLS bool) *Client {
+	opts := &redis.Options{
 		Addr:     addr,
 		Password: password,
 		DB:       db,
-	})}
+	}
+	if useTLS {
+		// ServerName left empty: go-redis's TLS dialer fills it in from
+		// the connection address at dial time, which is exactly what a
+		// real hostname-verified handshake against an ElastiCache
+		// endpoint needs — nothing to configure here beyond enabling TLS.
+		opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	return &Client{rdb: redis.NewClient(opts)}
 }
 
 // Get returns the stored value for key. The second return is false on a
@@ -76,4 +90,12 @@ func (c *Client) IncrWithTTL(ctx context.Context, key string, ttl time.Duration)
 // Close releases the underlying connection pool.
 func (c *Client) Close() error {
 	return c.rdb.Close()
+}
+
+// Ping checks Redis is actually reachable (multi-instance-high-
+// availability task 2.1) — used by GET /health's readiness check, which
+// needs a real signal rather than New's lazy "never fails just because
+// Redis isn't reachable yet" behavior.
+func (c *Client) Ping(ctx context.Context) error {
+	return c.rdb.Ping(ctx).Err()
 }

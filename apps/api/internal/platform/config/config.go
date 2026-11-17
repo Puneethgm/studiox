@@ -81,6 +81,12 @@ type RedisConfig struct {
 	Port     int
 	Password string
 	DB       int
+	// UseTLS is required for ElastiCache once AUTH (the Password above) is
+	// enabled — AWS requires transit encryption whenever an auth token is
+	// set (multi-instance-high-availability design.md's ElastiCache
+	// decision). The self-hosted redis container doesn't use TLS, so this
+	// defaults to false and only needs setting once pointed at ElastiCache.
+	UseTLS bool
 }
 
 func (r RedisConfig) Addr() string {
@@ -322,6 +328,7 @@ func Load() (Config, error) {
 			Port:     redisPort,
 			Password: getEnv("REDIS_PASSWORD", ""),
 			DB:       redisDB,
+			UseTLS:   getEnv("REDIS_TLS", "") == "true",
 		},
 		SMTP: SMTPConfig{
 			Host:     getEnv("SMTP_HOST", ""),

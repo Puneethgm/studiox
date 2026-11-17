@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 // coldScanInterval is how often the scanner re-derives every studio's Cold
@@ -19,17 +21,28 @@ const coldScanInterval = 2 * time.Hour
 // Pipeline's cold-column drag-and-drop clear a single conversation's flag
 // immediately (see ClearColdStatus) rather than waiting for the next tick.
 type ColdLeadScanner struct {
-	repo *Repo
-	log  *slog.Logger
+	repo    *Repo
+	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func NewColdLeadScanner(repo *Repo, log *slog.Logger) *ColdLeadScanner {
-	return &ColdLeadScanner{repo: repo, log: log}
+func NewColdLeadScanner(repo *Repo, log *slog.Logger, elector *leaderlock.Elector) *ColdLeadScanner {
+	return &ColdLeadScanner{repo: repo, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock — multi-instance-high-
+// availability task 1.2. Running N API instances would otherwise mean N
+// copies of this scan firing concurrently.
+func (s *ColdLeadScanner) leaderElectedTick(ctx context.Context) {
+	if s.elector.Elected(ctx, "cold_lead_scanner") {
+		s.tick(ctx)
+	}
 }
 
 func (s *ColdLeadScanner) Run(ctx context.Context) {
 	s.log.Info("cold lead scanner started", "interval", coldScanInterval)
-	s.tick(ctx)
+	s.leaderElectedTick(ctx)
 	t := time.NewTicker(coldScanInterval)
 	defer t.Stop()
 	for {
@@ -38,7 +51,7 @@ func (s *ColdLeadScanner) Run(ctx context.Context) {
 			s.log.Info("cold lead scanner stopping")
 			return
 		case <-t.C:
-			s.tick(ctx)
+			s.leaderElectedTick(ctx)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/platform/mail"
 	"github.com/projectx/api/internal/studios"
 )
@@ -30,10 +31,21 @@ type BirthdayApprovalWorker struct {
 	mailer      *mail.Sender
 	frontendURL string
 	log         *slog.Logger
+	elector     *leaderlock.Elector
 }
 
-func NewBirthdayApprovalWorker(leadsRepo *Repo, studiosRepo *studios.Repo, mailer *mail.Sender, frontendURL string, log *slog.Logger) *BirthdayApprovalWorker {
-	return &BirthdayApprovalWorker{leadsRepo: leadsRepo, studiosRepo: studiosRepo, mailer: mailer, frontendURL: frontendURL, log: log}
+func NewBirthdayApprovalWorker(leadsRepo *Repo, studiosRepo *studios.Repo, mailer *mail.Sender, frontendURL string, log *slog.Logger, elector *leaderlock.Elector) *BirthdayApprovalWorker {
+	return &BirthdayApprovalWorker{leadsRepo: leadsRepo, studiosRepo: studiosRepo, mailer: mailer, frontendURL: frontendURL, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances would each create
+// the same approval rows and send the owner N digest emails.
+func (w *BirthdayApprovalWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "birthday_approval") {
+		w.tick(ctx)
+	}
 }
 
 func (w *BirthdayApprovalWorker) Run(ctx context.Context) {
@@ -46,7 +58,7 @@ func (w *BirthdayApprovalWorker) Run(ctx context.Context) {
 	}
 	w.log.Info("Birthday approval worker started", "component", "birthday_approval", "tick_interval", birthdayApprovalTickInterval)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(birthdayApprovalTickInterval)
 	defer t.Stop()
@@ -56,7 +68,7 @@ func (w *BirthdayApprovalWorker) Run(ctx context.Context) {
 			w.log.Info("Birthday approval worker stopping", "component", "birthday_approval")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
 	}
 }
