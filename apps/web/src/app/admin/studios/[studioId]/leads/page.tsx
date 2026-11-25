@@ -1,23 +1,21 @@
 import Link from 'next/link';
-import { Inbox, Users, TrendingUp, Database, Download } from 'lucide-react';
+import { Inbox, Users, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
-import { Button } from '@/components/ui/Button';
 import { serverFetch, requireSession } from '@/lib/auth';
 import { formatDateTime } from '@/lib/datetime';
 import type { Lead, LeadStatus, Campaign } from '@/lib/types';
 import { LEAD_STATUSES, LEAD_STATUS_LABELS } from '@/lib/types';
 import { LeadFilters } from './LeadFilters';
-import { ImportLeadsButton } from './ImportLeadsButton';
 import { AddLeadButton } from './AddLeadButton';
 import { DeleteLeadButton } from './DeleteLeadButton';
-import { EnableAIButton } from './EnableAIButton';
+import { LeadsMoreMenu } from './LeadsMoreMenu';
 import { LeadSelectionProvider } from './LeadSelectionContext';
 import { LeadRowCheckbox } from './LeadRowCheckbox';
-import { SelectAllCheckbox } from './SelectAllCheckbox';
 import { EnableAIForSelectedBar } from './EnableAIForSelectedBar';
 import { AutoRefresh } from '@/components/AutoRefresh';
+import { ClearSelectionOnFilterChange } from './ClearSelectionOnFilterChange';
 import { HeaderActions } from '@/components/HeaderActions';
 
 interface ListResp {
@@ -126,6 +124,7 @@ export default async function LeadsPage({
     <LeadSelectionProvider>
     <div className="space-y-5 pb-10">
       <AutoRefresh intervalMs={5000} />
+      <ClearSelectionOnFilterChange />
 
       <HeaderActions>
         <div className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
@@ -133,38 +132,14 @@ export default async function LeadsPage({
           Live
         </div>
 
-        <EnableAIButton studioId={studioId} />
-
         <AddLeadButton studioId={studioId} campaigns={campaigns} />
 
-        <ImportLeadsButton studioId={studioId} campaigns={campaigns} />
-
-        <a href={`/api/v1/studios/${studioId}/leads/export${exportQs ? `?${exportQs}` : ''}`}>
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<Download className="h-3.5 w-3.5" />}
-            className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"
-          >
-            Export
-          </Button>
-        </a>
-
-        <Link href={`/admin/studios/${studioId}/settings`}>
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<Database className="h-3.5 w-3.5" />}
-            className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"
-          >
-            Sheets Connection
-          </Button>
-        </Link>
+        <LeadsMoreMenu
+          studioId={studioId}
+          campaigns={campaigns}
+          exportHref={`/api/v1/studios/${studioId}/leads/export${exportQs ? `?${exportQs}` : ''}`}
+        />
       </HeaderActions>
-
-      <div className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 px-2">
-        {data.total} submissions captured
-      </div>
 
       {(filterStatuses.length > 0 || filterMaxAttempts !== undefined || sp.reminderDue === 'true') && (
         <div className="flex items-center justify-between rounded-2xl border border-amber-300/40 bg-amber-50/40 px-4 py-2.5 text-xs font-bold text-amber-800 dark:border-amber-900/30 dark:bg-amber-950/10 dark:text-amber-300">
@@ -196,6 +171,7 @@ export default async function LeadsPage({
         sources={sources}
         tags={tags}
         campaigns={campaigns}
+        leadIds={data.leads.map((l) => l.id)}
       />
 
       {/* List */}
@@ -227,15 +203,11 @@ export default async function LeadsPage({
                 when actually needed, not on every viewport. */}
             <div className="overflow-x-auto">
             {/* Column headers */}
-            <div className="relative grid grid-cols-[minmax(160px,1fr),minmax(180px,1.1fr),110px,80px,80px,110px,110px,100px,120px] min-w-[1200px] items-center gap-4 border-b border-white/20 bg-white/20 py-3 pl-9 pr-5 dark:border-white/5 dark:bg-white/5">
-              <div className="absolute left-3 top-1/2 -translate-y-1/2">
-                <SelectAllCheckbox leadIds={data.leads.map((l) => l.id)} />
-              </div>
+            <div className="relative grid grid-cols-[minmax(160px,1fr),minmax(180px,1.1fr),110px,80px,110px,110px,100px,120px] min-w-[1200px] items-center gap-4 border-b border-white/20 bg-white/20 py-3 pl-9 pr-10 dark:border-white/5 dark:bg-white/5">
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Name</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Contact</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Campaign</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Source</span>
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Attempts</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Last Msg</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Flags</span>
               <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Status</span>
@@ -261,7 +233,7 @@ export default async function LeadsPage({
                   </div>
                   <Link
                     href={`/admin/studios/${studioId}/leads/${l.id}`}
-                    className="group grid grid-cols-[minmax(160px,1fr),minmax(180px,1.1fr),110px,80px,80px,110px,110px,100px,120px] min-w-[1200px] items-center gap-4 py-3.5 pl-9 pr-5 transition-all hover:bg-white/30 dark:hover:bg-white/5"
+                    className="group grid grid-cols-[minmax(160px,1fr),minmax(180px,1.1fr),110px,80px,110px,110px,100px,120px] min-w-[1200px] items-center gap-4 py-3.5 pl-9 pr-10 transition-all hover:bg-white/30 dark:hover:bg-white/5"
                   >
                     {/* Name */}
                     <div className="flex min-w-0 items-center gap-3">
@@ -288,9 +260,6 @@ export default async function LeadsPage({
                     <div className="truncate text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                       {l.source || '-'}
                     </div>
-
-                    {/* Attempts */}
-                    <div className="text-sm font-medium text-zinc-600 dark:text-zinc-300 pl-4">{l.contactAttempts || 0}</div>
 
                     {/* Last Msg */}
                     <div className="text-xs text-zinc-500 dark:text-zinc-400">

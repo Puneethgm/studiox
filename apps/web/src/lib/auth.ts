@@ -2,6 +2,8 @@ import { cookies, headers as nextHeaders } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Me } from './types';
 import { sanitizeNextPath } from './sessionGuard';
+import { isMockMode, mockFetch } from './mock/mockFetch';
+import { MOCK_ME } from './mock/fixtures';
 
 // Server-only address of the Go API. Never exposed to the browser.
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:8080';
@@ -23,6 +25,11 @@ async function loginRedirectPath(): Promise<string> {
 // requireSession runs in server components / layouts and redirects to /login
 // when the cookie is missing or the API rejects it. Returns the current user.
 export async function requireSession(): Promise<Me> {
+  // MOCK_MODE (see lib/mock/mockFetch.ts): every /admin/* page gates on
+  // this one call (admin/layout.tsx), so short-circuiting it here is what
+  // makes the whole app reachable with zero backend/database — no login,
+  // no API, no Postgres required.
+  if (isMockMode()) return MOCK_ME as Me;
   const ck = await cookieHeader();
   const res = await fetch(`${BASE}/api/v1/auth/me`, {
     headers: ck ? { Cookie: ck } : {},
@@ -34,6 +41,13 @@ export async function requireSession(): Promise<Me> {
 
 // serverFetch is for RSC data loading: forwards the auth cookie to the API.
 export async function serverFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isMockMode()) {
+    const hit = mockFetch(init.method ?? 'GET', path);
+    // Unmocked endpoint: an empty object rather than a thrown error, so a
+    // page with an unguarded serverFetch call (no .catch()) renders an
+    // empty state instead of hitting Next's error boundary.
+    return (hit ?? {}) as T;
+  }
   const ck = await cookieHeader();
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -101,6 +115,9 @@ export async function csrfHeader(): Promise<Record<string, string>> {
 // expecting a normal return value to show an inline error, not a server
 // redirect out from under it.
 export async function serverMutate<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isMockMode()) {
+    return (mockFetch(init.method ?? 'POST', path) ?? { ok: true }) as T;
+  }
   const store = await cookies();
   const ck = store.getAll().map((c) => `${c.name}=${c.value}`).join('; ');
   const csrfToken = store.get('px_csrf')?.value;

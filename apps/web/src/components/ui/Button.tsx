@@ -4,14 +4,22 @@ import { cn } from '@/lib/cn';
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'outline' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
+// The soft layered shadow Attio puts on its own buttons/cards (inset
+// hairline + a tight blur + a slightly wider drop) instead of a flat
+// Tailwind `shadow-sm` — gives filled buttons a touch of depth without a
+// visible hard edge.
+const ATTIO_SHADOW = 'shadow-[inset_0_0_0_1px_rgba(33,34,36,0.08),0_0_2px_rgba(0,0,0,0.04),0_1px_3px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09),0_0_2px_rgba(0,0,0,0.2),0_1px_3px_rgba(0,0,0,0.4)]';
+
 const variantClasses: Record<ButtonVariant, string> = {
   primary: cn(
-    'bg-brand-500 text-white',
-    'hover:bg-brand-600',
+    'bg-[var(--accent,#266df0)] text-[var(--accent-ink,#fff)]',
+    ATTIO_SHADOW,
+    'hover:brightness-90',
     'active:scale-[0.98]',
   ),
   secondary: cn(
     'bg-white text-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800',
+    ATTIO_SHADOW,
     'hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
     'active:scale-[0.98]',
   ),
@@ -33,10 +41,12 @@ const variantClasses: Record<ButtonVariant, string> = {
   ),
 };
 
+// 8px radius on every size — matches the 8px button-primary radius measured
+// off app.attio.com's own UI, not Tailwind's default 4px `rounded`.
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-9 px-4 text-xs gap-1.5 rounded',
-  md: 'h-10 px-6 text-sm gap-2 rounded',
-  lg: 'h-12 px-8 text-base gap-2.5 rounded',
+  sm: 'h-9 px-4 text-xs gap-1.5 rounded-lg',
+  md: 'h-10 px-6 text-sm gap-2 rounded-lg',
+  lg: 'h-12 px-8 text-base gap-2.5 rounded-lg',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -70,7 +80,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={cn(
         'inline-flex items-center justify-center font-medium whitespace-nowrap select-none',
         'transition-all duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand,#7c3aed)] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-950',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent,#266df0)] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-950',
         'disabled:pointer-events-none disabled:opacity-50',
         variantClasses[variant],
         sizeClasses[size],

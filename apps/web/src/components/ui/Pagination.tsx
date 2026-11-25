@@ -31,7 +31,7 @@ export function Pagination({ total, pageSize, page, paramName = 'page' }: Pagina
 
   if (totalPages <= 1) {
     return (
-      <div className="mt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-4 flex items-center justify-end text-xs text-slate-500 dark:text-slate-400">
         <span>
           {total === 0 ? 'No results' : `Showing ${start}–${end} of ${total}`}
         </span>

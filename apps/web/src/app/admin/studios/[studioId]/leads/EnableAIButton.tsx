@@ -11,13 +11,18 @@ import { enableAutoContactForStatusAction } from './actions';
 
 interface EnableAIButtonProps {
   studioId: string;
+  // Lets callers that embed this as a plain menu row (LeadsMoreMenu) swap
+  // out the default standalone-pill look instead of stacking bordered
+  // pills inside a dropdown, where their padding/icon gap reads misaligned
+  // next to plain menu-item rows.
+  triggerClassName?: string;
 }
 
 // The Leads page's "Enable AI" control: pick one or more lead statuses, and
 // every current lead at any of them (that hasn't already been contacted)
 // gets connected to the AI auto-contact worker right away — a deliberate,
 // explicit bulk action instead of something that happens automatically on import.
-export function EnableAIButton({ studioId }: EnableAIButtonProps) {
+export function EnableAIButton({ studioId, triggerClassName }: EnableAIButtonProps) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -78,7 +83,7 @@ export function EnableAIButton({ studioId }: EnableAIButtonProps) {
         variant="ghost"
         size="sm"
         leftIcon={<Sparkles className="h-3.5 w-3.5" />}
-        className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"
+        className={triggerClassName ?? "rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"}
       >
         Enable AI
       </Button>

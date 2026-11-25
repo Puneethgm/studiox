@@ -50,8 +50,9 @@ import type {
 } from '@/lib/types';
 import { ContactDetailsPanel } from './ContactDetailsPanel';
 import { BroadcastsPanel } from './BroadcastsPanel';
-import { HeaderActions } from '@/components/HeaderActions';
+import { HeaderActions, HeaderActionsCenter } from '@/components/HeaderActions';
 import { jobFailureReason } from '@/lib/jobFailureReason';
+import { useTheme } from '@/components/ThemeProvider';
 
 // Strip @c.us / @lid / @s.whatsapp.net suffixes from WA chat IDs for display
 function displayContact(value: string): string {
@@ -162,6 +163,18 @@ export function InboxLive({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [mounted, setMounted] = useState(false);
+  const { isGlass } = useTheme();
+  // Glass mode's chrome bars use a solid accent-tinted color (like the
+  // global Topbar does), not translucency — a translucent tint here let the
+  // page's mesh background (radial gradients anchored at specific corners,
+  // not uniform) bleed through unevenly and read as a washed-out white
+  // instead of matching the Topbar's solid peach/accent tint directly above.
+  const glassBarStyle = isGlass
+    ? { background: 'color-mix(in srgb, var(--accent, #7c3aed) 14%, var(--bg-card))' }
+    : undefined;
+  const glassPanelStyle = isGlass
+    ? { background: 'color-mix(in srgb, var(--accent, #7c3aed) 7%, var(--bg-card))' }
+    : undefined;
 
   const VALID_TABS: InboxTab[] = ['conversations', 'escalation', 'automated_messages', 'snippets', 'trigger_links'];
   const VALID_CHANNELS: ChannelKind[] = ['whatsapp_web', 'whatsapp_meta', 'instagram_meta', 'messenger_meta', 'sms', 'telegram', 'telegram_mtproto'];
@@ -181,6 +194,15 @@ export function InboxLive({
     p.set('tab', tab);
     router.replace(`${pathname}?${p.toString()}`, { scroll: false });
   }, [pathname, router, searchParams]);
+  // Scrolls the top pill bar to its end when Manual Actions opens, so its
+  // Scheduled Messages/Broadcasts sub-tabs are immediately visible instead
+  // of requiring the user to manually scroll the bar to find them.
+  const inboxTabScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (currentTab === 'automated_messages') {
+      inboxTabScrollRef.current?.scrollTo({ left: inboxTabScrollRef.current.scrollWidth, behavior: 'smooth' });
+    }
+  }, [currentTab]);
 
   const [activeChannel, setActiveChannel] = useState<ChannelKind>(initialChannel);
   const [unrespondedOnly, setUnrespondedOnly] = useState(initialUnresponded);
@@ -230,6 +252,14 @@ export function InboxLive({
   const [mobileChatOpen, setMobileChatOpen] = useState(Boolean(initialConversationId));
   const [users, setUsers] = useState<{ id: string; email: string; role: string }[]>([]);
   const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
+  // Per-row checkboxes only show once the user double-clicks a
+  // conversation to enter bulk-select mode — not rendered on every row by
+  // default, which was cluttering the whole list for an action most
+  // visits never use.
+  const [selectionMode, setSelectionMode] = useState(false);
+  useEffect(() => {
+    if (selectedConvIds.length === 0) setSelectionMode(false);
+  }, [selectedConvIds]);
   const [globalAI, setGlobalAI] = useState(false);
   const [globalAISaving, setGlobalAISaving] = useState(false);
 
@@ -392,6 +422,10 @@ export function InboxLive({
   const [newJobMediaUrl, setNewJobMediaUrl] = useState('');
   const [newJobMediaType, setNewJobMediaType] = useState<'image'|'video'|'document'>('image');
   const [newJobFileName, setNewJobFileName] = useState('');
+  // Leads without a conversation yet — merged into the recipients list below
+  // so a scheduled message can be sent to a lead that's never been messaged,
+  // not only to contacts that already have a chat thread.
+  const [leadsWithoutConversation, setLeadsWithoutConversation] = useState<Lead[]>([]);
   const [uploadingJobMedia, setUploadingJobMedia] = useState(false);
   const jobFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -453,19 +487,12 @@ export function InboxLive({
     }
   }, [mounted, initialConversations, activeChannel, unrespondedOnly, inboxTab]);
 
-  useEffect(() => {
-    // Auto-select the first conversation so desktop's three-pane layout
-    // isn't blank on load — but don't route mobile into the chat view for
-    // it; mobile should land on the conversation list until the user taps one.
-    if (mounted && !selectedId && conversations.length > 0 && conversations[0]) {
-      const id = conversations[0].id;
-      selectedIdRef.current = id;
-      _setSelectedId(id);
-      if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
-        setShowDetailsPanel(true);
-      }
-    }
-  }, [mounted, conversations, selectedId]);
+  // No auto-selecting the first conversation on load anymore — the
+  // "Select a Conversation" empty state (below, in the main pane) shows
+  // until the user actually clicks one, and Contact Details only renders
+  // once `selected` is set from that click (see `{selected && ... && (
+  // <ContactDetailsPanel ... />)}`). `initialConversationId` from the URL
+  // (e.g. a deep link) still pre-selects one via useState's initializer.
 
   useEffect(() => {
     setTabVisibleJobsCount(5);
@@ -710,12 +737,31 @@ export function InboxLive({
     }
   }, [studioId]);
 
+  const fetchLeadsWithoutConversation = useCallback(async () => {
+    try {
+      const res = await api<{ leads: Lead[] }>(
+        `/api/v1/studios/${studioId}/leads?limit=200`,
+        { cache: 'no-store' },
+      );
+      const normalize = (v: string) => (v || '').replace(/\D/g, '').slice(-10);
+      const knownNumbers = new Set(conversations.map((c) => normalize(c.contactValue)));
+      setLeadsWithoutConversation(
+        res.leads.filter((l) => l.phone && !knownNumbers.has(normalize(l.phone))),
+      );
+    } catch (err) {
+      console.error('Failed to load leads for recipients list:', err);
+    }
+  }, [studioId, conversations]);
+
   // Load resources based on tab
   useEffect(() => {
     if (mounted) {
       if (currentTab === 'snippets') fetchTemplates();
       if (currentTab === 'trigger_links') fetchTriggerLinks();
-      if (currentTab === 'automated_messages') fetchJobs();
+      if (currentTab === 'automated_messages') {
+        fetchJobs();
+        fetchLeadsWithoutConversation();
+      }
       if (currentTab === 'conversations') {
         fetchTemplates();
         fetchTriggerLinks();
@@ -1184,7 +1230,24 @@ export function InboxLive({
         }
         setSchedulingInProgress(true);
         try {
-          for (const convId of selectedJobConvIds) {
+          for (const recipientId of selectedJobConvIds) {
+            let convId = recipientId;
+            // A "lead:<id>" entry has no conversation yet — create one for
+            // the lead's phone number first, then schedule against it like
+            // any other recipient.
+            if (recipientId.startsWith('lead:')) {
+              const leadId = recipientId.slice('lead:'.length);
+              const lead = leadsWithoutConversation.find((l) => l.id === leadId);
+              if (!lead?.phone) continue;
+              const conv = await api<Conversation>(
+                `/api/v1/studios/${studioId}/messaging/conversations`,
+                {
+                  method: 'POST',
+                  json: { channelKind: activeChannel, contactValue: lead.phone },
+                },
+              );
+              convId = conv.id;
+            }
             await api(`/api/v1/studios/${studioId}/messaging/jobs`, {
               method: 'POST',
               json: {
@@ -1196,6 +1259,7 @@ export function InboxLive({
             });
           }
           setSelectedJobConvIds([]);
+          refreshConversations();
         } finally {
           setSchedulingInProgress(false);
         }
@@ -1270,59 +1334,99 @@ export function InboxLive({
 
   return (
     <div
-      className="flex h-full flex-col overflow-hidden bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-950"
+      className={cn(
+        "flex h-full flex-col overflow-hidden bg-[var(--bg-card)] border-x border-b border-[var(--border-default)]",
+        isGlass && "bg-transparent",
+      )}
     >
       {mounted && (
-        <HeaderActions>
-          <select
-            value={activeChannel}
-            onChange={(e) => handleChannelSwitch(e.target.value as ChannelKind)}
-            className="rounded border border-zinc-200 bg-white px-2 py-1 text-[10px] font-black uppercase tracking-wider text-zinc-700 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer shadow-sm"
-            suppressHydrationWarning
-          >
-            <option value="whatsapp_web">WhatsApp (QR / Web)</option>
-            <option value="whatsapp_meta">WhatsApp (Cloud API)</option>
-            <option value="instagram_meta">Instagram</option>
-            <option value="messenger_meta">Messenger</option>
-            <option value="sms">SMS</option>
-            <option value="telegram_mtproto">Telegram (QR)</option>
-            <option value="telegram">Telegram (Bot)</option>
-          </select>
-        </HeaderActions>
-      )}
-      {/* ── Top Navigation Tabs ─────────────────── */}
-      <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-3 sm:px-6 dark:border-zinc-800 dark:bg-zinc-950 shrink-0 z-20 overflow-x-auto no-scrollbar">
-        <div className="flex gap-4 sm:gap-6 shrink-0">
-          {(
-            [
-              { id: 'conversations', label: 'Conversations' },
-              { id: 'escalation', label: 'Escalation' },
-              { id: 'automated_messages', label: 'Manual Actions' },
-              { id: 'snippets', label: 'Snippets' },
-              { id: 'trigger_links', label: 'Trigger Links' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setCurrentTab(t.id)}
-              className={cn(
-                "py-3 text-xs font-black uppercase tracking-wider transition-all border-b-2 whitespace-nowrap shrink-0 flex items-center gap-1.5",
-                currentTab === t.id
-                  ? "border-brand-500 text-brand-500 dark:text-brand-400"
-                  : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-              )}
+        <>
+          <HeaderActionsCenter>
+            <div
+              ref={inboxTabScrollRef}
+              className="inline-flex max-w-[560px] items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] py-1 pl-1 pr-2 shadow-lg scroll-smooth"
             >
-              {t.label}
-              {t.id === 'escalation' && escalatedConversations.length > 0 && (
-                <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
-                  {escalatedConversations.length}
-                </span>
+              {(
+                [
+                  { id: 'conversations', label: 'Conversations', icon: MessagesSquare },
+                  { id: 'escalation', label: 'Escalation', icon: AlertTriangle },
+                  { id: 'automated_messages', label: 'Manual Actions', icon: Play },
+                  { id: 'snippets', label: 'Snippets', icon: FileText },
+                  { id: 'trigger_links', label: 'Trigger Links', icon: LinkIcon },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setCurrentTab(t.id)}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all whitespace-nowrap shrink-0",
+                    currentTab === t.id
+                      ? "text-white shadow"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                  )}
+                  style={currentTab === t.id ? { background: 'var(--accent, #7c3aed)' } : undefined}
+                >
+                  <t.icon className="h-3.5 w-3.5" />
+                  <span className="hidden lg:inline">{t.label}</span>
+                  {t.id === 'escalation' && escalatedConversations.length > 0 && (
+                    <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                      {escalatedConversations.length}
+                    </span>
+                  )}
+                </button>
+              ))}
+              {currentTab === 'automated_messages' && (
+                <>
+                  <span className="mx-1 h-4 w-px shrink-0 bg-[var(--border-default)]" />
+                  {(
+                    [
+                      { id: 'scheduled', label: 'Scheduled Messages' },
+                      { id: 'broadcasts', label: 'Broadcasts' },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setManualActionsSubTab(s.id)}
+                      className={cn(
+                        "rounded-full px-3 py-1.5 text-[11px] font-bold transition-all whitespace-nowrap shrink-0",
+                        manualActionsSubTab === s.id
+                          ? "text-white shadow"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                      )}
+                      style={manualActionsSubTab === s.id ? { background: 'var(--accent, #7c3aed)' } : undefined}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </>
               )}
-            </button>
-          ))}
-        </div>
-      </div>
+            </div>
+          </HeaderActionsCenter>
+          <HeaderActions>
+            <select
+              value={activeChannel}
+              onChange={(e) => handleChannelSwitch(e.target.value as ChannelKind)}
+              className={cn(
+                "rounded-lg border px-2 py-1 text-[10px] font-black uppercase tracking-wider focus:outline-none cursor-pointer shadow-sm",
+                isGlass
+                  ? "border-white/30 bg-white/30 text-[var(--text-primary)] backdrop-blur-xl dark:border-white/10 dark:bg-white/10"
+                  : "border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]",
+              )}
+              suppressHydrationWarning
+            >
+              <option value="whatsapp_web">WhatsApp (QR / Web)</option>
+              <option value="whatsapp_meta">WhatsApp (Cloud API)</option>
+              <option value="instagram_meta">Instagram</option>
+              <option value="messenger_meta">Messenger</option>
+              <option value="sms">SMS</option>
+              <option value="telegram_mtproto">Telegram (QR)</option>
+              <option value="telegram">Telegram (Bot)</option>
+            </select>
+          </HeaderActions>
+        </>
+      )}
 
       {/* ── Tab Content Renderer ─────────────────── */}
       <div className="flex flex-1 min-h-0">
@@ -1335,13 +1439,15 @@ export function InboxLive({
                 instead of the regular conversations list. */}
             <aside
               className={cn(
-                "w-full shrink-0 flex-col border-r border-zinc-200 sm:flex sm:w-80 bg-[#f8f9fa] dark:border-zinc-800 dark:bg-zinc-900",
+                "w-full shrink-0 flex-col border-r border-[var(--border-default)] sm:flex sm:w-80 bg-[var(--bg-card)]",
+                isGlass && "border-white/20 dark:border-white/10",
                 mobileChatOpen ? "hidden sm:flex" : "flex"
               )}
+              style={glassPanelStyle}
             >
 
               {currentTab === 'escalation' && (
-                <div className="flex items-center gap-2 px-3 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-rose-50/60 dark:bg-rose-950/20">
+                <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--border-default)] bg-rose-50/60 dark:bg-rose-950/20">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                   <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-300">
                     Escalated — needs a human
@@ -1354,7 +1460,7 @@ export function InboxLive({
 
               {/* Google Sheet leads AI toggle */}
               {currentTab === 'conversations' && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-default)]">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <Bot className={cn('h-3.5 w-3.5 shrink-0', globalAI ? 'text-emerald-500' : 'text-zinc-400')} />
@@ -1398,7 +1504,7 @@ export function InboxLive({
 
               {/* Inbox Tabs (Unread, All, Recents, Starred) */}
               {currentTab === 'conversations' && (
-              <div className="px-3 pt-2 pb-0 border-b border-zinc-250 dark:border-zinc-800 bg-[#f8f9fa] dark:bg-zinc-900">
+              <div className="px-3 pt-2 pb-0 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
                 <div className="flex items-center justify-between gap-1">
                   <button
                     type="button"
@@ -1463,8 +1569,12 @@ export function InboxLive({
               </div>
               )}
 
-              {/* Select All and Filter Row */}
-              <div className="px-4 py-2 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-[#f8f9fa] dark:bg-zinc-900 shrink-0 z-10">
+              {/* Select All and Filter Row — the checkbox/"select all"
+                  side only shows once selectionMode is on (double-click a
+                  row to enter it); otherwise this row is just the filter
+                  toggle on the right. */}
+              <div className="px-4 py-2 flex items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-card)] shrink-0 z-10">
+                {selectionMode ? (
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -1482,6 +1592,7 @@ export function InboxLive({
                     {selectedConvIds.length > 0 ? `${selectedConvIds.length} Selected` : 'Select all'}
                   </span>
                 </div>
+                ) : <div />}
                 {selectedConvIds.length > 0 ? (
                   <div className="flex items-center gap-1.5 animate-in fade-in duration-200">
                     <button
@@ -1535,32 +1646,13 @@ export function InboxLive({
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                ) : currentTab === 'conversations' ? (
-                  <button
-                    type="button"
-                    onClick={() => setUnrespondedOnly(!unrespondedOnly)}
-                    className={cn(
-                      "flex items-center gap-1 px-2.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider transition-all border",
-                      unrespondedOnly
-                        ? "bg-rose-500 border-rose-500 text-white shadow-sm"
-                        : "bg-transparent border-zinc-200 text-zinc-500 hover:border-zinc-300 dark:border-zinc-700 dark:text-zinc-400"
-                    )}
-                  >
-                    <span className={cn("h-1 w-1 rounded-full", unrespondedOnly ? "bg-white animate-pulse" : "bg-rose-500")} />
-                    Awaiting Reply
-                  </button>
                 ) : null}
-                {unrespondedOnly && !selectedConvIds.length && (
-                  <span className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
-                    Showing all channels
-                  </span>
-                )}
               </div>
 
               {/* New Conversation Input (Conversations tab only — starting a
                   brand-new chat doesn't apply to the escalated-only list) */}
               {currentTab === 'conversations' ? (
-              <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-[#f8f9fa] dark:bg-zinc-900">
+              <div className="px-4 py-3 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1579,13 +1671,19 @@ export function InboxLive({
                         ? 'Search, or Telegram chat ID...'
                         : 'Search, or Messenger ID...'
                     }
-                    className="w-full rounded border border-zinc-200 bg-white py-1.5 pl-3 pr-10 text-xs font-semibold text-zinc-900 placeholder:text-zinc-400 focus:border-brand-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    className={cn(
+                      "w-full rounded-lg border py-1.5 pl-3 pr-10 text-xs font-semibold placeholder:text-zinc-400 focus:border-[var(--accent)] focus:outline-none",
+                      isGlass
+                        ? "border-white/30 bg-white/30 text-[var(--text-primary)] backdrop-blur-xl dark:border-white/10 dark:bg-white/10"
+                        : "border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]",
+                    )}
                     suppressHydrationWarning
                   />
                   <button
                     type="submit"
                     disabled={!newReceiverValue.trim() || creatingConversation}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 grid h-6.5 w-6.5 place-items-center rounded bg-brand-500 text-white transition-all hover:bg-brand-600 disabled:opacity-0"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 grid h-6.5 w-6.5 place-items-center rounded-lg text-white transition-all disabled:opacity-0"
+                    style={{ background: 'var(--accent, #7c3aed)' }}
                     suppressHydrationWarning
                   >
                     <Send className="h-3 w-3" />
@@ -1593,13 +1691,18 @@ export function InboxLive({
                 </form>
               </div>
               ) : (
-              <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-[#f8f9fa] dark:bg-zinc-900">
+              <div className="px-4 py-3 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
                 <input
                   type="text"
                   value={newReceiverValue}
                   onChange={(e) => setNewReceiverValue(e.target.value)}
                   placeholder="Search escalated contacts..."
-                  className="w-full rounded border border-zinc-200 bg-white py-1.5 px-3 text-xs font-semibold text-zinc-900 placeholder:text-zinc-400 focus:border-brand-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className={cn(
+                    "w-full rounded-lg border py-1.5 px-3 text-xs font-semibold placeholder:text-zinc-400 focus:border-[var(--accent)] focus:outline-none",
+                    isGlass
+                      ? "border-white/30 bg-white/30 text-[var(--text-primary)] backdrop-blur-xl dark:border-white/10 dark:bg-white/10"
+                      : "border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]",
+                  )}
                   suppressHydrationWarning
                 />
               </div>
@@ -1641,6 +1744,10 @@ export function InboxLive({
                           role="button"
                           tabIndex={0}
                           onClick={() => setSelectedId(c.id)}
+                          onDoubleClick={() => {
+                            setSelectionMode(true);
+                            setSelectedConvIds((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
@@ -1648,28 +1755,35 @@ export function InboxLive({
                             }
                           }}
                           className={cn(
-                            'group relative flex w-full items-start gap-2.5 px-3 py-3 text-left transition-all duration-350 cursor-pointer border-l-4 focus:outline-none border-b border-zinc-200 dark:border-zinc-800',
+                            'group relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-all duration-350 cursor-pointer border-l-4 focus:outline-none',
                             selectedId === c.id
-                              ? 'border-brand-500 bg-sky-50 dark:bg-brand-950/20'
+                              ? 'border-[var(--accent)]'
                               : selectedConvIds.includes(c.id)
                               ? 'border-teal-400 bg-teal-50/60 dark:bg-teal-900/20'
-                              : 'border-transparent bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/5',
+                              : 'border-transparent hover:bg-[var(--bg-card)]',
                           )}
+                          style={
+                            selectedId === c.id
+                              ? { background: 'color-mix(in srgb, var(--accent, #7c3aed) 14%, var(--bg-card))' }
+                              : undefined
+                          }
                           suppressHydrationWarning
                         >
-                          <input
-                            type="checkbox"
-                            checked={selectedConvIds.includes(c.id)}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedConvIds((prev) => [...prev, c.id]);
-                              } else {
-                                setSelectedConvIds((prev) => prev.filter((id) => id !== c.id));
-                              }
-                            }}
-                            className="mt-3 rounded border-zinc-300 dark:border-zinc-700 bg-transparent text-brand-500 focus:ring-brand-500 h-3.5 w-3.5 cursor-pointer shrink-0"
-                          />
+                          {selectionMode && (
+                            <input
+                              type="checkbox"
+                              checked={selectedConvIds.includes(c.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedConvIds((prev) => [...prev, c.id]);
+                                } else {
+                                  setSelectedConvIds((prev) => prev.filter((id) => id !== c.id));
+                                }
+                              }}
+                              className="rounded border-zinc-300 dark:border-zinc-700 bg-transparent text-brand-500 focus:ring-brand-500 h-3.5 w-3.5 cursor-pointer shrink-0 animate-in fade-in zoom-in-95 duration-150"
+                            />
+                          )}
                           <ChannelAvatar kind={c.channelKind} name={c.contactDisplayName || c.contactValue} active={selectedId === c.id} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-1.5">
@@ -1756,7 +1870,13 @@ export function InboxLive({
             <section className={cn("min-w-0 flex-1 flex-col relative sm:flex", mobileChatOpen ? "flex" : "hidden")}>
               {selected ? (
                 <>
-                  <header className="z-10 flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-5 dark:border-zinc-800 dark:bg-zinc-950 shrink-0">
+                  <header
+                    className={cn(
+                      "z-10 flex h-14 items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-card)] px-5 shrink-0",
+                      isGlass && "border-white/20 dark:border-white/10",
+                    )}
+                    style={glassBarStyle}
+                  >
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
@@ -1793,7 +1913,7 @@ export function InboxLive({
                           <select
                             value={selected.assignedTo || ''}
                             onChange={(e) => handleAssigneeChange(e.target.value)}
-                            className="appearance-none pl-2.5 pr-6 py-1 rounded border border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+                            className="appearance-none pl-2.5 pr-6 py-1 rounded border border-[var(--border-default)] text-[10px] font-bold text-zinc-600 dark:text-zinc-400 bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
                             title="Assign Owner"
                           >
                             <option value="">Unassigned</option>
@@ -1859,7 +1979,7 @@ export function InboxLive({
                   <div
                     ref={messagesScrollRef}
                     onScroll={handleMessagesScroll}
-                    className="relative flex-1 overflow-y-auto thin-scrollbar px-5 py-6 bg-[#f4f5f6] dark:bg-zinc-900/40"
+                    className="relative flex-1 overflow-y-auto thin-scrollbar px-5 py-6 bg-[var(--bg-card)] [.glass_&]:bg-transparent"
                   >
                     <div className="relative">
                       {loadingMessages && messages.length === 0 ? (
@@ -1900,7 +2020,11 @@ export function InboxLive({
                   </div>
 
                   <footer
-                    className="z-10 border-t border-zinc-200 p-4 bg-white dark:border-zinc-800 dark:bg-zinc-950 shrink-0"
+                    className={cn(
+                      "z-10 border-t border-[var(--border-default)] p-4 bg-[var(--bg-card)] shrink-0",
+                      isGlass && "border-white/20 dark:border-white/10",
+                    )}
+                    style={glassBarStyle}
                   >
                     {/* Hidden file input */}
                     <input
@@ -2183,26 +2307,31 @@ export function InboxLive({
                           }}
                           rows={1}
                           placeholder="Type a message... (Enter to send)"
-                          className="block min-h-[40px] max-h-32 w-full resize-none rounded border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 placeholder:text-zinc-400 focus:border-brand-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                          className={cn(
+                            "block min-h-[40px] max-h-32 w-full resize-none rounded-xl border px-4 py-2 text-sm font-semibold placeholder:text-zinc-400 focus:border-[var(--accent)] focus:outline-none",
+                            isGlass
+                              ? "border-white/30 bg-white/40 text-[var(--text-primary)] backdrop-blur-xl dark:border-white/10 dark:bg-white/10"
+                              : "border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]",
+                          )}
                           suppressHydrationWarning
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={(!draft.trim() && !attachedMediaUrl.trim()) || sending || uploadingMedia}
-                        className="grid h-10 w-10 shrink-0 place-items-center rounded bg-brand-500 text-white transition-all hover:bg-brand-600 disabled:opacity-40"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white transition-all disabled:opacity-40"
+                        style={{ background: 'var(--accent, #7c3aed)' }}
                         suppressHydrationWarning
                       >
                         <Send className="h-4.5 w-4.5" />
                       </button>
                     </form>
-                    <p className="mt-1.5 text-center text-[10px] font-semibold text-zinc-400">Enter to send · Shift+Enter for new line</p>
                   </footer>
                 </>
               ) : (
                 /* Empty state */
                 <div className="grid flex-1 place-items-center px-6 text-center bg-transparent">
-                  <div className="max-w-sm border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-10 shadow-none">
+                  <div className="max-w-sm rounded-3xl bg-[var(--bg-card)] p-10 shadow-sm [.glass_&]:border [.glass_&]:border-white/20 [.glass_&]:bg-white/30 [.glass_&]:backdrop-blur-2xl [.glass_&]:dark:border-white/10 [.glass_&]:dark:bg-zinc-900/30">
                     <div className="relative mx-auto mb-6 grid h-16 w-16 place-items-center">
                       <div className="relative grid h-16 w-16 place-items-center rounded bg-brand-50 text-brand-500 dark:bg-brand-500/10 dark:text-brand-400">
                         <MessagesSquare className="h-8 w-8" />
@@ -2252,35 +2381,35 @@ export function InboxLive({
 
   // Render layouts
   function renderAutomatedMessages() {
-    const subTabSwitcher = (
-      <div className="flex items-center gap-1 shrink-0 mb-2">
-        {(
-          [
-            { id: 'scheduled', label: 'Scheduled Messages' },
-            { id: 'broadcasts', label: 'Broadcasts' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setManualActionsSubTab(t.id)}
-            className={cn(
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all',
-              manualActionsSubTab === t.id
-                ? 'bg-violet-600 text-white'
-                : 'bg-white/30 text-zinc-500 hover:bg-white/50 dark:bg-white/5 dark:text-zinc-400'
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-    );
+    // Recipients list for Schedule Message: existing conversations plus
+    // leads that don't have one yet, so a message can be scheduled to a
+    // lead who's never been contacted on this channel.
+    const recipientOptions: Array<{
+      id: string;
+      name: string;
+      sub: string;
+      badgeLabel: string;
+      badgeColor: string;
+    }> = [
+      ...conversations.map((c) => ({
+        id: c.id,
+        name: c.contactDisplayName || displayContact(c.contactValue),
+        sub: c.contactDisplayName && c.contactDisplayName !== displayContact(c.contactValue) ? displayContact(c.contactValue) : '',
+        badgeLabel: CHANNEL_BADGE[c.channelKind]?.label || c.channelKind,
+        badgeColor: CHANNEL_BADGE[c.channelKind]?.color || '#999',
+      })),
+      ...leadsWithoutConversation.map((l) => ({
+        id: `lead:${l.id}`,
+        name: l.name || displayContact(l.phone),
+        sub: l.name ? displayContact(l.phone) : '',
+        badgeLabel: 'Lead',
+        badgeColor: '#64748b',
+      })),
+    ];
 
     if (manualActionsSubTab === 'broadcasts') {
       return (
         <div className="flex-1 overflow-hidden flex flex-col">
-          <div className="px-6 pt-6">{subTabSwitcher}</div>
           <BroadcastsPanel studioId={studioId} />
         </div>
       );
@@ -2288,12 +2417,7 @@ export function InboxLive({
 
     return (
       <div className="flex-1 overflow-hidden flex flex-col p-6 gap-6">
-        {subTabSwitcher}
-        <div className="flex items-center justify-between shrink-0">
-          <div>
-            <h3 className="text-lg font-black text-zinc-900 dark:text-white">Scheduled &amp; Automated Messages</h3>
-            <p className="text-xs font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mt-1">Scheduled follow-up contact pipeline</p>
-          </div>
+        <div className="flex items-center justify-end shrink-0">
           <div className="flex items-center gap-2">
             {jobs.some((j) => j.status === 'dead') && (
               <button
@@ -2306,18 +2430,12 @@ export function InboxLive({
                 {retryingAllBlocked ? 'Retrying…' : `Retry All Blocked (${jobs.filter((j) => j.status === 'dead').length})`}
               </button>
             )}
-            <button
-              onClick={fetchJobs}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/30 text-xs font-bold text-violet-600 border border-violet-200/30 hover:bg-white/50 transition-all dark:bg-white/5 dark:text-violet-400 dark:border-violet-500/10"
-            >
-              <RotateCw className="h-3.5 w-3.5" /> Refresh
-            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0">
           {/* Creator/Edit Form */}
-          <div className="lg:col-span-1 p-4 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-4 overflow-y-auto no-scrollbar" style={{ maxHeight: 'calc(100vh - 10rem)' }}>
+          <div className="lg:col-span-1 p-4 rounded-[22px] border border-violet-200/20 bg-white/20 backdrop-blur-md dark:border-white/5 dark:bg-white/5 shadow-xl space-y-4 overflow-y-auto no-scrollbar" style={{ maxHeight: 'calc(100vh - 10rem)' }}>
             <h4 className="text-xs font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 border-b border-violet-200/20 pb-3 dark:border-white/5">
               {editingJobId ? "Edit Scheduled Message" : "Schedule Message"}
             </h4>
@@ -2330,15 +2448,15 @@ export function InboxLive({
                     <button
                       type="button"
                       onClick={() => {
-                        if (selectedJobConvIds.length === conversations.length) {
+                        if (selectedJobConvIds.length === recipientOptions.length) {
                           setSelectedJobConvIds([]);
                         } else {
-                          setSelectedJobConvIds(conversations.map(c => c.id));
+                          setSelectedJobConvIds(recipientOptions.map(r => r.id));
                         }
                       }}
                       className="text-[9px] font-bold text-violet-600 dark:text-violet-400 hover:underline"
                     >
-                      {selectedJobConvIds.length === conversations.length ? 'Deselect All' : 'Select All'}
+                      {selectedJobConvIds.length === recipientOptions.length ? 'Deselect All' : 'Select All'}
                     </button>
                   </div>
                   <input
@@ -2349,35 +2467,33 @@ export function InboxLive({
                     className="w-full rounded-xl border border-white/20 bg-white/30 px-3 py-1.5 text-xs font-semibold text-zinc-900 placeholder:text-zinc-400 dark:border-white/5 dark:bg-zinc-800 dark:text-zinc-100 focus:outline-none"
                   />
                   <div className="h-36 overflow-y-auto no-scrollbar border border-violet-200/20 rounded-xl bg-white/10 dark:border-white/5 dark:bg-white/5 p-2 space-y-1.5">
-                    {conversations
-                      .filter(c => {
+                    {recipientOptions
+                      .filter(r => {
                         const query = searchRecipientQuery.toLowerCase();
-                        const name = (c.contactDisplayName || '').toLowerCase();
-                        const val = (c.contactValue || '').toLowerCase();
-                        return name.includes(query) || val.includes(query);
+                        return r.name.toLowerCase().includes(query) || r.sub.toLowerCase().includes(query);
                       })
-                      .map(c => {
-                        const isChecked = selectedJobConvIds.includes(c.id);
+                      .map(r => {
+                        const isChecked = selectedJobConvIds.includes(r.id);
                         return (
-                          <label key={c.id} className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-white/20 dark:hover:bg-white/5 cursor-pointer text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                          <label key={r.id} className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-white/20 dark:hover:bg-white/5 cursor-pointer text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                             <input
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => {
                                 if (isChecked) {
-                                  setSelectedJobConvIds(selectedJobConvIds.filter(id => id !== c.id));
+                                  setSelectedJobConvIds(selectedJobConvIds.filter(id => id !== r.id));
                                 } else {
-                                  setSelectedJobConvIds([...selectedJobConvIds, c.id]);
+                                  setSelectedJobConvIds([...selectedJobConvIds, r.id]);
                                 }
                               }}
                               className="rounded border-zinc-300 text-brand-600 focus:ring-brand-500"
                             />
                             <div className="flex-1 truncate">
-                              <div>{c.contactDisplayName || displayContact(c.contactValue)}</div>
-                              <div className="text-[9px] text-zinc-400">{c.contactDisplayName && c.contactDisplayName !== displayContact(c.contactValue) ? displayContact(c.contactValue) : ''}</div>
+                              <div>{r.name}</div>
+                              <div className="text-[9px] text-zinc-400">{r.sub}</div>
                             </div>
-                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded text-white" style={{ backgroundColor: CHANNEL_BADGE[c.channelKind]?.color || '#999' }}>
-                              {CHANNEL_BADGE[c.channelKind]?.label || c.channelKind}
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded text-white" style={{ backgroundColor: r.badgeColor }}>
+                              {r.badgeLabel}
                             </span>
                           </label>
                         );
@@ -3168,8 +3284,7 @@ export function InboxLive({
 
 // ────────────────────────────────────────────────────────────────
 
-function ChannelAvatar({ kind, name, active, hideBadgeOnMobile }: { kind: ChannelKind; name: string; active?: boolean; hideBadgeOnMobile?: boolean }) {
-  const ch = CHANNEL_BADGE[kind];
+function ChannelAvatar({ name, active }: { kind: ChannelKind; name: string; active?: boolean; hideBadgeOnMobile?: boolean }) {
   return (
     <span className="relative shrink-0">
       <span
@@ -3182,22 +3297,12 @@ function ChannelAvatar({ kind, name, active, hideBadgeOnMobile }: { kind: Channe
       >
         {brandInitials(name)}
       </span>
-      <span
-        className={cn(
-          "absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full text-[9px] font-black text-white shadow-md",
-          active ? "ring-2 ring-brand-500/50" : "ring-2 ring-white/50 dark:ring-neutral-900/80",
-          hideBadgeOnMobile && "hidden sm:grid"
-        )}
-        style={{ background: ch?.color || '#999' }}
-        aria-label={ch?.label || kind}
-      >
-        {ch?.label[0] || '?'}
-      </span>
     </span>
   );
 }
 
 function MessageBubble({ msg, canDelete, onDelete }: { msg: Message; canDelete?: boolean; onDelete?: () => void }) {
+  const { isGlass } = useTheme();
   const isOutbound = msg.direction === 'outbound';
   const sourceTag = sourceTagFor(msg.sourceKind);
   const senderLabel = isOutbound ? 'You' : msg.senderName || 'Contact';
@@ -3217,13 +3322,23 @@ function MessageBubble({ msg, canDelete, onDelete }: { msg: Message; canDelete?:
       </span>
       <div
         className={cn(
-          'relative max-w-[85%] px-3 py-2 text-xs shadow-sm transition-all duration-200 sm:max-w-[70%] rounded-lg border',
+          'relative max-w-[85%] px-3 py-2 text-xs shadow-sm transition-all duration-200 sm:max-w-[70%] rounded-2xl',
+          isGlass && 'backdrop-blur-xl',
           msg.deletedAt
-            ? 'border-dashed border-zinc-300 bg-zinc-50 text-zinc-400 italic dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-500'
+            ? 'italic text-zinc-400 dark:text-zinc-500'
             : isOutbound
-            ? 'bg-slate-100 border-slate-300 text-slate-800 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100'
-            : 'bg-white border-zinc-200 text-zinc-800 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-100',
+            ? 'text-[var(--text-primary)]'
+            : !isGlass && 'bg-[var(--bg-card)] border border-[var(--border-default)] text-[var(--text-primary)]',
         )}
+        style={
+          msg.deletedAt
+            ? { background: isGlass ? 'color-mix(in srgb, var(--text-secondary) 10%, transparent)' : 'color-mix(in srgb, var(--text-secondary) 10%, var(--bg-card))' }
+            : isOutbound
+            ? { background: isGlass ? 'color-mix(in srgb, var(--accent, #7c3aed) 28%, transparent)' : 'color-mix(in srgb, var(--accent, #7c3aed) 16%, var(--bg-card))' }
+            : isGlass
+            ? { background: 'var(--glass-fill-strong)' }
+            : undefined
+        }
       >
         {/* Absolutely positioned relative to the bubble (not a flex sibling)
             so it can never affect the bubble's own width — a flex row

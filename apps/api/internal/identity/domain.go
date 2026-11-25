@@ -66,6 +66,26 @@ type User struct {
 	DeletedBy *uuid.UUID
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// ThemeMode and AccentColor are the admin UI's account-level appearance
+	// preference (see AppShell.tsx's account menu) — not tied to any studio's
+	// own brand color, which stays separate.
+	ThemeMode   string
+	AccentColor string
+}
+
+// ValidThemeModes and ValidAccentColors mirror the DB CHECK constraints
+// added in 20261116010001_user_appearance_preference.sql and the frontend's
+// theme/accents.ts — kept here so updateAppearance can reject bad input
+// before it ever reaches Postgres.
+var ValidThemeModes = map[string]bool{
+	"light": true, "dark": true, "glass-light": true, "glass-dark": true,
+}
+
+var ValidAccentColors = map[string]bool{
+	"ocean-blue": true, "teal": true, "terracotta": true, "linear-violet": true,
+	"warm-paper-forest": true, "boutique-rose": true, "royal-navy": true,
+	"burgundy": true, "mustard-gold": true, "plum": true, "copper": true,
+	"moss-olive": true, "neon-green": true, "monochrome": true,
 }
 
 // StudioRole is a studio-defined bundle of permissions (identity/studio-roles).

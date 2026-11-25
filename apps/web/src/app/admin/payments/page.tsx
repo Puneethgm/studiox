@@ -4,15 +4,16 @@ export const metadata = {
   title: 'Platform Payments | 1herosocial.ai',
 };
 
+// The title already shows in the top bar's own row (same row as the
+// profile menu) — see Topbar in AppShell.tsx, which maps /admin/payments
+// to the CreditCard icon + "Payments" label. No second, duplicate header
+// block here, matching the Studios/Settings pages.
 export default function SuperAdminPaymentsPage() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">Global Billing & Payments</h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-semibold mt-0.5">Aggregate invoice monitoring and gateway integrations for all platform studios</p>
-        </div>
-      </div>
+      <p className="text-xs text-[var(--text-secondary)] font-semibold">
+        Aggregate invoice monitoring and gateway integrations for all platform studios
+      </p>
       <PaymentsClient studioId="global" />
     </div>
   );

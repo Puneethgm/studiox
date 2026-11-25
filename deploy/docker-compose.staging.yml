@@ -1,0 +1,59 @@
+# Staging overlay for Project-X — layer this on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.staging.yml \
+#     --env-file .env.staging <command>
+#
+# (deploy-staging.sh wraps this.) Everything else — Postgres, Redis, the
+# super admin, uploads — comes along automatically scoped to this stack's
+# own `name:` below: Compose prefixes every named volume with the project
+# name, so pg_data here is a totally separate volume/database from prod's,
+# with zero shared state, as long as .env.staging points at its own
+# Postgres host (or this compose file's own `postgres` service, same as
+# prod does) rather than prod's.
+#
+# Two things need overriding from the base file:
+#  - Every built service's `image:` is a literal tag (e.g.
+#    `projectx-api:local`), not scoped by Compose project name — building
+#    for staging would silently retag prod's image out from under its
+#    already-running containers (they'd keep running until next restart,
+#    then pick up whatever was built last, staging or prod). Every
+#    build-based service below gets its own `:staging` tag so the two
+#    stacks never share an image tag.
+#  - `web` has no host port in prod (only reachable through nginx) — staging
+#    skips nginx entirely (reached via IP:port, see deploy-staging.sh), so it
+#    needs its own direct port publish here.
+#
+# nginx/grafana/loki/promtail/postgres_replica are simply never named in
+# deploy-staging.sh's `up` command, so they never start for this stack — no
+# override needed for them. api/web/wa-web/tg-web/embeddings still pull in
+# otel-collector → tempo → prometheus automatically via depends_on (traces
+# only, no log/metrics dashboard duplicated).
+
+name: projectx-staging
+
+services:
+  migrate:
+    image: projectx-api:staging
+
+  seed:
+    image: projectx-api:staging
+
+  backfill-embeddings:
+    image: projectx-api:staging
+
+  api:
+    image: projectx-api:staging
+
+  wa-web:
+    image: projectx-wa-web:staging
+
+  tg-web:
+    image: projectx-tg-web:staging
+
+  embeddings:
+    image: projectx-embeddings:staging
+
+  web:
+    image: projectx-web:staging
+    ports:
+      - "0.0.0.0:${WEB_PORT:-8080}:3000"

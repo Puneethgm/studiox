@@ -2,7 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart,
   Bar,
@@ -15,7 +15,8 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { Activity, CheckCircle2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, Cpu, DollarSign, Search } from 'lucide-react';
+import { Activity, CheckCircle2, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, Cpu, DollarSign, Search, Calendar, Check } from 'lucide-react';
+import { cn } from '@/lib/cn';
 
 const PAGE_SIZE = 10;
 
@@ -206,16 +207,14 @@ function computeSummary(stats: LLMStat[]): Summary {
   return { todayTotal, successRate, avgLatency, topModel, totalCostUSD };
 }
 
+// stats already comes pre-filtered to the selected date range from the
+// backend (see the `from`/`to` params in the fetch effect above) — no
+// separate client-side cutoff here.
 function buildBarData(stats: LLMStat[]) {
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const cutoff = sevenDaysAgo.toISOString().slice(0, 10);
-
   const byDateProvider: Record<string, Record<string, number>> = {};
   const providers = new Set<string>();
 
   for (const s of stats) {
-    if (s.date < cutoff) continue;
     providers.add(s.provider);
     const dateRow = byDateProvider[s.date] ?? {};
     byDateProvider[s.date] = dateRow;
@@ -230,15 +229,10 @@ function buildBarData(stats: LLMStat[]) {
 }
 
 function buildLineData(stats: LLMStat[]) {
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const cutoff = sevenDaysAgo.toISOString().slice(0, 10);
-
   const byDateProvider: Record<string, Record<string, { sumLat: number; count: number }>> = {};
   const providers = new Set<string>();
 
   for (const s of stats) {
-    if (s.date < cutoff) continue;
     providers.add(s.provider);
     const dateRow = byDateProvider[s.date] ?? {};
     byDateProvider[s.date] = dateRow;
@@ -274,6 +268,20 @@ function providerColor(p: string) {
   return PROVIDER_COLORS[p] ?? '#6b7280';
 }
 
+type DateRangeValue = { from: string; to: string; label: string };
+
+function todayISO(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+const DATE_PRESETS: { key: string; label: string; range: () => DateRangeValue }[] = [
+  { key: 'today', label: 'Today', range: () => ({ from: todayISO(), to: todayISO(), label: 'Today' }) },
+  { key: '7d', label: 'Last 7 days', range: () => ({ from: todayISO(-6), to: todayISO(), label: 'Last 7 days' }) },
+  { key: '30d', label: 'Last 30 days', range: () => ({ from: todayISO(-29), to: todayISO(), label: 'Last 30 days' }) },
+];
+
 export default function LLMMonitoringPage() {
   const [stats, setStats] = useState<LLMStat[]>([]);
   const [studioStats, setStudioStats] = useState<LLMStudioStat[]>([]);
@@ -283,9 +291,12 @@ export default function LLMMonitoringPage() {
   const [studioPage, setStudioPage] = useState(0);
   const [studioSearch, setStudioSearch] = useState('');
   const [expandedStudios, setExpandedStudios] = useState<Record<string, boolean>>({});
+  const [dateRange, setDateRange] = useState<DateRangeValue>(DATE_PRESETS[2]!.range());
 
   useEffect(() => {
-    fetch('/api/v1/admin/llm-stats', { credentials: 'include' })
+    setLoading(true);
+    const params = new URLSearchParams({ from: dateRange.from, to: dateRange.to });
+    fetch(`/api/v1/admin/llm-stats?${params.toString()}`, { credentials: 'include' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<{ stats: LLMStat[]; studioStats: LLMStudioStat[] }>;
@@ -299,7 +310,7 @@ export default function LLMMonitoringPage() {
         setError(e.message);
         setLoading(false);
       });
-  }, []);
+  }, [dateRange]);
 
   const toggleStudioExpand = (id: string) => {
     setExpandedStudios((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -315,10 +326,7 @@ export default function LLMMonitoringPage() {
   if (loading) {
     return (
       <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">LLM Monitor</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">AI provider usage — last 30 days</p>
-        </div>
+        <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">LLM Monitor</h1>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-white/5 p-5 animate-pulse">
@@ -359,9 +367,9 @@ export default function LLMMonitoringPage() {
 
   return (
     <div className="space-y-8">
-      <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">LLM Monitor</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">AI provider usage — last 30 days</p>
+        <DateRangeFilter value={dateRange} onChange={setDateRange} />
       </div>
 
       {/* Summary cards */}
@@ -388,12 +396,12 @@ export default function LLMMonitoringPage() {
           icon={<Cpu className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
           label="Top model"
           value={summary.topModel}
-          sublabel="by 30-day total requests"
+          sublabel={`by total requests, ${dateRange.label.toLowerCase()}`}
           color="amber"
         />
         <SummaryCard
           icon={<DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" />}
-          label="Total cost (30d)"
+          label={`Total cost (${dateRange.label.toLowerCase()})`}
           value={summary.totalCostUSD < 0.01 ? `$${summary.totalCostUSD.toFixed(5)}` : `$${summary.totalCostUSD.toFixed(4)}`}
           color="rose"
         />
@@ -402,7 +410,7 @@ export default function LLMMonitoringPage() {
       {/* Charts row */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/5 p-6">
-          <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 mb-4">Requests by provider (last 7 days)</h2>
+          <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 mb-4">Requests by provider</h2>
           {barData.length === 0 ? (
             <EmptyChart />
           ) : (
@@ -434,7 +442,7 @@ export default function LLMMonitoringPage() {
         </div>
 
         <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/5 p-6">
-          <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 mb-4">Avg latency by provider (last 7 days, ms)</h2>
+          <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 mb-4">Avg latency by provider (ms)</h2>
           {lineData.length === 0 ? (
             <EmptyChart />
           ) : (
@@ -840,6 +848,105 @@ function EmptyChart() {
   return (
     <div className="flex items-center justify-center h-[240px] text-zinc-400 text-sm">
       No data for this period
+    </div>
+  );
+}
+
+// Button-triggered popover: preset ranges (Today / 7 days / 30 days) plus a
+// custom From/To date pair — the whole page's queries (summary, charts,
+// both tables) refetch from the backend's `from`/`to` params when this
+// changes, not just a client-side re-slice of an already-fixed 30-day pull.
+function DateRangeFilter({
+  value,
+  onChange,
+}: {
+  value: DateRangeValue;
+  onChange: (next: DateRangeValue) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [customFrom, setCustomFrom] = useState(value.from);
+  const [customTo, setCustomTo] = useState(value.to);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [open]);
+
+  function applyCustom() {
+    if (!customFrom || !customTo || customFrom > customTo) return;
+    onChange({ from: customFrom, to: customTo, label: `${customFrom} – ${customTo}` });
+    setOpen(false);
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2 rounded-full border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/5 px-3.5 py-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200 transition-colors hover:border-zinc-300 dark:hover:border-white/20"
+      >
+        <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+        {value.label}
+        <ChevronDown className={cn('h-3.5 w-3.5 text-zinc-400 transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 shadow-lg">
+          <div className="p-1">
+            {DATE_PRESETS.map((p) => {
+              const r = p.range();
+              const selected = value.label === r.label;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    onChange(r);
+                    setOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-zinc-700 dark:text-zinc-200 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  {p.label}
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-400" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="border-t border-zinc-100 dark:border-white/10 p-3">
+            <div className="text-[10px] font-black uppercase tracking-[0.14em] text-zinc-400 mb-2">Custom range</div>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-transparent px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 focus:border-violet-500 focus:outline-none"
+              />
+              <span className="text-xs text-zinc-400">to</span>
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom}
+                max={todayISO()}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-transparent px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={applyCustom}
+              className="mt-2 w-full rounded-lg bg-violet-600 py-1.5 text-xs font-bold text-white transition-colors hover:bg-violet-700"
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

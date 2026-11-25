@@ -3,8 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
 import { useState, useEffect, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, Inbox, KeyRound, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
-import Link from 'next/link';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -22,9 +21,6 @@ interface TwoFactorRequired {
   twoFactorRequired: true;
   pendingToken: string;
 }
-
-const noiseSvgDataUri =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.38'/%3E%3C/svg%3E";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -142,78 +138,40 @@ export default function LoginPage() {
 
   return (
     <main
-      className="relative min-h-screen w-full overflow-hidden bg-[#0d0420] text-white"
+      className="relative h-screen w-screen overflow-hidden bg-white text-slate-900"
       style={themeStyle}
     >
-      {/* Single full-bleed background photo shared by the nav and both columns */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage: 'linear-gradient(to right, rgba(13, 4, 32, 0.55) 0%, rgba(13, 4, 32, 0.2) 55%, rgba(13, 4, 32, 0.55) 100%), url("/image.png")',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.03] brightness-100 contrast-150"
-        style={{
-          backgroundImage: `url("${noiseSvgDataUri}")`,
-          backgroundRepeat: 'repeat',
-          backgroundSize: '160px 160px',
-        }}
-      />
-
-      {/* Top nav bar */}
-      <nav className="relative z-30 flex items-center justify-between gap-4 px-6 py-5 lg:px-12 xl:px-16">
-        <Link href="/" className="flex items-center gap-3">
-          <img src="/logo.png" alt="1herosocial.ai Logo" className="h-9 w-9 object-contain rounded-xl shadow-lg" />
-          <span className="text-lg font-black tracking-tight text-white">1herosocial.ai</span>
-        </Link>
-        <div className="hidden items-center gap-8 text-sm font-semibold text-zinc-300 md:flex">
-          <Link href="/" className="transition-colors hover:text-white">Home</Link>
-          <Link href="/about" className="transition-colors hover:text-white">About</Link>
-          <Link href="/pricing" className="transition-colors hover:text-white">Pricing</Link>
-        </div>
-      </nav>
-      <div className="relative grid min-h-[calc(100vh-76px)] w-full grid-cols-1 lg:grid-cols-[1.1fr,1fr] xl:grid-cols-[1.2fr,1fr]">
-        {/* Hero */}
-        <section className="relative hidden text-white lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
-          <div className="relative">
-            <div className="flex animate-in items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-white backdrop-blur-md w-fit" style={{ animationDelay: '50ms' }}>
-              <Sparkles className="h-3.5 w-3.5 text-brand-300" />
-              AI Marketing Platform for Fitness Studios
-            </div>
-
-            <h1 className="mt-6 max-w-2xl animate-slide-up text-5xl font-black leading-[1.05] tracking-tight text-white xl:text-7xl" style={{ animationDelay: '200ms' }}>
-              The AI-run marketing <span className="bg-gradient-to-r from-brand-300 to-sky-300 bg-clip-text text-transparent">OS</span> for fitness studios.
-            </h1>
-            <p className="mt-6 max-w-lg animate-slide-up text-xl font-medium leading-relaxed text-zinc-300" style={{ animationDelay: '300ms' }}>
-              Attract more members, automate marketing, and grow your studio — all in one platform.
-            </p>
-          </div>
-
-          <div className="relative mt-12 flex flex-col gap-5 animate-in" style={{ animationDelay: '400ms' }}>
-            <Feature icon={<Building2 className="h-5 w-5" />} title="Multi-studio" body="Each studio is its own tenant with branded URLs." />
-            <Feature icon={<Inbox className="h-5 w-5" />} title="Lead inbox" body="Form submissions land in Postgres + Sheets, never lost." />
-            <Feature icon={<Sparkles className="h-5 w-5" />} title="Per-studio brand" body="Each studio's color and logo render on the public form." />
-          </div>
+      <div className="flex h-full w-full justify-center">
+        {/* Hero image — stretching this to a wider fixed panel (object-fit: fill) was tried
+            and explicitly rejected once seen rendered (visible distortion). Reverted to
+            object-fit: contain sized from the image's own aspect ratio (h-full, w-auto):
+            zero cropping, zero distortion, the only combination that keeps both true. The
+            panel is narrower (~40%) as a direct consequence; the remaining space is the
+            right panel's own white background with the card centered in it (The form section
+            below uses `grow` to fill that space, same as the InfAira-style reference). */}
+        <section aria-hidden className="hidden h-full shrink-0 items-center justify-center overflow-hidden bg-white lg:flex">
+          <img
+            src="/multi-studio-illustration-tall.png"
+            alt=""
+            className="h-full w-auto object-contain object-center"
+            style={{
+              maskImage:
+                'linear-gradient(to right, black 92%, transparent 100%), linear-gradient(to left, black 92%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to right, black 92%, transparent 100%), linear-gradient(to left, black 92%, transparent 100%)',
+              maskComposite: 'intersect',
+              WebkitMaskComposite: 'source-in',
+            }}
+          />
         </section>
 
-        {/* Form - Right Side, glass card over the shared hero background */}
-        <section className="relative flex items-center justify-center px-6 py-12 sm:px-10 lg:justify-end lg:px-10 xl:px-14">
-          <div className="relative w-full max-w-sm animate-in" style={{ animationDelay: '500ms' }}>
-            <div className="rounded-[24px] border border-black/10 bg-white/90 p-7 shadow-2xl shadow-black/30 ring-1 ring-black/5 backdrop-blur-2xl sm:p-8">
-              <div className="mb-6 flex items-center justify-center gap-2">
-                <img src="/web-app-manifest-192x192.png" alt="" className="h-6 w-6 rounded-md" />
-                <span className="text-sm font-bold text-zinc-600">
-                  Powered by{' '}
-                  <a href="https://infaira.ai/" target="_blank" rel="noopener noreferrer" className="hover:underline">
-                    Inf<span className="text-brand-600">AI</span>ra
-                  </a>
-                </span>
+        {/* Form - Right Side */}
+        <section className="relative flex h-full w-full shrink-0 items-center justify-center overflow-y-auto px-6 py-10 sm:px-16 lg:w-auto">
+          <div className="relative w-full max-w-[400px]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
+              <div className="mb-6 flex items-center justify-center gap-2.5">
+                <img src="/logo.png" alt="1herosocial Logo" className="h-8 w-8 object-contain rounded-md" />
+                <span className="text-base font-semibold tracking-tight text-slate-900">1herosocial</span>
               </div>
                 {step === 'password' ? (
                   <>
@@ -248,7 +206,7 @@ export default function LoginPage() {
                           <button
                             type="button"
                             onClick={() => setShowForgotPassword(true)}
-                            className="text-xs font-bold text-brand-600 hover:underline"
+                            className="text-xs font-bold text-blue-600 hover:underline"
                           >
                             Forgot password?
                           </button>
@@ -279,7 +237,7 @@ export default function LoginPage() {
                       <FieldError message={error ?? undefined} />
                       <Button
                         type="submit"
-                        className="h-11 w-full rounded-[16px] bg-gradient-to-r from-brand-600 to-violet-600 text-sm font-black shadow-xl shadow-brand-500/25 hover:from-brand-500 hover:to-violet-500"
+                        className="h-11 w-full rounded-[16px] bg-blue-600 hover:bg-blue-700 text-sm font-semibold shadow-sm"
                         size="lg"
                         loading={submitting}
                         rightIcon={<ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-2" />}
@@ -345,7 +303,7 @@ export default function LoginPage() {
                       <FieldError message={error ?? undefined} />
                       <Button
                         type="submit"
-                        className="h-11 w-full rounded-[16px] bg-gradient-to-r from-brand-600 to-violet-600 text-sm font-black shadow-xl shadow-brand-500/25 hover:from-brand-500 hover:to-violet-500"
+                        className="h-11 w-full rounded-[16px] bg-blue-600 hover:bg-blue-700 text-sm font-semibold shadow-sm"
                         size="lg"
                         loading={submitting}
                         rightIcon={<ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-2" />}
@@ -381,19 +339,5 @@ export default function LoginPage() {
       </div>
       <ForgotPasswordModal open={showForgotPassword} onClose={() => setShowForgotPassword(false)} />
     </main>
-  );
-}
-
-function Feature({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
-  return (
-    <div className="group flex items-start gap-4">
-      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/20 text-brand-300 shadow-inner transition-colors group-hover:bg-brand-500/30 group-hover:text-brand-200">
-        {icon}
-      </div>
-      <div>
-        <div className="text-base font-bold text-white">{title}</div>
-        <p className="mt-0.5 text-sm leading-relaxed text-zinc-300">{body}</p>
-      </div>
-    </div>
   );
 }

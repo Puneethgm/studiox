@@ -85,3 +85,6 @@ openspec/
 # Local dev artifacts
 dump.rdb
 ngrok.log
+
+# Impeccable (design skill) local working files
+apps/web/.impeccable/

@@ -1,9 +1,13 @@
-// Horizontal-bar visualization of lead counts at each funnel stage.
-// Pure SVG/CSS — no charts library. Each row's bar width is proportional
-// to the largest stage so you can read the shape at a glance.
+// Pipeline status breakdown, laid out like the reference "Incidents by
+// Severity" widget: icon + title + total top row, a big callout number
+// with a pulsing-rings accent for the bucket that needs attention, then
+// thin progress-bar rows (not thick pills) with the count/% right-aligned.
 
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, GitBranch } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { LeadStatus } from '@/lib/types';
 import { LEAD_STATUS_LABELS } from '@/lib/types';
@@ -28,57 +32,86 @@ const COLORS: Record<LeadStatus, string> = {
   dropped:      '#94a3b8', // slate
 };
 
-const BAR_GRADIENTS: Record<LeadStatus, string> = {
-  new:          'linear-gradient(90deg, #0ea5e9, #38bdf8)',
-  contacted:    'linear-gradient(90deg, var(--brand, #7c3aed), #a78bfa)',
-  trial_booked: 'linear-gradient(90deg, #f59e0b, #fbbf24)',
-  paused:       'linear-gradient(90deg, #6366f1, #818cf8)',
-  member:       'linear-gradient(90deg, #10b981, #34d399)',
-  dropped:      'linear-gradient(90deg, #94a3b8, #cbd5e1)',
-};
-
 export function FunnelStrip({ byStatus, total, studioId, className }: FunnelStripProps) {
+  const [hovered, setHovered] = useState<LeadStatus | null>(null);
   const max = Math.max(1, ...ORDER.map((s) => byStatus[s] ?? 0));
+  // "New" leads are the pipeline's equivalent of the reference's
+  // "critical, need action" callout — the bucket that actually needs a
+  // human to do something about it, vs. the other statuses which are just
+  // informational counts.
+  const newCount = byStatus.new ?? 0;
 
   return (
     <div className={cn('', className)}>
-      <div className="mb-6 flex items-end justify-between gap-3">
-        <div>
-          <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-            Pipeline at a glance
-          </div>
-          <div className="mt-2 text-3xl font-black tracking-tight text-zinc-900 dark:text-white">
-            {total} <span className="text-base font-semibold text-zinc-400">leads total</span>
-          </div>
+      {/* Header row: icon + title on the left, total on the right. */}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: 'var(--brand-soft, rgba(124,58,237,0.12))' }}>
+            <GitBranch className="h-3.5 w-3.5" style={{ color: 'var(--brand, #7c3aed)' }} />
+          </span>
+          <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+            Pipeline Overview
+          </h3>
         </div>
-        <Link
-          href={`/admin/studios/${studioId}/pipeline`}
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-white/50 px-4 py-2 text-xs font-bold text-brand-600 backdrop-blur-md transition-all hover:bg-brand-500 hover:text-white hover:shadow-lg hover:shadow-brand-500/20 dark:bg-white/5 dark:text-brand-400"
-        >
-          Open pipeline
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold text-zinc-400">{total} total</span>
+          <Link
+            href={`/admin/studios/${studioId}/pipeline`}
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 transition-colors hover:text-brand-700 dark:text-brand-400"
+          >
+            Open pipeline
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
-      <ul className="space-y-4">
+      {/* Big callout: new leads needing follow-up, with the pulsing-rings
+          accent next to it. */}
+      <div className="mb-6 flex items-center gap-4">
+        <div className="relative grid h-14 w-14 shrink-0 place-items-center" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="absolute rounded-full border-2"
+              style={{
+                borderColor: COLORS.new,
+                opacity: 0.12 + i * 0.1,
+                width: `${100 - i * 28}%`,
+                height: `${100 - i * 28}%`,
+                animation: `pulse-liquid ${3 + i}s ease-in-out infinite`,
+              }}
+            />
+          ))}
+          <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: COLORS.new }} />
+        </div>
+        <div>
+          <div className="text-3xl font-black tracking-tight" style={{ color: COLORS.new }}>
+            {newCount}
+          </div>
+          <div className="text-xs font-semibold text-zinc-400">new leads need follow-up</div>
+        </div>
+      </div>
+
+      <ul className="space-y-3">
         {ORDER.map((status) => {
           const count = byStatus[status] ?? 0;
           const pct = (count / max) * 100;
           const sharePct = total === 0 ? 0 : Math.round((count / total) * 100);
           return (
-            <li key={status} className="grid grid-cols-[4.5rem,1fr,2.75rem] items-center gap-2 sm:grid-cols-[7rem,1fr,4rem] sm:gap-4 lg:grid-cols-[8rem,1fr,5rem]">
-              <span className="truncate text-xs font-bold text-zinc-600 dark:text-zinc-300">
+            <li key={status} className="flex items-center gap-3">
+              <span className="w-24 shrink-0 truncate text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ background: COLORS[status] }} />
                 {LEAD_STATUS_LABELS[status]}
               </span>
-              <div className="relative h-8 overflow-hidden rounded-2xl bg-white/40 backdrop-blur-sm dark:bg-white/5">
+              <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-white/10">
                 <div
-                  className="absolute inset-y-0 left-0 rounded-2xl transition-all duration-700 ease-out"
-                  style={{ width: `${pct}%`, background: BAR_GRADIENTS[status], boxShadow: `0 4px 12px ${COLORS[status]}30` }}
+                  className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
+                  style={{ width: `${pct}%`, background: COLORS[status] }}
                 />
               </div>
-              <span className="text-right text-xs tabular-nums">
-                <span className="font-black text-zinc-900 dark:text-white">{count}</span>
-                <span className="ml-1 font-semibold text-zinc-400">{sharePct}%</span>
+              <span className="shrink-0 text-right text-xs tabular-nums">
+                <span className="font-semibold text-zinc-400">{sharePct}%</span>
+                <span className="ml-1.5 w-6 font-black text-zinc-900 dark:text-white">{count}</span>
               </span>
             </li>
           );
@@ -87,4 +120,3 @@ export function FunnelStrip({ byStatus, total, studioId, className }: FunnelStri
     </div>
   );
 }
-

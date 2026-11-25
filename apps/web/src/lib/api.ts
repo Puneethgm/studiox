@@ -7,6 +7,7 @@
 // no hardcoded API host in client code.
 
 import { notifySessionExpiring } from './sessionGuard';
+import { isMockMode, mockFetch } from './mock/mockFetch';
 
 // The CSRF token lives in a deliberately non-HttpOnly cookie (px_csrf, set
 // alongside the session cookie on login/every refresh — see
@@ -45,6 +46,13 @@ interface ApiOptions extends Omit<RequestInit, 'body'> {
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const { json, headers, ...rest } = opts;
   const method = (rest.method ?? 'GET').toUpperCase();
+
+  // MOCK_MODE (see lib/mock/mockFetch.ts) — never touches the network,
+  // so every client-triggered fetch works with zero backend running.
+  if (isMockMode()) {
+    return (mockFetch(method, path) ?? {}) as T;
+  }
+
   const csrfHeaders: Record<string, string> = {};
   if (MUTATING_METHODS.has(method)) {
     const token = readCSRFCookie();

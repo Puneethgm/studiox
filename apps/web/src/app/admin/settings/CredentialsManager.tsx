@@ -132,7 +132,10 @@ export function CredentialsManager() {
       <div className="p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-brand-600 text-white shadow-lg shadow-indigo-500/20">
+            <div
+              className="grid h-12 w-12 place-items-center rounded-2xl text-white shadow-lg"
+              style={{ background: 'linear-gradient(135deg, var(--accent, #7c3aed), color-mix(in srgb, var(--accent, #7c3aed) 65%, black 35%))', boxShadow: '0 8px 20px -6px var(--accent-soft, rgba(124,58,237,0.3))' }}
+            >
               <FileKey className="h-6 w-6" />
             </div>
             <div>
@@ -177,11 +180,12 @@ export function CredentialsManager() {
           onDrop={handleDrop}
           className={`mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed p-8 transition-all duration-200 ${
             isDragging
-              ? 'border-brand-500 bg-brand-500/5 dark:border-brand-400 dark:bg-brand-400/5 scale-[1.01]'
+              ? 'scale-[1.01]'
               : 'border-zinc-300 dark:border-zinc-800 hover:border-zinc-450 dark:hover:border-zinc-700'
           }`}
+          style={isDragging ? { borderColor: 'var(--accent, #7c3aed)', background: 'var(--accent-soft, rgba(124,58,237,0.05))' } : undefined}
         >
-          <UploadCloud className={`h-10 w-10 transition-colors ${isDragging ? 'text-brand-500' : 'text-zinc-400 dark:text-zinc-600'}`} />
+          <UploadCloud className="h-10 w-10 transition-colors text-zinc-400 dark:text-zinc-600" style={isDragging ? { color: 'var(--accent, #7c3aed)' } : undefined} />
           <h3 className="mt-3 text-sm font-bold text-zinc-900 dark:text-white">
             {status?.configured ? 'Upload new credentials file' : 'Upload google-credentials.json'}
           </h3>

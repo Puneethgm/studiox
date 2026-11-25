@@ -4,6 +4,73 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design tokens for the admin chrome (sidebar/topbar/profile panel) and any
+ * page opted into them — see components/ThemeProvider.tsx, which also sets
+ * --accent/--accent-soft/--accent-ink at runtime from the selected accent
+ * color. Not yet consumed by every admin page (most still use static
+ * Tailwind `dark:` classes) — this is the foundation for migrating them,
+ * not a claim that they already read these vars.
+ */
+:root {
+  /* Switched from the previous warm paper/ivory palette (a deliberate
+     earlier choice) to a cool, near-white neutral — pinned to Attio's own
+     shipped admin UI per explicit request: plain white/slate-50 grounds,
+     slate-200 hairline borders, no warm tint anywhere in the admin chrome.
+     --bg-card stays pure white so cards/inputs still read as distinct
+     surfaces against --bg-page. */
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --border-default: #e2e8f0;
+  /* 8px — matches the button/input radius measured off app.attio.com's
+     own UI (their card radius is the larger 16px used directly as
+     Tailwind's rounded-2xl on card components, not this token). */
+  --radius: 0.5rem;
+  --glass-border: rgba(15, 23, 42, 0.18);
+  /* Overwritten by ThemeProvider as soon as it mounts — these are just the
+     pre-JS/SSR fallback so `var(--accent, ...)` usages never read "unset".
+     #266df0 is Attio's own measured brand blue. */
+  --accent: #266df0;
+  --accent-soft: rgba(38, 109, 240, 0.12);
+  --accent-ink: #ffffff;
+}
+
+.dark {
+  /* Measured directly from app.attio.com's own dark mode (page vs. surface
+     vs. border vs. text values captured off their live product, not
+     approximated) — replaces the earlier hand-picked near-black palette. */
+  --bg-page: #0b0c0d;
+  --bg-card: #101112;
+  --text-primary: #f1f2f3;
+  --text-secondary: rgba(255, 255, 255, 0.45);
+  --border-default: #1b1c1f;
+  --glass-border: rgba(255, 255, 255, 0.09);
+}
+
+/* Derived glass-surface fills — tinted by whichever --bg-card is active, so
+   glass panels stay light-on-light / dark-on-dark automatically. */
+.glass {
+  --glass-fill: color-mix(in srgb, var(--bg-card) 24%, transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--bg-card) 38%, transparent);
+}
+
+/* Glass mode's accent-tinted page wash — without this, only the sidebar
+   (which always has its own accent gradient) visibly changed when picking
+   Glass Light/Glass Dark, since every other surface just turned translucent
+   over a plain --bg-page with nothing colored behind it to show through.
+   The content column (AppShell.tsx) goes fully transparent in glass mode
+   specifically so this mesh shows through it and every card's own
+   --glass-fill tint. */
+.glass body {
+  background-color: var(--bg-page);
+  background-image:
+    radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--accent, #7c3aed) 38%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--accent, #7c3aed) 26%, transparent) 0%, transparent 50%),
+    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--accent, #7c3aed) 22%, transparent) 0%, transparent 60%);
+  background-attachment: fixed;
+}
+
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -12,30 +79,15 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Platform Admin Background — light mode uses the flowing campaign/data-mesh image */
+  /* Platform admin background — a flat page-token color, not an image.
+     Previously a fixed photographic/mesh background image peeked through
+     the gaps the floating sidebar card introduced (see the admin layout's
+     lg:py-3/lg:pl-3 padding) and read as visual noise against the new
+     token-driven chrome. */
   body {
     @apply text-zinc-900 transition-colors duration-500 dark:text-zinc-100;
-    background-color: #eef0f5;
-    background-image:
-      linear-gradient(rgba(238, 240, 245, 0.55), rgba(238, 240, 245, 0.55)),
-      url('/admin-bg-light.png');
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center top;
-    background-attachment: fixed;
+    background-color: var(--bg-page);
     overflow-x: hidden;
-  }
-
-  /* Dark mode: switch to the deep violet tech-city image */
-  .dark body {
-    background-color: #080810;
-    background-image:
-      linear-gradient(rgba(8, 8, 16, 0.72), rgba(8, 8, 16, 0.72)),
-      url('/admin-bg-dark.png');
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-position: center top;
-    background-attachment: fixed;
   }
 
   ::selection {
@@ -172,6 +224,17 @@
 
   .animate-pulse-liquid {
     animation: pulse-liquid 15s ease-in-out infinite;
+  }
+
+  @keyframes flow-dot-y {
+    0% { top: -4px; opacity: 0; }
+    12% { opacity: 1; }
+    88% { opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  .animate-flow-dot-y {
+    animation: flow-dot-y 1.8s ease-in-out infinite;
   }
 
   /* Staggered entrance helpers */

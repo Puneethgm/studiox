@@ -7,6 +7,7 @@ import { brandInitials } from '@/lib/color';
 import { ApiError, api } from '@/lib/api';
 import type { Conversation, Lead } from '@/lib/types';
 import { LEAD_STATUS_LABELS } from '@/lib/types';
+import { useTheme } from '@/components/ThemeProvider';
 
 // Strip @c.us / @lid / @s.whatsapp.net suffixes from WA chat IDs for display
 // — mirrors InboxLive.tsx's displayContact, kept local since this panel has
@@ -59,6 +60,7 @@ export function ContactDetailsPanel({
   onLeadUpdated?: (lead: Lead) => void;
   onAIToggle?: (conversationId: string, enabled: boolean) => void;
 }) {
+  const { isGlass } = useTheme();
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(false);
   const [dndSaving, setDndSaving] = useState(false);
@@ -236,7 +238,13 @@ export function ContactDetailsPanel({
   const totalTagsCount = systemTags.length + leadTags.length;
 
   return (
-    <aside className="fixed inset-0 z-40 flex w-full flex-col bg-white dark:bg-neutral-950 lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l lg:border-zinc-200 lg:bg-white/5 lg:dark:border-white/5 lg:dark:bg-neutral-950/10">
+    <aside
+      className={cn(
+        "fixed inset-0 z-40 flex w-full flex-col bg-[var(--bg-card)] lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l lg:border-[var(--border-default)]",
+        isGlass && "lg:border-white/20 lg:dark:border-white/10",
+      )}
+      style={isGlass ? { background: 'color-mix(in srgb, var(--accent, #7c3aed) 7%, var(--bg-card))' } : undefined}
+    >
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-100 px-5 dark:border-white/5">
         <h2 className="text-sm font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
           Contact Details

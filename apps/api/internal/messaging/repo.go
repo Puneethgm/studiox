@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -1141,10 +1142,7 @@ func (r *Repo) InsertMessage(ctx context.Context, tx pgx.Tx, in CreateMessageInp
 	}
 
 	// Update conversation snapshot.
-	preview := in.Body
-	if len(preview) > 120 {
-		preview = preview[:120]
-	}
+	preview := truncateRunesToBytes(in.Body, 120)
 	bumpUnread := 0
 	if in.Direction == DirectionInbound {
 		bumpUnread = 1
@@ -1221,10 +1219,7 @@ func (r *Repo) InsertMessageBackfill(ctx context.Context, tx pgx.Tx, in CreateMe
 		return nil, fmt.Errorf("insert backfill message: %w", err)
 	}
 
-	preview := in.Body
-	if len(preview) > 120 {
-		preview = preview[:120]
-	}
+	preview := truncateRunesToBytes(in.Body, 120)
 	if _, err := tx.Exec(ctx, `
 		UPDATE conversations
 		SET last_message_at = GREATEST(last_message_at, $2),
@@ -1771,6 +1766,21 @@ func nullIfEmpty(s string) any {
 		return nil
 	}
 	return s
+}
+
+// truncateRunesToBytes truncates s to at most maxBytes bytes without
+// splitting a multi-byte UTF-8 rune, unlike a plain s[:maxBytes] slice —
+// which can leave a dangling partial rune (e.g. cutting an emoji's 3-byte
+// encoding to 2 bytes) that Postgres rejects as invalid UTF-8 on insert.
+func truncateRunesToBytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // ============================================================

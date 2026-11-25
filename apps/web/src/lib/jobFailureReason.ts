@@ -29,5 +29,10 @@ export function jobFailureReason(lastError?: string | null): string {
   if (/dial tcp|lookup |server misbehaving|no such host|connection (refused|reset)|i\/o timeout|deadline exceeded/i.test(raw)) {
     return 'Network problem, will retry';
   }
-  return raw;
+  if (/invalid byte sequence|sqlstate|insert message|bump conversation|\bpanic:/i.test(raw)) {
+    return 'Message formatting issue';
+  }
+  // Anything else is an internal/DB error string — never show raw backend
+  // error text to studio staff; fall back to a generic reason.
+  return 'Delivery issue';
 }

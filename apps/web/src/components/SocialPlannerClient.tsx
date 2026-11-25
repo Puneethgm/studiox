@@ -31,6 +31,9 @@ import { Badge } from '@/components/ui/Badge';
 import { api } from '@/lib/api';
 import { onSessionExpiring, saveDraft, loadDraft, clearDraft } from '@/lib/sessionGuard';
 import Link from 'next/link';
+import { cn } from '@/lib/cn';
+import { useTheme } from '@/components/ThemeProvider';
+import { HeaderActionsCenter } from '@/components/HeaderActions';
 
 interface SocialPost {
   id: string;
@@ -61,6 +64,11 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
   const [activeTab, setActiveTab] = useState<'scheduler' | 'ai-creator' | 'connections'>('scheduler');
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const { isGlass } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // AI Form states
   const [campaign, setCampaign] = useState('');
@@ -537,7 +545,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
           <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-900">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 p-[2px]">
-                <div className="w-full h-full rounded-full bg-white dark:bg-zinc-955 p-[1px]">
+                <div className="w-full h-full rounded-full bg-white dark:bg-zinc-900 p-[1px]">
                   <div className="w-full h-full rounded-full bg-brand-500/10 grid place-items-center">
                     <Instagram className="h-4 w-4 text-pink-600" />
                   </div>
@@ -569,9 +577,9 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
               </div>
               <span>🔖</span>
             </div>
-            <div className="text-[10px] font-black text-zinc-955 dark:text-white">Liked by gemini and 1,420 others</div>
+            <div className="text-[10px] font-black text-zinc-900 dark:text-white">Liked by gemini and 1,420 others</div>
             <div className="text-[11px] text-zinc-800 dark:text-zinc-205 leading-relaxed">
-              <span className="font-black mr-1 text-zinc-955 dark:text-white">your_studio</span>
+              <span className="font-black mr-1 text-zinc-900 dark:text-white">your_studio</span>
               {textCopy}
               <div className="mt-1 text-brand-500 font-semibold">{hashtagsText}</div>
             </div>
@@ -588,7 +596,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
               <Facebook className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-[12px] font-black text-zinc-955 dark:text-white flex items-center gap-1">
+              <div className="text-[12px] font-black text-zinc-900 dark:text-white flex items-center gap-1">
                 Your Studio
                 <span className="text-blue-500 text-[10px]">✓</span>
               </div>
@@ -603,14 +611,14 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
             <div className="mt-1 text-blue-600 dark:text-blue-400 font-semibold">{hashtagsText}</div>
           </div>
 
-          <div className="aspect-[1.91/1] bg-zinc-100 dark:bg-zinc-955 overflow-hidden flex items-center justify-center border-t border-zinc-100 dark:border-zinc-800">
+          <div className="aspect-[1.91/1] bg-zinc-100 dark:bg-zinc-900 overflow-hidden flex items-center justify-center border-t border-zinc-100 dark:border-zinc-800">
             <img src={imageUrl} alt="Facebook Ad" className="w-full h-full object-cover" />
           </div>
 
-          <div className="px-4 py-3 bg-zinc-50 dark:bg-zinc-955/40 border-t border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+          <div className="px-4 py-3 bg-zinc-50 dark:bg-zinc-900/40 border-t border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
             <div className="min-w-0 flex-1">
               <div className="text-[9px] text-zinc-500 uppercase tracking-wider font-bold">YOURSTUDIO.COM</div>
-              <div className="text-[11px] font-black text-zinc-955 dark:text-white truncate mt-0.5">{headlineText}</div>
+              <div className="text-[11px] font-black text-zinc-900 dark:text-white truncate mt-0.5">{headlineText}</div>
             </div>
             <button type="button" className="px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-[10px] font-black uppercase text-zinc-800 dark:text-zinc-200 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors shrink-0">
               {ctaText}
@@ -628,14 +636,14 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
 
     if (previewPlatform === 'X (Twitter)') {
       return (
-        <div className="w-full max-w-[340px] mx-auto rounded-3xl border border-zinc-200 dark:border-zinc-850 bg-white dark:bg-zinc-955 p-4 shadow-2xl animate-in fade-in zoom-in duration-300">
+        <div className="w-full max-w-[340px] mx-auto rounded-3xl border border-zinc-200 dark:border-zinc-850 bg-white dark:bg-zinc-900 p-4 shadow-2xl animate-in fade-in zoom-in duration-300">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-full bg-zinc-900 text-white grid place-items-center text-xs font-black">
               X
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1">
-                <span className="text-[12px] font-black text-zinc-955 dark:text-white">Your Studio</span>
+                <span className="text-[12px] font-black text-zinc-900 dark:text-white">Your Studio</span>
                 <span className="text-[10px] text-zinc-400">@yourstudio · Just now</span>
               </div>
               <div className="mt-1 text-[11px] text-zinc-800 dark:text-zinc-205 leading-relaxed whitespace-pre-wrap">
@@ -681,53 +689,48 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-4 max-w-xl">
-        <button
-          onClick={() => setActiveTab('scheduler')}
-          className={`flex items-center gap-2 rounded px-4 py-2 text-xs font-black uppercase tracking-wider transition-all duration-300 ${
-            activeTab === 'scheduler'
-              ? 'bg-zinc-100 text-brand-600 dark:bg-zinc-900 dark:text-brand-400'
-              : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-          }`}
-        >
-          <CalendarIcon className="h-4 w-4" />
-          Scheduler
-        </button>
-        <button
-          onClick={() => setActiveTab('ai-creator')}
-          className={`flex items-center gap-2 rounded px-4 py-2 text-xs font-black uppercase tracking-wider transition-all duration-300 ${
-            activeTab === 'ai-creator'
-              ? 'bg-zinc-100 text-brand-600 dark:bg-zinc-900 dark:text-brand-400'
-              : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Sparkles className="h-4 w-4" />
-          AI Ad Creator
-        </button>
-        <button
-          onClick={() => setActiveTab('connections')}
-          className={`flex items-center gap-2 rounded px-4 py-2 text-xs font-black uppercase tracking-wider transition-all duration-300 ${
-            activeTab === 'connections'
-              ? 'bg-zinc-100 text-brand-600 dark:bg-zinc-900 dark:text-brand-400'
-              : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Share2 className="h-4 w-4" />
-          Connections
-        </button>
-      </div>
+      {/* Navigation Tabs — a floating pill switcher in the Topbar row
+          (matching the Inbox page), not a separate underlined row here. */}
+      {mounted && (
+        <HeaderActionsCenter>
+          <div className="inline-flex max-w-[480px] items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] py-1 pl-1 pr-2 shadow-lg scroll-smooth">
+            {(
+              [
+                { id: 'scheduler', label: 'Scheduler', icon: CalendarIcon },
+                { id: 'ai-creator', label: 'AI Ad Creator', icon: Sparkles },
+                { id: 'connections', label: 'Connections', icon: Share2 },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all whitespace-nowrap shrink-0",
+                  activeTab === t.id
+                    ? "text-white shadow"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                )}
+                style={activeTab === t.id ? { background: 'var(--accent, #7c3aed)' } : undefined}
+              >
+                <t.icon className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </HeaderActionsCenter>
+      )}
 
       {/* Scheduler Tab */}
       {activeTab === 'scheduler' && (
         <div className="grid gap-8 lg:grid-cols-3">
           {/* Quick Schedule Form */}
           <div className="lg:col-span-1 space-y-6">
-            <Card className={`overflow-hidden rounded border bg-white dark:bg-zinc-950 p-6 shadow-sm transition-all duration-300 ${editingPostId ? 'border-brand-500' : 'border-zinc-200 dark:border-zinc-800'}`} noPadding>
+            <Card className={`overflow-hidden rounded-[28px] border bg-white/40 shadow-2xl backdrop-blur-2xl dark:bg-neutral-900/35 p-6 transition-all duration-300 ${editingPostId ? 'border-brand-500' : 'border-violet-100/50 dark:border-white/5'}`} noPadding>
               <div className="flex items-center gap-2 mb-6">
                 {editingPostId ? <Pencil className="h-4 w-4 text-blue-500" /> : <Plus className="h-4 w-4 text-brand-500" />}
                 <div className="flex-1">
-                  <h2 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white">{editingPostId ? 'Edit Post' : 'Quick Scheduler'}</h2>
+                  <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white">{editingPostId ? 'Edit Post' : 'Quick Scheduler'}</h2>
                   {editingPostId && (
                     <p className="text-[10px] text-blue-600 dark:text-blue-400 font-bold mt-0.5">Editing mode - changes will update the scheduled post</p>
                   )}
@@ -941,7 +944,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
             <Card className="overflow-hidden rounded-[28px] border border-violet-100/50 bg-white/40 shadow-2xl backdrop-blur-2xl dark:border-white/5 dark:bg-neutral-900/35 p-6 transition-all hover:shadow-brand-500/5 duration-300">
               <div className="flex items-center gap-2 mb-6">
                 <Megaphone className="h-4 w-4 text-brand-500" />
-                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white font-black">Publishing Queue</h2>
+                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white font-black">Publishing Queue</h2>
               </div>
               
               {loadingPosts ? (
@@ -1099,7 +1102,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                 <Sparkles className="h-5 w-5 animate-pulse" />
               </div>
               <div>
-                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white font-black">AI Ad Creator</h2>
+                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white font-black">AI Ad Creator</h2>
                 <p className="text-[10px] text-zinc-400 font-bold mt-0.5">Generate high-converting campaigns powered by Gemini AI</p>
               </div>
             </div>
@@ -1358,7 +1361,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
       {activeTab === 'connections' && (
         <Card className="overflow-hidden rounded-[28px] border border-violet-100/50 bg-white/40 shadow-2xl backdrop-blur-2xl dark:border-white/5 dark:bg-neutral-900/35 p-6 transition-all hover:shadow-brand-500/5 duration-300">
           <div className="mb-6">
-            <h2 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white">Connected Platforms</h2>
+            <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white">Connected Platforms</h2>
             <p className="text-[10px] text-zinc-400 font-bold mt-1">Sync active advertising tokens and deploy campaigns instantly</p>
           </div>
 
@@ -1370,7 +1373,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                   <Facebook className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-955 dark:text-white">Meta (Facebook & IG)</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">Meta (Facebook & IG)</h3>
                   {connectedChannels.facebook ? (
                     <p className="text-[10px] text-emerald-500 font-black mt-1 flex items-center gap-1">
                       <span className="relative flex h-2 w-2">
@@ -1402,7 +1405,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                   <Globe className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-955 dark:text-white">Google Ads Campaign</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">Google Ads Campaign</h3>
                   {connectedChannels.googleAds ? (
                     <p className="text-[10px] text-emerald-500 font-black mt-1 flex items-center gap-1">
                       <span className="relative flex h-2 w-2">
@@ -1434,7 +1437,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                   <Twitter className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-955 dark:text-white">X (Twitter) DM Feed</h3>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">X (Twitter) DM Feed</h3>
                   {connectedChannels.x ? (
                     <p className="text-[10px] text-emerald-500 font-black mt-1 flex items-center gap-1">
                       <span className="relative flex h-2 w-2">
@@ -1469,7 +1472,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-white/5 pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-brand-500" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-zinc-955 dark:text-white font-black">AI Content Generator</h3>
+                <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white font-black">AI Content Generator</h3>
               </div>
               <button 
                 type="button"
@@ -1525,7 +1528,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                 <Clock className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white">Schedule Campaign Post</h3>
+                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white">Schedule Campaign Post</h3>
                 <p className="text-[10px] text-zinc-400 font-bold">Select publish date and time below</p>
               </div>
             </div>
@@ -1605,7 +1608,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white">
+              <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white">
                 {notificationStatus === 'success' 
                   ? (notificationMessage.toLowerCase().includes('delete') ? 'Post Deleted' : 'Campaign Scheduled!') 
                   : (notificationMessage.toLowerCase().includes('delete') ? 'Deletion Failed' : 'Scheduling Failed')}
@@ -1639,7 +1642,7 @@ export default function SocialPlannerClient({ studioId, studio, isSuperAdmin }: 
                 <Trash2 className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-955 dark:text-white">Delete Scheduled Post</h3>
+                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-white">Delete Scheduled Post</h3>
                 <p className="text-[10px] text-zinc-400 font-bold">This action cannot be undone</p>
               </div>
             </div>

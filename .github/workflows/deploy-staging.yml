@@ -1,0 +1,38 @@
+name: Deploy staging
+
+# Auto-deploys every push to main to the staging stack on the EC2 box
+# (deploy/deploy-staging.sh) — fully separate from prod (own containers,
+# own Postgres, own ports; see deploy/docker-compose.staging.yml). Prod
+# itself still only deploys when someone runs deploy/deploy.sh by hand.
+#
+# Requires these repo secrets (Settings → Secrets and variables → Actions):
+#   STAGING_SSH_HOST          EC2 public IP/hostname (same box as prod)
+#   STAGING_SSH_USER          e.g. ubuntu
+#   STAGING_SSH_PRIVATE_KEY   contents of the .pem key used to SSH in
+#   STAGING_SSH_KNOWN_HOSTS   output of: ssh-keyscan -H <host>
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.STAGING_SSH_PRIVATE_KEY }}" > ~/.ssh/id_staging
+          chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "${{ secrets.STAGING_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy
+        run: |
+          ssh -i ~/.ssh/id_staging -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${{ secrets.STAGING_SSH_USER }}@${{ secrets.STAGING_SSH_HOST }}" \
+            "cd ~/studiox && bash deploy/deploy-staging.sh"

@@ -24,8 +24,15 @@ export function Card({
       id={id}
       className={cn(
         'rounded-xl transition-all duration-200',
-        glass ? 'bg-white/70 backdrop-blur-md dark:bg-neutral-900/70' : 'bg-white dark:bg-zinc-900',
-        'border border-zinc-200 dark:border-zinc-800',
+        glass
+          ? 'bg-white/70 backdrop-blur-md dark:bg-neutral-900/70'
+          // Token-based so every plain <Card> (no explicit className
+          // override) already follows Light/Dark mode, and the [.glass_&]
+          // variants make it translucent+blurred under Glass mode too —
+          // without this, Glass pages showed flat opaque white/zinc-900
+          // boxes no matter what accent/mesh was behind them.
+          : 'bg-[var(--bg-card)] [.glass_&]:border-white/20 [.glass_&]:bg-white/30 [.glass_&]:backdrop-blur-2xl [.glass_&]:dark:border-white/10 [.glass_&]:dark:bg-zinc-900/30',
+        'border border-[var(--border-default)]',
         elevated ? 'shadow-md scale-[1.01]' : 'shadow-sm',
         className,
       )}

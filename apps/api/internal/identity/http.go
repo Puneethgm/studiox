@@ -244,6 +244,7 @@ func (h *Handler) Routes(r chi.Router) {
 	// comment for why no special-casing is needed here: this route lives
 	// outside the middleware chain that check wraps.
 	r.With(h.RequireAuth, httpx.AuthRateLimiter).Post("/auth/password", h.changePassword)
+	r.With(h.RequireAuth).Post("/auth/appearance", h.updateAppearance)
 	r.With(httpx.AuthRateLimiter).Post("/auth/forgot-password", h.forgotPassword)
 	r.With(httpx.AuthRateLimiter).Post("/auth/reset-password", h.resetPassword)
 	r.With(h.RequireAuth).Get("/permissions", h.listPermissions)
@@ -313,12 +314,16 @@ type meRes struct {
 	// for studio_staff — see AppShell.tsx's nav filter.
 	Permissions       []string `json:"permissions"`
 	MustResetPassword bool     `json:"mustResetPassword"`
+	ThemeMode         string   `json:"themeMode"`
+	AccentColor       string   `json:"accentColor"`
 }
 
 func (h *Handler) buildMeRes(ctx context.Context, u *User) meRes {
 	res := meRes{
 		ID: u.ID, Email: u.Email, Role: u.Role, Username: u.Username, StudioID: u.StudioID,
 		MustResetPassword: u.MustResetPassword,
+		ThemeMode:         u.ThemeMode,
+		AccentColor:       u.AccentColor,
 	}
 	if u.Role == RoleStudioStaff {
 		perms, err := h.repo.GetRolePermissionKeys(ctx, roleIDOrNil(u.RoleID))
@@ -989,6 +994,55 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		twoFAVerifiedAt = &t
 	}
 	if err := h.issueSessionCookie(w, r, u, false, twoFAVerifiedAt); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+		return
+	}
+
+	httpx.NoContent(w)
+}
+
+type updateAppearanceReq struct {
+	ThemeMode   string `json:"themeMode"`
+	AccentColor string `json:"accentColor"`
+}
+
+// updateAppearance godoc
+//
+//	@Summary		Save the current user's admin UI appearance preference
+//	@Description	Sets theme mode (light/dark/glass-light/glass-dark) and accent color, returned from /auth/me and applied across devices.
+//	@Tags			Auth
+//	@Security		CookieAuth
+//	@Accept			json
+//	@Param			body	body	updateAppearanceReq	true	"Theme mode and accent color"
+//	@Success		204		"no content"
+//	@Failure		401		{object}	httpx.ErrorResponse	"session invalid"
+//	@Failure		422		{object}	httpx.ErrorResponse	"validation failed"
+//	@Failure		500		{object}	httpx.ErrorResponse
+//	@Router			/api/v1/auth/appearance [post]
+func (h *Handler) updateAppearance(w http.ResponseWriter, r *http.Request) {
+	var req updateAppearanceReq
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+
+	errs := map[string]string{}
+	if !ValidThemeModes[req.ThemeMode] {
+		errs["themeMode"] = "invalid theme mode"
+	}
+	if !ValidAccentColors[req.AccentColor] {
+		errs["accentColor"] = "invalid accent color"
+	}
+	if len(errs) > 0 {
+		httpx.WriteValidationError(w, errs)
+		return
+	}
+
+	c := MustClaims(r.Context())
+	if err := h.repo.UpdateAppearance(r.Context(), c.UserID, req.ThemeMode, req.AccentColor, &c.UserID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "session no longer valid")
+			return
+		}
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
 		return
 	}

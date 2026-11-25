@@ -1,11 +1,24 @@
-import { serverFetch } from '@/lib/auth';
+import { requireSession, serverFetch } from '@/lib/auth';
 import type { Campaign, Lead, Studio, LeadStatus } from '@/lib/types';
 import DashboardClient from '../studios/[studioId]/DashboardClient';
 import { StudioSelector } from './StudioSelector';
+import { HeaderActions } from '@/components/HeaderActions';
+
+interface TrendPoint {
+  current: number;
+  previous: number;
+  pctChange: number;
+}
 
 interface LeadStats {
   total: number;
   byStatus: Record<LeadStatus, number>;
+  trend?: {
+    totalLeads: TrendPoint;
+    newLeads: TrendPoint;
+    trialBookings: TrendPoint;
+    activeMembers: TrendPoint;
+  };
 }
 
 export default async function GlobalAnalyticsPage({
@@ -14,6 +27,7 @@ export default async function GlobalAnalyticsPage({
   searchParams: Promise<{ studioId?: string }>;
 }) {
   const { studioId } = await searchParams;
+  const me = await requireSession();
 
   const [{ studios }, campResp, leadsResp, stats, studio, remindersResp] = await Promise.all([
     serverFetch<{ studios: Studio[] }>(`/api/v1/admin/studios`),
@@ -53,15 +67,19 @@ export default async function GlobalAnalyticsPage({
       member: stats.byStatus?.member ?? 0,
       dropped: stats.byStatus?.dropped ?? 0,
       paused: stats.byStatus?.paused ?? 0,
-    }
+    },
+    trend: stats.trend,
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-white">Global Platform Analytics</h1>
+      {/* The title already shows in the top bar's own row — see Topbar in
+          AppShell.tsx, which now maps /admin/analytics to the TrendingUp
+          icon + "Analytics" label. This selector portals into that row's
+          actions slot instead of a second, duplicate header block here. */}
+      <HeaderActions>
         <StudioSelector studios={studios} selectedId={studioId ?? ''} />
-      </div>
+      </HeaderActions>
       <DashboardClient
         studio={studio ?? mockGlobalStudio}
         campaigns={campResp.campaigns}
@@ -69,7 +87,7 @@ export default async function GlobalAnalyticsPage({
         initialLeadsTotal={leadsResp.total}
         initialStats={mappedStats}
         remindersDueCount={remindersResp.total}
-        defaultTab="analytics"
+        adminName={me.username || me.email.split('@')[0] || ''}
       />
     </div>
   );

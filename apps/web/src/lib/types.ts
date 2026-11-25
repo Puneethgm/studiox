@@ -1,5 +1,13 @@
 export type Role = 'super_admin' | 'studio_admin' | 'studio_staff';
 
+// Keep in sync with apps/api/internal/identity/domain.go's
+// ValidThemeModes/ValidAccentColors and apps/web/src/lib/theme/accents.ts.
+export type ThemeMode = 'light' | 'dark' | 'glass-light' | 'glass-dark';
+export type AccentColorKey =
+  | 'ocean-blue' | 'teal' | 'terracotta' | 'linear-violet' | 'warm-paper-forest'
+  | 'boutique-rose' | 'royal-navy' | 'burgundy' | 'mustard-gold' | 'plum'
+  | 'copper' | 'moss-olive' | 'neon-green' | 'monochrome';
+
 export interface StudioBrand {
   slug: string;
   name: string;
@@ -21,6 +29,8 @@ export interface Me {
   // nav-section keys for studio_staff — see AppShell's nav filter.
   permissions: string[] | null;
   mustResetPassword: boolean;
+  themeMode: ThemeMode;
+  accentColor: AccentColorKey;
 }
 
 export interface Permission {

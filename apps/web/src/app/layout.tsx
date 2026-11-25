@@ -56,13 +56,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             __html: `
               try {
                 if (window.location.pathname.startsWith('/admin')) {
-                  if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                    document.documentElement.classList.add('dark');
-                  } else {
-                    document.documentElement.classList.remove('dark');
+                  // studiox_theme_mode ('light'|'dark'|'glass-light'|'glass-dark') is
+                  // the ThemeProvider-managed key (see components/ThemeProvider.tsx);
+                  // the legacy binary 'theme' key is read as a fallback for browsers
+                  // that saved a preference before that provider existed.
+                  var mode = localStorage.getItem('studiox_theme_mode');
+                  if (!mode) {
+                    var legacy = localStorage.getItem('theme');
+                    mode = legacy === 'dark' ? 'dark' : (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
                   }
+                  document.documentElement.classList.toggle('dark', mode === 'dark' || mode === 'glass-dark');
+                  document.documentElement.classList.toggle('glass', mode === 'glass-light' || mode === 'glass-dark');
                 } else {
                   document.documentElement.classList.remove('dark');
+                  document.documentElement.classList.remove('glass');
                 }
               } catch (_) {}
             `,

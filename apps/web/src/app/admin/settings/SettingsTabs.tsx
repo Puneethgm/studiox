@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Plug, CheckCircle2, Bot } from 'lucide-react';
+import { Settings as SettingsIcon, Plug, CheckCircle2, Bot, Building2 } from 'lucide-react';
 import { CredentialsManager } from './CredentialsManager';
 import { AIProviderPlatformSettings } from './AIProviderPlatformSettings';
+import { AIAccessManager } from './AIAccessManager';
 import { Button } from '@/components/ui/Button';
 
 export function SettingsTabs() {
-  const [activeTab, setActiveTab] = useState<'credentials' | 'plans' | 'ai-providers'>('credentials');
+  const [activeTab, setActiveTab] = useState<'credentials' | 'plans' | 'ai-providers' | 'ai-access'>('credentials');
   const [saving, setSaving] = useState(false);
   
   const [plans, setPlans] = useState<any[]>([]);
@@ -48,43 +49,35 @@ export function SettingsTabs() {
     }
   };
 
+  const TABS = [
+    { key: 'credentials' as const, label: 'API Integrations', icon: Plug },
+    { key: 'plans' as const, label: 'Plans Configuration', icon: SettingsIcon },
+    { key: 'ai-providers' as const, label: 'AI Providers', icon: Bot },
+    { key: 'ai-access' as const, label: 'AI Access', icon: Building2 },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* ── Tabs List ──────────────────────────── */}
-      <div className="flex space-x-2 border-b border-slate-200 dark:border-slate-800 pb-px">
-        <button
-          onClick={() => setActiveTab('credentials')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-bold transition-colors ${
-            activeTab === 'credentials'
-              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-300'
-          }`}
-        >
-          <Plug className="h-4 w-4" />
-          API Integrations
-        </button>
-        <button
-          onClick={() => setActiveTab('plans')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-bold transition-colors ${
-            activeTab === 'plans'
-              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-300'
-          }`}
-        >
-          <SettingsIcon className="h-4 w-4" />
-          Plans Configuration
-        </button>
-        <button
-          onClick={() => setActiveTab('ai-providers')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-bold transition-colors ${
-            activeTab === 'ai-providers'
-              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-300'
-          }`}
-        >
-          <Bot className="h-4 w-4" />
-          AI Providers
-        </button>
+      {/* ── Tabs List: a themed segmented control, centered, not underline tabs ── */}
+      <div className="flex justify-center">
+        <div className="inline-flex flex-wrap justify-center gap-1 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-1 [.glass_&]:border-white/10 [.glass_&]:bg-[var(--glass-fill)] [.glass_&]:backdrop-blur-xl">
+          {TABS.map(({ key, label, icon: Icon }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
+                  active ? 'text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                style={active ? { background: 'var(--accent, #7c3aed)' } : undefined}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ── Tabs Content ───────────────────────── */}
@@ -92,6 +85,8 @@ export function SettingsTabs() {
         {activeTab === 'credentials' && <CredentialsManager />}
 
         {activeTab === 'ai-providers' && <AIProviderPlatformSettings />}
+
+        {activeTab === 'ai-access' && <AIAccessManager />}
 
         {activeTab === 'plans' && (
           <div className="rounded-3xl border border-white/20 bg-white/10 p-6 backdrop-blur-xl dark:border-white/5 dark:bg-neutral-900/30">

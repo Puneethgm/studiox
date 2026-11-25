@@ -1,5 +1,11 @@
 'use client';
 
+// Side-effect only: installs the MOCK_MODE window.fetch patch before any
+// child page's own effects can fire their first raw fetch('/api/...')
+// call. No-op when MOCK_MODE is off. Must stay the first import in this
+// file — AppShell mounts on every /admin/* page, so this is the earliest
+// guaranteed point to install it.
+import '@/lib/mock/installMockFetch';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { PoweredByFooter } from './PoweredByFooter';
@@ -21,13 +27,12 @@ import {
   CreditCard,
   Database,
   ChevronLeft,
-  ChevronRight,
+  PanelLeft,
+  ChevronDown,
+  Search,
   HelpCircle,
-  Sun,
-  Moon,
   CheckCircle2,
   AlertCircle,
-  Zap,
   GitBranch,
   Network,
   MessageSquareText,
@@ -39,6 +44,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { useEffect, useState, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SettingsModal } from '@/app/admin/studios/[studioId]/settings/SettingsModal';
@@ -48,7 +54,8 @@ import { api } from '@/lib/api';
 import { brandInitials, withAlpha } from '@/lib/color';
 import { cn } from '@/lib/cn';
 import { useIdleHeartbeat } from '@/lib/useIdleHeartbeat';
-import type { Me } from '@/lib/types';
+import { ThemeProvider, useTheme } from '@/components/ThemeProvider';
+import type { Me, Studio } from '@/lib/types';
 
 interface NavItem {
   href: string;
@@ -63,6 +70,10 @@ interface NavItem {
   // Absent on items (Studios, Analytics, Users, Roles, ...) that aren't
   // gated by the permission catalog at all.
   permKey?: string;
+  // Small uppercase group label rendered above this item when it differs
+  // from the previous item's section. Only set on the super-admin
+  // top-level nav for now — studio-level lists stay flat.
+  section?: string;
 }
 
 function navItemsFor(me: Me, currentPath: string, onOpenSettings: () => void): NavItem[] {
@@ -101,42 +112,42 @@ function navItemsFor(me: Me, currentPath: string, onOpenSettings: () => void): N
         label: 'Studios',
         icon: <Building2 className="h-[18px] w-[18px]" />,
         match: (p) => p === '/admin' || p.startsWith('/admin/studios'),
+        section: 'Workspace',
       },
       {
         href: '/admin/analytics',
         label: 'Analytics',
         icon: <TrendingUp className="h-[18px] w-[18px]" />,
         match: (p) => p.startsWith('/admin/analytics'),
+        section: 'Workspace',
       },
       {
         href: '/admin/payments',
         label: 'Payments',
         icon: <CreditCard className="h-[18px] w-[18px]" />,
         match: (p) => p.startsWith('/admin/payments'),
+        section: 'Billing',
       },
       {
         href: '/admin/llm-monitoring',
         label: 'LLM Monitor',
         icon: <BarChart2 className="h-[18px] w-[18px]" />,
         match: (p) => p.startsWith('/admin/llm-monitoring'),
-      },
-      {
-        href: '/admin/eval-report',
-        label: 'Eval Report',
-        icon: <ClipboardCheck className="h-[18px] w-[18px]" />,
-        match: (p) => p.startsWith('/admin/eval-report'),
+        section: 'Monitoring',
       },
       {
         href: '/admin/crm-integrations',
         label: 'CRM Integrations',
         icon: <Link2 className="h-[18px] w-[18px]" />,
         match: (p) => p.startsWith('/admin/crm-integrations'),
+        section: 'Integrations',
       },
       {
         href: '/admin/settings',
         label: 'Settings',
         icon: <Settings className="h-[18px] w-[18px]" />,
         match: (p) => p.startsWith('/admin/settings'),
+        section: 'Admin',
       },
     ];
   }
@@ -300,6 +311,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const showPastDueModal = isPastDueOrCanceled && !pathname.endsWith('/settings');
 
   return (
+    <ThemeProvider me={me}>
     <div
       className="min-h-screen text-zinc-900 dark:text-zinc-100"
       style={themeStyle}
@@ -315,7 +327,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         aria-hidden
       />
 
-      <div className="lg:flex lg:h-screen lg:gap-0 lg:p-0">
+      <div className="lg:flex lg:h-screen lg:items-stretch">
         <Sidebar
           me={me}
           pathname={pathname}
@@ -326,8 +338,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           onOpenSettings={() => setSettingsOpen(true)}
           settingsOpen={settingsOpen}
         />
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950">
-          <Topbar me={me} scrolled={scrolled} onMenuClick={() => setMobileOpen(true)} />
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-card)] [.glass_&]:bg-transparent">
+          <Topbar me={me} onMenuClick={() => setMobileOpen(true)} onOpenSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen} />
           <main
             ref={mainRef}
             onScroll={handleScroll}
@@ -375,6 +387,27 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       )}
     </div>
+    </ThemeProvider>
+  );
+}
+
+// Small icon-only collapse/expand toggle, pinned beside the workspace name
+// at the top of the sidebar — mirrors Attio's own panel-toggle icon next to
+// its workspace switcher, replacing the old text-link version that used to
+// sit at the very bottom of the sidebar.
+function SidebarCollapseToggle({ isCollapsed, onToggle }: { isCollapsed: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="hidden shrink-0 rounded-md p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-slate-100 hover:text-[var(--text-primary)] dark:hover:bg-white/5 lg:grid lg:place-items-center"
+      title={isCollapsed ? 'Expand' : 'Collapse'}
+    >
+      {/* The actual panel/sidebar glyph Attio uses next to its workspace
+          switcher — two rectangles split by a vertical divider — not a
+          directional chevron. */}
+      <PanelLeft className="h-4 w-4" />
+    </button>
   );
 }
 
@@ -401,95 +434,148 @@ function Sidebar({
   const isStudio = (me.role === 'studio_admin' || me.role === 'studio_staff') && !!me.studio;
   const studio = isStudio ? me.studio! : null;
   const isSuperAdminInStudio = me.role === 'super_admin' && /\/admin\/studios\/[^/]+/.test(pathname);
+  const { isGlass, isDark } = useTheme();
 
   const [logoError, setLogoError] = useState(false);
   useEffect(() => {
     setLogoError(false);
   }, [studio?.logoUrl]);
 
+  // Section groups (set by navItemsFor for the super-admin top-level nav
+  // only — see NavItem.section) can be collapsed/expanded independently;
+  // the current page's section is never auto-collapsed away.
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+  function toggleSection(section: string) {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(section)) next.delete(section);
+      else next.add(section);
+      return next;
+    });
+  }
+
+  // The sidebar is a plain, near-white panel with a hairline border —
+  // pinned to Attio's own shipped UI (flat light chrome, one accent used
+  // sparingly for the active-item indicator) rather than the previous
+  // permanently-dark accent-tinted gradient. Nav text below is themed
+  // dark-on-light to match; glass mode gets a lightly frosted version of
+  // the same near-white surface instead of a dark blur.
+  const sidebarSurfaceStyle: CSSProperties = isGlass
+    ? {
+        background: isDark ? 'rgba(16,17,18,0.72)' : 'rgba(255,255,255,0.72)',
+        backdropFilter: 'blur(20px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+        borderRight: isDark ? '2px solid rgba(255,255,255,0.09)' : '2px solid rgba(15,23,42,0.08)',
+      }
+    : {
+        // Tracks the shared --bg-card/--border-default tokens (globals.css)
+        // instead of a hardcoded white, so the sidebar follows dark mode too
+        // — those tokens are the exact values measured off Attio's own
+        // light/dark UI, not an approximation.
+        background: 'var(--bg-card)',
+        borderRight: '2px solid var(--border-default)',
+      };
+
   return (
     <aside
       className={cn(
         // Mobile: fixed drawer that slides in from the left
-        'fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-hidden border-r border-zinc-200 bg-white px-4 py-6 transition-all duration-300 dark:border-zinc-800 dark:bg-zinc-950',
-        // Desktop: sticky in flow, always visible
-        'lg:relative lg:inset-y-0 lg:left-0 lg:z-auto lg:h-full lg:translate-x-0 lg:border-r lg:border-zinc-200 lg:bg-[#f8f9fa] lg:dark:bg-zinc-900 lg:dark:border-zinc-800 lg:shadow-none lg:rounded-none lg:transition-[width,padding] lg:duration-300 lg:ease-out',
-        isCollapsed 
-          ? 'lg:w-20 lg:items-center lg:px-2' 
-          : 'lg:w-64 lg:items-stretch lg:px-4',
+        'fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-hidden px-4 py-6 shadow-2xl transition-all duration-300',
+        // Desktop: flush to the viewport's left/top/bottom edges — no
+        // floating card, no gap, no corner radius, matching Attio's own
+        // flat sidebar rather than the previous inset rounded-card look.
+        'lg:relative lg:inset-y-0 lg:left-0 lg:z-auto lg:h-full lg:translate-x-0 lg:shadow-none lg:transition-[width,padding] lg:duration-200 lg:ease-out',
+        'rounded-none',
+        isCollapsed
+          ? 'lg:w-[64px] lg:items-center lg:px-2'
+          : 'lg:w-[240px] lg:items-stretch lg:px-4',
         mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
       )}
+      style={sidebarSurfaceStyle}
       aria-label="Primary navigation"
     >
       {/* Mobile-only close button */}
       <button
         type="button"
         onClick={onClose}
-        className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:hover:bg-slate-800 dark:hover:text-slate-100"
+        className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100 hover:text-[var(--text-primary)] dark:hover:bg-white/5 lg:hidden"
         aria-label="Close menu"
         suppressHydrationWarning
       >
         <X className="h-4 w-4" />
       </button>
 
-      {/* Brand block */}
+      {/* Brand block — the collapse toggle sits here now, beside the
+          workspace name (Attio puts its panel-toggle icon right next to the
+          "Basepoint" switcher at the very top, not as a text link at the
+          bottom of the sidebar). */}
       {isStudio ? (
         <div className={cn(
-          "mb-4 lg:mb-6 flex items-center gap-3 lg:transition-all lg:duration-300 shrink-0",
-          isCollapsed ? "lg:flex-col lg:gap-1" : "lg:flex-row lg:gap-3"
+          "mb-4 lg:mb-6 flex items-center lg:transition-all lg:duration-300 shrink-0",
+          isCollapsed ? "lg:flex-col lg:gap-2" : "lg:flex-row lg:justify-between gap-3"
         )}>
-          <div
-            className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded text-sm font-bold text-white shadow-sm"
-            style={{ background: studio!.brandColor }}
-          >
-            {studio!.logoUrl && !logoError ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={studio!.logoUrl} alt="" className="h-10 w-10 object-cover" onError={() => setLogoError(true)} />
-            ) : (
-              brandInitials(studio!.name)
-            )}
-          </div>
-          <div className={cn(
-            "min-w-0 lg:block lg:transition-all lg:duration-300",
-            isCollapsed ? "lg:max-w-0 lg:overflow-hidden lg:opacity-0" : "lg:max-w-[11rem] lg:opacity-100"
-          )}>
-            <div className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              {studio!.name}
+          <div className={cn("flex min-w-0 items-center gap-3", isCollapsed && "lg:flex-col lg:gap-1")}>
+            <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded bg-slate-900 text-sm font-bold text-white shadow-sm">
+              {studio!.logoUrl && !logoError ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={studio!.logoUrl} alt="" className="h-10 w-10 object-cover" onError={() => setLogoError(true)} />
+              ) : (
+                brandInitials(studio!.name)
+              )}
             </div>
-            <div className="truncate font-mono text-[10px] font-medium text-zinc-500">
-              /{studio!.slug}
+            <div className={cn(
+              "min-w-0 lg:block lg:transition-all lg:duration-300",
+              isCollapsed ? "lg:max-w-0 lg:overflow-hidden lg:opacity-0" : "lg:max-w-[11rem] lg:opacity-100"
+            )}>
+              <div className="truncate text-sm font-bold text-[var(--text-primary)]">
+                {studio!.name}
+              </div>
+              <div className="truncate font-mono text-[10px] font-medium text-[var(--text-secondary)]">
+                /{studio!.slug}
+              </div>
             </div>
           </div>
+          <SidebarCollapseToggle isCollapsed={isCollapsed} onToggle={onToggle} />
         </div>
       ) : (
         <div className={cn(
-          "mb-4 lg:mb-6 flex items-center gap-3 lg:transition-all lg:duration-300 shrink-0",
-          isCollapsed ? "lg:flex-col lg:gap-1" : "lg:flex-row lg:gap-3"
+          "mb-4 lg:mb-6 flex items-center lg:transition-all lg:duration-300 shrink-0",
+          isCollapsed ? "lg:flex-col lg:gap-2" : "lg:flex-row lg:justify-between gap-3"
         )}>
-          <img src="/logo.png" alt="1herosocial.ai Logo" className="h-10 w-10 shrink-0 object-contain rounded shadow-sm" />
-          <div className={cn(
-            "min-w-0 lg:block lg:transition-all lg:duration-300",
-            isCollapsed ? "lg:max-w-0 lg:overflow-hidden lg:opacity-0" : "lg:max-w-[11rem] lg:opacity-100"
-          )}>
-            <div className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              1herosocial.ai
+          <div className={cn("flex min-w-0 items-center gap-3", isCollapsed && "lg:flex-col lg:gap-1")}>
+            <img src="/logo.png" alt="1herosocial Logo" className="h-10 w-10 shrink-0 object-contain rounded shadow-sm" />
+            <div className={cn(
+              "min-w-0 lg:block lg:transition-all lg:duration-300",
+              isCollapsed ? "lg:max-w-0 lg:overflow-hidden lg:opacity-0" : "lg:max-w-[11rem] lg:opacity-100"
+            )}>
+              <div className="truncate text-sm font-bold text-[var(--text-primary)]">
+                1herosocial
+              </div>
+              <div className="text-[10px] font-medium text-[var(--text-secondary)]">Platform admin</div>
             </div>
-            <div className="text-[10px] font-medium text-zinc-500">Platform admin</div>
           </div>
+          <SidebarCollapseToggle isCollapsed={isCollapsed} onToggle={onToggle} />
         </div>
       )}
 
+      {/* Quick Actions / ⌘K search — same trigger the top bar used to own,
+          moved into the sidebar itself (Attio places its search box here,
+          directly under the workspace switcher, not in the header row). */}
+      <div className="mb-3 shrink-0">
+        <CommandPaletteTrigger me={me} onOpenSettings={onOpenSettings} settingsOpen={settingsOpen} isCollapsed={isCollapsed} />
+      </div>
+
       {/* Nav */}
       <nav className={cn(
-        "flex flex-1 flex-col gap-1 overflow-y-auto lg:w-full",
-        "scrollbar-thin scrollbar-thumb-zinc-200 scrollbar-track-transparent dark:scrollbar-thumb-zinc-700",
+        "flex flex-1 flex-col gap-0.5 overflow-y-auto lg:w-full",
+        isCollapsed ? "no-scrollbar" : "scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent",
         isCollapsed ? "lg:items-center" : "lg:items-stretch"
       )}>
         {isSuperAdminInStudio && (
           <Link
             href="/admin/studios"
             className={cn(
-              'group flex animate-in items-center gap-2 rounded px-3 py-2 text-xs font-semibold text-zinc-400 transition-colors hover:bg-zinc-105 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 mb-1',
+              'group flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] mb-1',
               isCollapsed ? 'lg:justify-center' : 'lg:justify-start',
             )}
             title="All Studios"
@@ -503,22 +589,32 @@ function Sidebar({
         )}
         {items.map((item, idx) => {
           const active = item.onClick ? settingsOpen : item.match ? item.match(pathname) : pathname === item.href;
+          // A section label renders above this item when its group differs
+          // from the previous item's — only the super-admin top-level nav
+          // sets `section`, so this is a no-op everywhere else. A collapsed
+          // section hides its items, but never the currently-active one.
+          const prevSection = idx > 0 ? items[idx - 1]?.section : undefined;
+          const showSectionLabel = !!item.section && item.section !== prevSection && !isCollapsed;
+          const sectionCollapsed = !!item.section && collapsedSections.has(item.section) && !active;
+
           const itemClassName = cn(
-            'group flex w-full animate-in items-center gap-3 rounded px-3 py-2 text-sm font-semibold transition-colors duration-200',
+            'group relative flex h-[30px] w-full shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors duration-150',
             active
-              ? 'text-white'
-              : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100',
+              ? 'bg-slate-100 font-medium text-[var(--text-primary)] dark:bg-white/5'
+              : 'font-medium text-[var(--text-secondary)] hover:bg-slate-50 hover:text-[var(--text-primary)] dark:hover:bg-white/5',
             isCollapsed ? 'lg:justify-center' : 'lg:justify-start',
           );
-          const itemStyle = {
-            animationDelay: `${150 + idx * 50}ms`,
-            ...(active ? { background: 'var(--brand)' } : {}),
-          };
           const content = (
             <>
-              <span className={cn('shrink-0 transition-transform duration-300 group-hover:scale-110', active && '[&>svg]:stroke-[2.5]')}>
-                {item.icon}
-              </span>
+              {isCollapsed && active ? (
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-slate-100 text-[var(--text-primary)] dark:bg-white/5">
+                  {item.icon}
+                </span>
+              ) : (
+                <span className={cn('shrink-0 [&>svg]:h-4 [&>svg]:w-4', active ? 'text-[var(--text-primary)] opacity-80' : 'text-[var(--text-secondary)] opacity-70')}>
+                  {item.icon}
+                </span>
+              )}
               <span className={cn(
                 "truncate lg:block lg:transition-all lg:duration-300",
                 isCollapsed ? "lg:max-w-0 lg:overflow-hidden lg:opacity-0" : "lg:max-w-[12rem] lg:opacity-100"
@@ -527,86 +623,68 @@ function Sidebar({
               </span>
             </>
           );
-          if (item.onClick) {
-            return (
-              <button key={item.href} type="button" onClick={item.onClick} className={itemClassName} style={itemStyle}>
-                {content}
-              </button>
-            );
-          }
-          return (
-            <Link key={item.href} href={item.href} className={itemClassName} style={itemStyle}>
+          // Collapsed rail: the label text is hidden (width collapsed to
+          // 0), so a native title tooltip is the only way to see which
+          // icon is which on hover.
+          const node = item.onClick ? (
+            <button key={item.href} type="button" onClick={item.onClick} className={itemClassName} title={isCollapsed ? item.label : undefined}>
+              {content}
+            </button>
+          ) : (
+            <Link key={item.href} href={item.href} className={itemClassName} title={isCollapsed ? item.label : undefined}>
               {content}
             </Link>
+          );
+          if (!showSectionLabel) {
+            return sectionCollapsed ? null : node;
+          }
+          const thisSectionCollapsed = collapsedSections.has(item.section!) && !active;
+          return (
+            <div key={`group-${item.href}`} className="contents">
+              <button
+                type="button"
+                onClick={() => toggleSection(item.section!)}
+                className={cn('group/sec flex w-full items-center gap-1 rounded-lg px-3 pb-1 pt-0 text-left', idx > 0 && 'mt-3')}
+              >
+                {/* Chevron on the left, label in normal case — Attio's own
+                    section headers ("Favorites", "Records") read as plain
+                    small gray text with the collapse caret leading it, not
+                    bold/uppercase/tracked-out with a trailing chevron. */}
+                <ChevronDown
+                  className={cn(
+                    'h-3 w-3 shrink-0 text-[var(--text-secondary)] opacity-60 transition-transform duration-200',
+                    thisSectionCollapsed && '-rotate-90',
+                  )}
+                />
+                <span className="text-xs font-medium text-[var(--text-secondary)]">{item.section}</span>
+              </button>
+              {!thisSectionCollapsed && node}
+            </div>
           );
         })}
       </nav>
 
-      {/* Sidebar Footer Controls */}
-      <div className="mt-auto hidden lg:flex items-center justify-center w-full pt-4 border-t border-zinc-200 dark:border-zinc-800 shrink-0">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="flex h-8 w-8 items-center justify-center rounded border border-zinc-200 bg-white hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:border-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-white transition-colors"
-          title={isCollapsed ? "Expand" : "Collapse"}
-        >
-          {isCollapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" />
-          )}
-        </button>
-      </div>
     </aside>
   );
 }
 
-function ThemeToggle() {
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
-
-  useEffect(() => {
-    const isDark = document.documentElement.classList.contains('dark');
-    setTheme(isDark ? 'dark' : 'light');
-  }, []);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    if (nextTheme === 'dark') {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-    }
-  };
-
-  return (
-    <button
-      onClick={toggleTheme}
-      className="grid h-8 w-8 place-items-center rounded border border-zinc-200 bg-white dark:bg-zinc-900 dark:border-zinc-800 text-zinc-500 hover:text-zinc-850 dark:text-zinc-400 dark:hover:text-white transition-all duration-305 shadow-sm shrink-0"
-      aria-label="Toggle theme"
-      title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-    >
-      {theme === 'light' ? (
-        <Moon className="h-4 w-4" />
-      ) : (
-        <Sun className="h-4 w-4" />
-      )}
-    </button>
-  );
-}
-
-function Topbar({
+// Signed-in user card pinned at the bottom of the sidebar. Opens upward
+// (the trigger sits at the bottom of the screen) with the account email,
+// Settings, the real active-sessions page, the appearance picker (theme
+// mode + accent color + chart-palette preference — see ThemeProvider.tsx),
+// and sign out.
+function SidebarUserMenu({
   me,
-  scrolled,
-  onMenuClick,
+  isCollapsed,
+  placement = 'up',
 }: {
   me: Me;
-  scrolled: boolean;
-  onMenuClick: () => void;
+  isCollapsed: boolean;
+  // 'up': anchored at the bottom of the sidebar, opens upward (toward the
+  // trigger's available space above it). 'down': anchored in the top bar's
+  // right side, opens downward below the trigger instead.
+  placement?: 'up' | 'down';
 }) {
-  const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -619,86 +697,263 @@ function Topbar({
     }
   }
 
+  // The dropdown is portaled to document.body (see below) so it can never be
+  // clipped by an ancestor's overflow-hidden — the Inbox page's full-bleed
+  // layout does exactly that to this menu when it's a normal in-flow
+  // absolute child, cutting off the top of the panel. Position is computed
+  // from the trigger's own rect instead of relying on a positioned ancestor.
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const reposition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const panelWidth = 288; // w-72
+      const left = placement === 'down'
+        ? Math.min(Math.max(8, rect.right - panelWidth), window.innerWidth - panelWidth - 8)
+        : isCollapsed
+        ? rect.right + 8
+        : Math.max(8, rect.left);
+      const openUp = placement !== 'down' && !isCollapsed;
+      const top = placement === 'down'
+        ? rect.bottom + 8
+        : openUp
+        ? rect.top - 8
+        : rect.top;
+      setMenuPos({ top, left, openUp });
+    };
+    reposition();
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+    };
+  }, [open, placement, isCollapsed]);
+
+  return (
+    <div ref={triggerRef} className={cn('relative', placement === 'down' ? 'w-auto' : 'w-full')}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'flex items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800',
+          placement === 'down' ? 'w-auto' : 'w-full',
+          isCollapsed ? 'justify-center' : 'justify-start',
+        )}
+        suppressHydrationWarning
+      >
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-extrabold text-white">
+          {(me.email[0] ?? '').toUpperCase()}
+        </div>
+        {!isCollapsed && (
+          <>
+            <div className={cn('min-w-0', placement === 'down' ? 'hidden sm:block max-w-[9rem]' : 'flex-1')}>
+              <div className="truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                {me.email.split('@')[0]}
+              </div>
+              <div className="truncate text-[9px] font-black uppercase tracking-wider text-zinc-400">
+                {me.role.replace('_', ' ')}
+              </div>
+            </div>
+            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-300', open && 'rotate-180')} />
+          </>
+        )}
+      </button>
+
+      {open && menuPos && createPortal(
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div
+            className={cn(
+              'fixed z-50 w-72 animate-in overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-zinc-900',
+              '[.glass_&]:border-white/20 [.glass_&]:bg-white/70 [.glass_&]:backdrop-blur-2xl [.glass_&]:dark:border-white/10 [.glass_&]:dark:bg-zinc-900/70',
+            )}
+            style={{
+              top: menuPos.top,
+              left: menuPos.left,
+              transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+            }}
+          >
+            <div className="max-h-[80vh] overflow-y-auto thin-scrollbar">
+              <div className="border-b border-zinc-100 p-4 dark:border-zinc-800">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-900 text-base font-bold text-white">
+                    {(me.email[0] ?? '').toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold capitalize text-zinc-900 dark:text-zinc-100">{me.role.replace('_', ' ')}</div>
+                    <div className="truncate text-xs text-zinc-500">{me.email}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-b border-zinc-100 p-1 dark:border-zinc-800">
+                <Link
+                  href="/admin/settings"
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-bold text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <Settings className="h-4 w-4" />
+                  Settings
+                </Link>
+                <Link
+                  href="/admin/account/sessions"
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-bold text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Active sessions
+                </Link>
+              </div>
+
+              <div className="p-1">
+                <button
+                  onClick={logout}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
+                  suppressHydrationWarning
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function Topbar({
+  me,
+  onMenuClick,
+  onOpenSettings,
+  settingsOpen,
+}: {
+  me: Me;
+  onMenuClick: () => void;
+  onOpenSettings: () => void;
+  settingsOpen: boolean;
+}) {
+  const pathname = usePathname();
+  const { isGlass } = useTheme();
+
   // Determine page title & indicators dynamically based on route path
   let pageTitle = '';
   let pageIcon = null;
   let pageSubtitle = null;
 
+  // Every page header icon shares one neutral slate tone — pinned to
+  // Attio's own UI, where the header icon is plain gray regardless of
+  // which page it is; color there is reserved for primary buttons/links,
+  // never for chrome like this.
+  const pageIconClass = 'h-[18px] w-[18px] text-slate-500 dark:text-slate-400';
   if (pathname.includes('/inbox')) {
+    // Icon + title only — no Live/Stream badges, since the Inbox page's
+    // own tab switcher (centered) and channel selector (next to the
+    // profile menu) already fill the rest of this row.
     pageTitle = 'Inbox';
-    pageIcon = <MessagesSquare className="h-[18px] w-[18px] text-blue-600 dark:text-blue-400" />;
-    pageSubtitle = (
-      <div className="hidden items-center gap-2 sm:flex">
-        <div className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          </span>
-          Live
-        </div>
-        <div className="flex items-center gap-1.5 rounded-full bg-violet-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400">
-          <Zap className="h-3 w-3" />
-          Stream
-        </div>
-      </div>
-    );
+    pageIcon = <MessagesSquare className={pageIconClass} />;
   } else if (pathname.includes('/pipeline')) {
     pageTitle = 'Pipeline';
-    pageIcon = <GitBranch className="h-[18px] w-[18px] text-violet-600 dark:text-violet-400" />;
+    pageIcon = <GitBranch className={pageIconClass} />;
   } else if (pathname.includes('/campaigns/new')) {
     pageTitle = 'Create Campaign';
-    pageIcon = <Megaphone className="h-[18px] w-[18px] text-pink-550 dark:text-pink-400" />;
+    pageIcon = <Megaphone className={pageIconClass} />;
   } else if (pathname.includes('/campaigns/')) {
     pageTitle = 'Campaign Details';
-    pageIcon = <Megaphone className="h-[18px] w-[18px] text-pink-550 dark:text-pink-400" />;
+    pageIcon = <Megaphone className={pageIconClass} />;
   } else if (pathname.includes('/campaigns')) {
     pageTitle = 'Campaigns';
-    pageIcon = <Megaphone className="h-[18px] w-[18px] text-pink-550 dark:text-pink-400" />;
+    pageIcon = <Megaphone className={pageIconClass} />;
   } else if (pathname.includes('/leads')) {
     pageTitle = 'Leads';
-    pageIcon = <Inbox className="h-[18px] w-[18px] text-emerald-500" />;
+    pageIcon = <Inbox className={pageIconClass} />;
   } else if (pathname.includes('/social-planner')) {
     pageTitle = 'Social Planner';
-    pageIcon = <Sparkles className="h-[18px] w-[18px] text-amber-500" />;
+    pageIcon = <Sparkles className={pageIconClass} />;
   } else if (pathname.includes('/payments')) {
     pageTitle = 'Payments';
-    pageIcon = <CreditCard className="h-[18px] w-[18px] text-violet-500" />;
+    pageIcon = <CreditCard className={pageIconClass} />;
   } else if (pathname.includes('/channels')) {
     pageTitle = 'Channels';
-    pageIcon = <Plug className="h-[18px] w-[18px] text-teal-500" />;
+    pageIcon = <Plug className={pageIconClass} />;
   } else if (pathname.includes('/attendance')) {
     pageTitle = 'Attendance';
-    pageIcon = <ClipboardCheck className="h-[18px] w-[18px] text-teal-500" />;
+    pageIcon = <ClipboardCheck className={pageIconClass} />;
   } else if (pathname.includes('/knowledge-base')) {
     pageTitle = 'Knowledge Base';
-    pageIcon = <Database className="h-[18px] w-[18px] text-indigo-500" />;
+    pageIcon = <Database className={pageIconClass} />;
   } else if (pathname.includes('/decision-trees')) {
     pageTitle = 'Decision Trees';
-    pageIcon = <Network className="h-[18px] w-[18px] text-violet-500" />;
+    pageIcon = <Network className={pageIconClass} />;
   } else if (pathname.includes('/llm-monitoring')) {
     pageTitle = 'LLM Monitor';
-    pageIcon = <BarChart2 className="h-[18px] w-[18px] text-violet-500" />;
+    pageIcon = <BarChart2 className={pageIconClass} />;
   } else if (pathname.includes('/eval-report')) {
     pageTitle = 'Eval Report';
-    pageIcon = <ClipboardCheck className="h-[18px] w-[18px] text-emerald-500" />;
+    pageIcon = <ClipboardCheck className={pageIconClass} />;
   } else if (pathname.includes('/templates')) {
     pageTitle = 'Templates';
-    pageIcon = <MessageSquareText className="h-[18px] w-[18px] text-brand-500" />;
+    pageIcon = <MessageSquareText className={pageIconClass} />;
   } else if (pathname.includes('/birthdays')) {
     pageTitle = 'Birthdays';
-    pageIcon = <Cake className="h-[18px] w-[18px] text-brand-500" />;
+    pageIcon = <Cake className={pageIconClass} />;
   } else if (pathname.includes('/settings')) {
     pageTitle = 'Settings';
-    pageIcon = <Settings className="h-[18px] w-[18px] text-slate-500" />;
+    pageIcon = <Settings className={pageIconClass} />;
   } else if (pathname === '/admin/studios' || pathname === '/admin') {
     pageTitle = 'Studios';
-    pageIcon = <Building2 className="h-[18px] w-[18px] text-brand-500" style={{ color: `var(--brand)` }} />;
+    pageIcon = <Building2 className={pageIconClass} />;
+  } else if (pathname.includes('/analytics')) {
+    pageTitle = 'Analytics';
+    pageIcon = <TrendingUp className={pageIconClass} />;
+  } else if (pathname.includes('/crm-integrations')) {
+    pageTitle = 'CRM Integrations';
+    pageIcon = <Link2 className={pageIconClass} />;
   } else {
     pageTitle = 'Dashboard';
-    pageIcon = <Home className="h-[18px] w-[18px] text-slate-600 dark:text-slate-400" />;
+    pageIcon = <Home className={pageIconClass} />;
+  }
+  // The per-studio dashboard's own header card (DashboardClient.tsx)
+  // already shows the studio's name prominently, so the generic
+  // "Dashboard" title here would just be a duplicate label above it.
+  if (/^\/admin\/studios\/[^/]+\/?$/.test(pathname)) {
+    pageTitle = '';
+    pageIcon = null;
   }
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 sm:px-6 dark:border-zinc-800 dark:bg-zinc-950 shrink-0">
+    <header
+      className={cn(
+        'sticky top-0 z-20 flex h-14 items-center justify-between gap-2 px-3 sm:px-6 shrink-0',
+        isGlass ? 'border-b border-white/10' : 'border-b border-zinc-100 bg-white dark:border-zinc-900 dark:bg-zinc-950',
+      )}
+      style={
+        isGlass
+          ? {
+              // Fully opaque — a translucent tint let the page's mesh
+              // background (radial gradients anchored at specific corners,
+              // not uniform) bleed through unevenly across the header's
+              // full width, reading as a left-to-right color fade instead
+              // of one flat tint like the sidebar.
+              background: 'color-mix(in srgb, var(--accent, #7c3aed) 14%, var(--bg-card))',
+            }
+          : undefined
+      }
+    >
+      {/* Dead-centered portal target, independent of how wide the left and
+          right groups are — used by the Inbox page's tab switcher so it
+          sits in the true middle of the row instead of just being the next
+          flex item after the icon. */}
+      <div
+        id="topbar-actions-center"
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 empty:hidden [&>*]:pointer-events-auto"
+      />
+
       {/* Mobile menu button */}
       <button
         type="button"
@@ -710,95 +965,258 @@ function Topbar({
         <Menu className="h-5 w-5" />
       </button>
 
-      {/* Dynamic Page Header Title & Status Badges */}
+      {/* Dynamic page title & status badges — the one title shown for every
+          route, in the same row as the profile menu on the right. Pages
+          (e.g. Studios) no longer render their own duplicate hero title. */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {pageIcon && (
-          <div className="hidden h-8 w-8 items-center justify-center rounded border border-zinc-200 bg-zinc-50 dark:bg-zinc-900 dark:border-zinc-800 sm:flex">
+          <div className="hidden h-8 w-8 items-center justify-center rounded-lg bg-zinc-50 dark:bg-zinc-900 sm:flex">
             {pageIcon}
           </div>
         )}
         {pageTitle && (
-          <h1 className="text-sm sm:text-base font-black tracking-tight text-zinc-900 dark:text-white whitespace-nowrap">
+          <h1 className="text-base sm:text-xl font-black tracking-tight text-zinc-900 dark:text-white whitespace-nowrap">
             {pageTitle}
           </h1>
         )}
         {pageSubtitle}
+        {/* Left-side actions portal — used by the Inbox page's tab switcher
+            and channel selector so they sit right after the icon instead of
+            crowding the profile menu on the right. */}
+        <div id="topbar-actions-left" className="flex min-w-0 items-center gap-2.5 empty:hidden [&_select]:max-w-[38vw] [&_select]:sm:max-w-none [&_select]:truncate" />
       </div>
 
-      {/* Spacer to push controls to the right */}
-      <div className="mr-auto" />
+      {/* The ⌘K search now lives as a visible box in the sidebar itself
+          (Attio-style); this just keeps the title pinned left and the
+          profile menu pinned right. */}
+      <div className="flex-1" />
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Dynamic Page Header Actions Portal */}
         <div id="topbar-actions" className="flex items-center gap-2.5 empty:hidden [&_select]:max-w-[38vw] [&_select]:sm:max-w-none [&_select]:truncate" />
 
-        {/* Theme Toggle Button */}
-        <ThemeToggle />
-
-        <div className="relative">
-          <button
-            onClick={() => setOpen(!open)}
-            className="flex items-center gap-3 rounded p-1 pr-3 transition-all duration-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            suppressHydrationWarning
-          >
-            <div 
-              className="grid h-8 w-8 place-items-center rounded text-sm font-extrabold text-white"
-              style={{
-                background: `var(--brand, #7c3aed)`,
-              }}
-            >
-              {(me.email[0] ?? '').toUpperCase()}
-            </div>
-            <div className="hidden flex-col items-start sm:flex">
-              <span className="max-w-[150px] truncate text-xs font-bold text-slate-900 dark:text-slate-100">
-                {me.email.split('@')[0]}
-              </span>
-              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-505">
-                {me.role.replace('_', ' ')}
-              </span>
-            </div>
-            <Menu className={cn("h-4 w-4 text-slate-400 transition-transform duration-300", open && "rotate-90")} />
-          </button>
-
-          {open && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-              <div className="absolute right-0 top-full mt-2 w-64 animate-in overflow-hidden rounded border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900 z-20">
-                <div className="border-b border-zinc-200 p-4 dark:border-zinc-800">
-                  <div className="flex items-center gap-3">
-                    <div className="grid h-10 w-10 place-items-center rounded bg-brand-500 text-base font-bold text-white">
-                      {(me.email[0] ?? '').toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">{me.email.split('@')[0]}</div>
-                      <div className="truncate text-xs text-slate-500">{me.email}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-1">
-                  <Link
-                    href="/admin/account/sessions"
-                    onClick={() => setOpen(false)}
-                    className="flex w-full items-center gap-3 rounded px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    Active sessions
-                  </Link>
-                  <button
-                    onClick={logout}
-                    className="flex w-full items-center gap-3 rounded px-4 py-2.5 text-xs font-bold text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
-                    suppressHydrationWarning
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+        <SidebarUserMenu me={me} isCollapsed={false} placement="down" />
       </div>
     </header>
+  );
+}
+
+// Global Cmd/Ctrl+K search — jumps to any nav tab the signed-in user has
+// access to (same list the sidebar renders, via navItemsFor). Mirrors the
+// InfAIra Twin command palette referenced for this feature: a pill trigger
+// with a keyboard-shortcut hint, opening a centered overlay with a search
+// input, a filtered "Navigation" list, and arrow/enter/esc footer hints.
+type PaletteResult =
+  | { type: 'nav'; key: string; item: NavItem }
+  | { type: 'studio'; key: string; studio: Studio };
+
+function CommandPaletteTrigger({
+  me,
+  onOpenSettings,
+  settingsOpen,
+  hideButton = false,
+  isCollapsed = false,
+}: {
+  me: Me;
+  onOpenSettings: () => void;
+  settingsOpen: boolean;
+  // Keeps the ⌘K listener and modal working without showing the visible
+  // trigger pill — used on pages (Inbox) that have their own controls
+  // filling this row already.
+  hideButton?: boolean;
+  // Sidebar rail collapsed to icon-only width — shrinks the trigger to a
+  // centered icon button, same treatment as the nav items above it.
+  isCollapsed?: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Studios are searchable too (super-admin only, where the full list is
+  // visible) — fetched lazily the first time the palette opens rather than
+  // on every page load.
+  const [studios, setStudios] = useState<Studio[] | null>(null);
+  const studiosLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (open && me.role === 'super_admin' && !studiosLoadedRef.current) {
+      studiosLoadedRef.current = true;
+      api<{ studios: Studio[] }>('/api/v1/admin/studios')
+        .then((res) => setStudios(res.studios))
+        .catch(() => setStudios([]));
+    }
+  }, [open, me.role]);
+
+  const allNavItems = navItemsFor(me, pathname, onOpenSettings);
+  const q = query.trim().toLowerCase();
+  const navMatches = q ? allNavItems.filter((i) => i.label.toLowerCase().includes(q)) : allNavItems;
+  const studioMatches = q
+    ? (studios ?? []).filter((s) =>
+        s.name.toLowerCase().includes(q) || s.slug.toLowerCase().includes(q) || (s.contactEmail ?? '').toLowerCase().includes(q),
+      )
+    : [];
+
+  const results: PaletteResult[] = [
+    ...navMatches.map((item): PaletteResult => ({ type: 'nav', key: `nav-${item.href}`, item })),
+    ...studioMatches.map((studio): PaletteResult => ({ type: 'studio', key: `studio-${studio.id}`, studio })),
+  ];
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      // No row pre-highlighted on open — only once the user actually
+      // navigates with the arrow keys or hovers a row.
+      setActiveIndex(-1);
+      // Let the overlay mount before focusing.
+      requestAnimationFrame(() => inputRef.current?.focus());
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = '';
+      };
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [query]);
+
+  function activate(result: PaletteResult) {
+    setOpen(false);
+    if (result.type === 'studio') {
+      router.push(`/admin/studios/${result.studio.id}`);
+    } else if (result.item.onClick) {
+      result.item.onClick();
+    } else {
+      router.push(result.item.href);
+    }
+  }
+
+  function onInputKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(i + 1, Math.max(results.length - 1, 0)));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, -1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const result = results[activeIndex];
+      if (result) activate(result);
+    }
+  }
+
+  return (
+    <>
+      {!hideButton && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title={isCollapsed ? 'Quick Actions' : undefined}
+          className={cn(
+            'flex items-center gap-2 rounded-md bg-slate-100 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-slate-200/70 dark:bg-white/5 dark:hover:bg-white/10',
+            isCollapsed ? 'h-8 w-8 justify-center px-0' : 'h-8 w-full px-2.5',
+          )}
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          {!isCollapsed && (
+            <>
+              <span className="flex-1 truncate">Quick Actions</span>
+              <kbd className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400 dark:border-white/10 dark:bg-white/10 dark:text-slate-300">
+                ⌘K
+              </kbd>
+            </>
+          )}
+        </button>
+      )}
+
+      {open && createPortal(
+        <div className="fixed inset-0 z-[200] flex items-start justify-center bg-zinc-950/70 backdrop-blur-sm px-4 pt-[14vh]" onClick={() => setOpen(false)}>
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+              <Search className="h-4 w-4 shrink-0 text-zinc-400" />
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={onInputKeyDown}
+                placeholder="Search pages, dashboards, studios…"
+                className="w-full bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-white"
+              />
+              <kbd className="shrink-0 rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-400 dark:border-zinc-700">esc</kbd>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-2">
+              {results.length === 0 ? (
+                <p className="px-3 py-6 text-center text-sm text-zinc-400">No matches.</p>
+              ) : (
+                <>
+                  {navMatches.length > 0 && (
+                    <div className="px-3 pb-1 pt-2 text-[10px] font-black uppercase tracking-[0.14em] text-zinc-400">Navigation</div>
+                  )}
+                  {results.map((result, idx) => {
+                    const isHighlighted = idx === activeIndex;
+                    const isFirstStudio = result.type === 'studio' && idx === navMatches.length;
+                    const rowClass = cn(
+                      'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors',
+                      isHighlighted
+                        ? 'bg-[var(--accent-soft,rgba(124,58,237,0.12))] text-[var(--text-primary)]'
+                        : 'text-zinc-600 dark:text-zinc-300',
+                    );
+                    return (
+                      <div key={result.key} className="contents">
+                        {isFirstStudio && (
+                          <div className="px-3 pb-1 pt-3 text-[10px] font-black uppercase tracking-[0.14em] text-zinc-400">Studios</div>
+                        )}
+                        {result.type === 'nav' ? (
+                          <button type="button" onClick={() => activate(result)} onMouseEnter={() => setActiveIndex(idx)} className={rowClass}>
+                            <span className="shrink-0 text-zinc-400">{result.item.icon}</span>
+                            <span className="flex-1 truncate">{result.item.label}</span>
+                            {(result.item.onClick ? settingsOpen : result.item.match ? result.item.match(pathname) : pathname === result.item.href) && (
+                              <span className="shrink-0 text-[10px] font-bold text-zinc-400">Current</span>
+                            )}
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => activate(result)} onMouseEnter={() => setActiveIndex(idx)} className={rowClass}>
+                            <span className="shrink-0 text-zinc-400"><Building2 className="h-[18px] w-[18px]" /></span>
+                            <span className="flex-1 truncate">{result.studio.name}</span>
+                            <span className="shrink-0 font-mono text-[10px] font-bold text-zinc-400">/{result.studio.slug}</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2 text-[10px] font-bold text-zinc-400 dark:border-zinc-800">
+              <span className="flex items-center gap-1"><kbd className="rounded border border-zinc-200 px-1 dark:border-zinc-700">↑</kbd><kbd className="rounded border border-zinc-200 px-1 dark:border-zinc-700">↓</kbd> navigate</span>
+              <span className="flex items-center gap-1"><kbd className="rounded border border-zinc-200 px-1 dark:border-zinc-700">↵</kbd> open</span>
+              <span className="flex items-center gap-1"><kbd className="rounded border border-zinc-200 px-1 dark:border-zinc-700">esc</kbd> close</span>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 

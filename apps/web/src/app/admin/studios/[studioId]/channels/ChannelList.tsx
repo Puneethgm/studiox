@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { FieldError, FieldHint, Label } from '@/components/ui/Label';
 import { ApiError, api } from '@/lib/api';
+import { channelFailureReason } from '@/lib/channelFailureReason';
 import { formatDate } from '@/lib/datetime';
 import type { ChannelAccount, ChannelKind, ChannelStatus } from '@/lib/types';
 
@@ -161,7 +162,7 @@ export function ChannelList({ studioId, channels, showToast }: { studioId: strin
                 </div>
                 {c.status === 'error' && c.lastError && (
                   <div className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300">
-                    <strong>Error:</strong> {c.lastError}
+                    <strong>Error:</strong> {channelFailureReason(c.lastError)}
                     {c.lastError.includes('token') && (
                       <> — <a href="/docs/meta-whatsapp#troubleshooting" className="underline">Renew token →</a></>
                     )}

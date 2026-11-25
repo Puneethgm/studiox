@@ -468,7 +468,13 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 		SentAt:         time.Now().UTC(),
 	})
 	if err != nil {
-		w.failJob(ctx, j, "insert message: "+err.Error(), false)
+		// The WhatsApp send above already succeeded by this point — this is a
+		// local persistence failure after the fact, not a reason to resend.
+		// It used to hardcode dead=false, which let a DB-side failure (e.g.
+		// the invalid-UTF8 preview-truncation bug, now fixed) retry forever
+		// instead of ever reaching maxAttempts like every other failure path
+		// here does.
+		w.failJob(ctx, j, "insert message: "+err.Error(), j.Attempts+1 >= maxAttempts)
 		return
 	}
 	if msg == nil {

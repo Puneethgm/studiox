@@ -12,9 +12,14 @@ import { importLeadsAction } from './actions';
 interface ImportLeadsButtonProps {
   studioId: string;
   campaigns: Campaign[];
+  // Lets callers that embed this as a plain menu row (LeadsMoreMenu) swap
+  // out the default standalone-pill look instead of stacking bordered
+  // pills inside a dropdown, where their padding/icon gap reads misaligned
+  // next to plain menu-item rows.
+  triggerClassName?: string;
 }
 
-export function ImportLeadsButton({ studioId, campaigns }: ImportLeadsButtonProps) {
+export function ImportLeadsButton({ studioId, campaigns, triggerClassName }: ImportLeadsButtonProps) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -99,7 +104,7 @@ export function ImportLeadsButton({ studioId, campaigns }: ImportLeadsButtonProp
         variant="ghost"
         size="sm"
         leftIcon={<Upload className="h-3.5 w-3.5" />}
-        className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"
+        className={triggerClassName ?? "rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-white/20 dark:text-zinc-200 dark:hover:bg-neutral-800/50 shadow-sm shrink-0"}
       >
         Import Leads
       </Button>
