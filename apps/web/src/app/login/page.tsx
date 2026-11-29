@@ -158,7 +158,7 @@ export default function LoginPage() {
       <div
         aria-hidden
         className="absolute inset-0 hidden bg-[#c1e0f4] bg-contain bg-left-top bg-no-repeat xl:block"
-        style={{ backgroundImage: "url('/login.png')" }}
+        style={{ backgroundImage: "url('/login.webp')" }}
       />
 
       <div className="relative z-10 flex w-full items-center justify-between px-6 py-6 xl:absolute xl:inset-x-0 xl:top-0">
