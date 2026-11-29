@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { Button } from '@/components/ui/Button';
 
 // Search-by-name/slug/email lives in the global ⌘K command palette
 // (CommandPaletteTrigger in AppShell.tsx, which also lists studios as
@@ -64,23 +65,19 @@ export function StudioFilters({
 
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
+      <Button
+        variant={activeCount > 0 ? 'primary' : 'secondary'}
         onClick={() => setOpen((v) => !v)}
-        className={cn(
-          'flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors',
-          activeCount > 0
-            ? 'border-transparent text-white'
-            : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-zinc-300 dark:hover:border-zinc-600',
-        )}
-        style={activeCount > 0 ? { background: 'var(--accent, #7c3aed)' } : undefined}
+        className="gap-0 px-2.5 sm:gap-2 sm:px-4"
+        aria-label="Filters"
+        aria-expanded={open}
+        leftIcon={<SlidersHorizontal className="h-[18px] w-[18px]" />}
       >
-        <SlidersHorizontal className="h-3.5 w-3.5" />
-        Filters
+        <span className="hidden sm:inline">Filters</span>
         {activeCount > 0 && (
-          <span className="grid h-4 w-4 place-items-center rounded-full bg-white/25 text-[10px]">{activeCount}</span>
+          <span className="ml-1.5 inline-grid h-4 w-4 place-items-center rounded-full bg-white/25 text-[12px] sm:ml-2">{activeCount}</span>
         )}
-      </button>
+      </Button>
 
       {open && (
         <div className="absolute right-0 top-full z-30 mt-2 w-56 overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-lg [.glass_&]:border-white/10 [.glass_&]:bg-[var(--glass-fill-strong)] [.glass_&]:backdrop-blur-2xl">
@@ -92,7 +89,7 @@ export function StudioFilters({
           />
           <div className="h-px bg-[var(--border-default)]" />
           <FilterSection
-            title="AI Replies"
+            title="AI replies"
             options={AI_REPLIES_OPTIONS}
             value={aiReplies}
             onChange={(v) => setParam('aiReplies', v)}
@@ -101,7 +98,7 @@ export function StudioFilters({
             <button
               type="button"
               onClick={clearAll}
-              className="w-full border-t border-[var(--border-default)] px-4 py-2.5 text-left text-xs font-bold text-red-600 transition-colors hover:bg-red-500/5 dark:text-red-400"
+              className="w-full border-t border-[var(--border-default)] px-4 py-2.5 text-left text-[13px] font-medium text-red-600 transition-colors hover:bg-red-500/5 dark:text-red-400"
             >
               Clear filters
             </button>
@@ -125,7 +122,7 @@ function FilterSection({
 }) {
   return (
     <div className="p-1">
-      <div className="px-3 pb-1 pt-2 text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">{title}</div>
+      <div className="px-3 pb-1 pt-2 text-[12px] text-[var(--text-secondary)]">{title}</div>
       {options.map((o) => {
         const selected = value === o.value;
         return (
@@ -133,14 +130,14 @@ function FilterSection({
             key={o.value}
             type="button"
             onClick={() => onChange(o.value)}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[14px] text-[var(--text-primary)] transition-colors hover:bg-black/5 dark:hover:bg-white/10"
           >
             <span
               className={cn(
                 'grid h-4 w-4 shrink-0 place-items-center rounded border',
                 selected ? 'border-transparent' : 'border-[var(--border-default)]',
               )}
-              style={selected ? { background: 'var(--accent, #7c3aed)' } : undefined}
+              style={selected ? { background: 'var(--accent, #121318)' } : undefined}
             >
               {selected && <Check className="h-3 w-3 text-white" />}
             </span>

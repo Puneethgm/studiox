@@ -2,13 +2,15 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { CheckCircle2, XCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { FieldError, Label } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
+import { toast } from '@/components/ui/toast';
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, type Lead, type LeadStatus } from '@/lib/types';
 import { updateLeadStatus, updateLeadTags } from './actions';
 
@@ -58,13 +60,13 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
       const result = await updateLeadTags(studioId, lead.id, next);
       if (!result.ok) {
         setTags(previous);
-        showToast(result.error || 'Failed to save tag.', 'error');
+        toast(result.error || 'Failed to save tag.', 'error');
         return;
       }
-      showToast('Tags updated.', 'success');
+      toast('Tags updated.', 'success');
     } catch (err: any) {
       setTags(previous);
-      showToast(err?.message || 'Failed to save tag.', 'error');
+      toast(err?.message || 'Failed to save tag.', 'error');
     } finally {
       setTagSaving(false);
     }
@@ -106,12 +108,6 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
     reminderAt !== (lead.reminderAt ? toLocalDatetimeInput(lead.reminderAt) : '') ||
     reminderNote !== (lead.reminderNote || '');
 
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-  };
-
   async function save() {
     setSaving(true);
     setError(null);
@@ -140,10 +136,10 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
       if (!result.ok) {
         const errMsg = result.error || 'Failed to update lead status.';
         setError(errMsg);
-        showToast(errMsg, 'error');
+        toast(errMsg, 'error');
         return;
       }
-      showToast('Lead configuration updated successfully.', 'success');
+      toast('Lead configuration updated successfully.', 'success');
       setTimeout(() => {
         if (typeof window !== 'undefined' && window.history.length > 1) {
           router.back();
@@ -154,7 +150,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
     } catch (err: any) {
       const errMsg = err.message || 'An unexpected error occurred.';
       setError(errMsg);
-      showToast(errMsg, 'error');
+      toast(errMsg, 'error');
     } finally {
       setSaving(false);
     }
@@ -233,7 +229,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
             <div className="flex gap-2">
               <Select
                 id="currency"
-                className="w-24 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
+                className="w-24 shrink-0"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
               >
@@ -278,27 +274,24 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
           <div className="flex items-center gap-2">
             <Label htmlFor="tagInput">Tags</Label>
             {tagSaving && (
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+              <span className="text-[12px] font-semibold uppercase tracking-wide text-zinc-400">
                 Saving…
               </span>
             )}
           </div>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {tags.map((t) => (
-              <span
-                key={t}
-                className="inline-flex items-center gap-1 rounded-full bg-brand-500/10 px-2.5 py-1 text-xs font-bold text-brand-600 dark:text-brand-400"
-              >
+              <Badge key={t}>
                 {t}
                 <button
                   type="button"
                   onClick={() => removeTag(t)}
-                  className="rounded-full hover:bg-brand-500/20"
+                  className="rounded-full hover:bg-zinc-200/70 dark:hover:bg-white/10"
                   aria-label={`Remove tag ${t}`}
                 >
                   <X className="h-3 w-3" />
                 </button>
-              </span>
+              </Badge>
             ))}
             {tags.length === 0 && <span className="text-xs text-zinc-400">No tags yet</span>}
           </div>
@@ -326,12 +319,12 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
           <div>
             <Label htmlFor="reminderAt">Follow-up reminder</Label>
             <div className="flex gap-2">
-              <input
+              <Input
                 id="reminderAt"
                 type="datetime-local"
                 value={reminderAt}
                 onChange={(e) => setReminderAt(e.target.value)}
-                className="flex-1 rounded-2xl border border-zinc-200/50 bg-white/50 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-zinc-900 dark:text-white"
+                className="flex-1"
               />
               {reminderAt && (
                 <Button variant="ghost" size="sm" type="button" onClick={() => setReminderAt('')}>
@@ -352,8 +345,8 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
         </div>
 
         <div className="border-t border-slate-100 pt-3 dark:border-slate-800/60 space-y-2">
-          <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 block mb-1">Tracking Flags</span>
-          
+          <span className="text-[12px] font-black uppercase tracking-[0.18em] text-zinc-400 block mb-1">Tracking Flags</span>
+
           <div className="grid grid-cols-2 gap-2">
             <div className="flex items-center gap-3">
               <input
@@ -361,7 +354,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
                 id="contactMade"
                 checked={contactMade}
                 onChange={(e) => setContactMade(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#7c3aed)] focus:ring-[color:var(--brand,#7c3aed)]"
+                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#121318)] focus:ring-[color:var(--brand,#121318)]"
               />
               <Label htmlFor="contactMade" className="mb-0">Contact Made</Label>
             </div>
@@ -372,7 +365,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
                 id="hotLead"
                 checked={hotLead}
                 onChange={(e) => setHotLead(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#7c3aed)] focus:ring-[color:var(--brand,#7c3aed)]"
+                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#121318)] focus:ring-[color:var(--brand,#121318)]"
               />
               <Label htmlFor="hotLead" className="mb-0">🔥 Hot Lead</Label>
             </div>
@@ -383,7 +376,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
                 id="trialPurchased"
                 checked={trialPurchased}
                 onChange={(e) => setTrialPurchased(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#7c3aed)] focus:ring-[color:var(--brand,#7c3aed)]"
+                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#121318)] focus:ring-[color:var(--brand,#121318)]"
               />
               <Label htmlFor="trialPurchased" className="mb-0">🎟️ Trial Purchased</Label>
             </div>
@@ -394,7 +387,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
                 id="trialAttended"
                 checked={trialAttended}
                 onChange={(e) => setTrialAttended(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#7c3aed)] focus:ring-[color:var(--brand,#7c3aed)]"
+                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#121318)] focus:ring-[color:var(--brand,#121318)]"
               />
               <Label htmlFor="trialAttended" className="mb-0">Trial Attended</Label>
             </div>
@@ -405,7 +398,7 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
                 id="memberSold"
                 checked={memberSold}
                 onChange={(e) => setMemberSold(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#7c3aed)] focus:ring-[color:var(--brand,#7c3aed)]"
+                className="h-4 w-4 rounded border-slate-300 text-[color:var(--brand,#121318)] focus:ring-[color:var(--brand,#121318)]"
               />
               <Label htmlFor="memberSold" className="mb-0">Member Sold</Label>
             </div>
@@ -423,31 +416,6 @@ export function LeadEditor({ studioId, lead }: { studioId: string; lead: Lead })
         </div>
       </div>
     </Card>
-
-      {/* Custom Floating Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 p-4 rounded-2xl border bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-5 fade-in duration-300 min-w-[320px] ${
-          toast.type === 'success' ? 'border-emerald-500/30' : 'border-red-500/30'
-        }`}>
-          <div className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 ${
-            toast.type === 'success' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'
-          }`}>
-            {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
-          </div>
-          <div className="flex-1">
-            <p className="text-xs font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-100">
-              {toast.type === 'success' ? 'Success' : 'Error'}
-            </p>
-            <p className="text-[10px] text-zinc-550 dark:text-zinc-400 font-semibold mt-0.5">{toast.message}</p>
-          </div>
-          <button 
-            onClick={() => setToast(null)} 
-            className="text-zinc-400 hover:text-zinc-650 dark:hover:text-white p-1 rounded-lg transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
     </>
   );
 }

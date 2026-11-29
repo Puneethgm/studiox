@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -12,39 +10,31 @@
  * not a claim that they already read these vars.
  */
 :root {
-  /* Switched from the previous warm paper/ivory palette (a deliberate
-     earlier choice) to a cool, near-white neutral — pinned to Attio's own
-     shipped admin UI per explicit request: plain white/slate-50 grounds,
-     slate-200 hairline borders, no warm tint anywhere in the admin chrome.
-     --bg-card stays pure white so cards/inputs still read as distinct
-     surfaces against --bg-page. */
-  --bg-page: #f8fafc;
+  /* 1herosocial design system: warm paper page, white surfaces, ink text,
+     hairline borders — ported from web-developer-handoff/tailwind.config.js. */
+  --bg-page: #faf8f5;
   --bg-card: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #64748b;
-  --border-default: #e2e8f0;
-  /* 8px — matches the button/input radius measured off app.attio.com's
-     own UI (their card radius is the larger 16px used directly as
-     Tailwind's rounded-2xl on card components, not this token). */
+  --text-primary: #121318;
+  --text-secondary: #6b6862;
+  --border-default: #ece8e2;
   --radius: 0.5rem;
   --glass-border: rgba(15, 23, 42, 0.18);
   /* Overwritten by ThemeProvider as soon as it mounts — these are just the
-     pre-JS/SSR fallback so `var(--accent, ...)` usages never read "unset".
-     #266df0 is Attio's own measured brand blue. */
-  --accent: #266df0;
-  --accent-soft: rgba(38, 109, 240, 0.12);
+     pre-JS/SSR fallback so `var(--accent, ...)` usages never read "unset". */
+  --accent: #121318;
+  --accent-soft: rgba(18, 19, 24, 0.06);
   --accent-ink: #ffffff;
 }
 
 .dark {
-  /* Measured directly from app.attio.com's own dark mode (page vs. surface
-     vs. border vs. text values captured off their live product, not
-     approximated) — replaces the earlier hand-picked near-black palette. */
-  --bg-page: #0b0c0d;
-  --bg-card: #101112;
-  --text-primary: #f1f2f3;
-  --text-secondary: rgba(255, 255, 255, 0.45);
-  --border-default: #1b1c1f;
+  /* Kept for the existing dark-mode toggle (AppShell / ThemeProvider still
+     support it pending the shell rework) — dark equivalents of the ink/paper
+     palette above, not yet the final design-system values. */
+  --bg-page: #0e0d0c;
+  --bg-card: #171614;
+  --text-primary: #f3f1ee;
+  --text-secondary: rgba(243, 241, 238, 0.6);
+  --border-default: #27262a;
   --glass-border: rgba(255, 255, 255, 0.09);
 }
 
@@ -65,15 +55,15 @@
 .glass body {
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--accent, #7c3aed) 38%, transparent) 0%, transparent 45%),
-    radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--accent, #7c3aed) 26%, transparent) 0%, transparent 50%),
-    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--accent, #7c3aed) 22%, transparent) 0%, transparent 60%);
+    radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--accent, #121318) 38%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--accent, #121318) 26%, transparent) 0%, transparent 50%),
+    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--accent, #121318) 22%, transparent) 0%, transparent 60%);
   background-attachment: fixed;
 }
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-geist), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -102,10 +92,10 @@
   /* Style dropdown options to support dark mode */
   select option {
     background-color: #ffffff;
-    color: #0f172a;
+    color: #121318;
   }
   .dark select option {
-    background-color: #171717; /* Matches the dark glass background */
+    background-color: #17161a;
     color: #f5f5f5;
   }
 }
@@ -113,11 +103,11 @@
 @layer components {
   .glass {
     @apply border border-white/40 bg-white/40 backdrop-blur-3xl dark:border-white/10 dark:bg-neutral-900/40;
-    box-shadow: 
+    box-shadow:
       0 8px 32px 0 rgba(31, 38, 135, 0.07),
       inset 0 0 0 1px rgba(255, 255, 255, 0.2);
   }
-  
+
   .glass-dark {
     @apply border border-white/5 bg-neutral-950/40 backdrop-blur-[40px];
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -125,14 +115,14 @@
 
   .glass-container {
     @apply relative overflow-hidden rounded-[48px] border border-white/30 bg-white/25 backdrop-blur-2xl dark:border-white/10 dark:bg-neutral-950/30;
-    box-shadow: 
+    box-shadow:
       0 20px 60px rgba(0, 0, 0, 0.08),
       inset 0 0 0 1px rgba(255, 255, 255, 0.25);
   }
 
   .liquid-card {
     @apply relative overflow-hidden rounded-[32px] border border-white/30 bg-white/30 backdrop-blur-2xl transition-all duration-500 hover:scale-[1.02] hover:bg-white/40 dark:border-white/5 dark:bg-neutral-900/30 dark:hover:bg-neutral-900/40;
-    box-shadow: 
+    box-shadow:
       0 10px 30px -10px rgba(0, 0, 0, 0.05),
       inset 0 0 0 1px rgba(255, 255, 255, 0.15);
   }
@@ -140,13 +130,13 @@
   /* Ultra-Premium Luxury Glassmorphism Extensions */
   .premium-glass-card {
     background: linear-gradient(
-      135deg, 
-      rgba(255, 255, 255, 0.45) 0%, 
+      135deg,
+      rgba(255, 255, 255, 0.45) 0%,
       rgba(255, 255, 255, 0.18) 100%
     );
     backdrop-filter: blur(40px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.45);
-    box-shadow: 
+    box-shadow:
       0 12px 40px 0 rgba(31, 38, 135, 0.06),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.4);
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
@@ -154,26 +144,26 @@
 
   .dark .premium-glass-card {
     background: linear-gradient(
-      135deg, 
-      rgba(15, 15, 25, 0.55) 0%, 
+      135deg,
+      rgba(15, 15, 25, 0.55) 0%,
       rgba(8, 8, 16, 0.3) 100%
     );
     backdrop-filter: blur(40px) saturate(200%);
     border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow: 
+    box-shadow:
       0 24px 68px -12px rgba(0, 0, 0, 0.45),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
   }
 
   .premium-glass-card:hover {
     transform: translateY(-4px) scale(1.005);
-    box-shadow: 
+    box-shadow:
       0 20px 48px 0 rgba(31, 38, 135, 0.1),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
   }
 
   .dark .premium-glass-card:hover {
-    box-shadow: 
+    box-shadow:
       0 32px 80px -10px rgba(0, 0, 0, 0.6),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
   }
@@ -237,12 +227,40 @@
     animation: flow-dot-y 1.8s ease-in-out infinite;
   }
 
+  /* Scroll reveal (only when JS has opted the page in via useReveal/<Reveal/>, so content never stays hidden
+     without JS) */
+  .js-reveal [data-reveal] { opacity: 0; transform: translateY(28px); transition: opacity .9s cubic-bezier(.2,.9,.1,1), transform .9s cubic-bezier(.2,.9,.1,1); }
+  .js-reveal [data-reveal].is-visible { opacity: 1; transform: none; }
+
+  /* Staggered entrance for rows of cards. Children 2-8 wait 70ms more each. */
+  .js-reveal [data-stagger] > * { opacity: 0; translate: 0 24px;
+    transition: opacity .7s cubic-bezier(.2,.9,.1,1) var(--d, 0ms), translate .7s cubic-bezier(.2,.9,.1,1) var(--d, 0ms); }
+  .js-reveal [data-stagger].is-visible > * { opacity: 1; translate: none; }
+  [data-stagger] > :nth-child(2) { --d: 70ms; }  [data-stagger] > :nth-child(3) { --d: 140ms; }
+  [data-stagger] > :nth-child(4) { --d: 210ms; } [data-stagger] > :nth-child(5) { --d: 280ms; }
+  [data-stagger] > :nth-child(6) { --d: 350ms; } [data-stagger] > :nth-child(7) { --d: 420ms; }
+  [data-stagger] > :nth-child(n+8) { --d: 490ms; }
+
+  @keyframes site-fade { from { opacity: 0; } to { opacity: 1; } }
+  /* The public lead-capture page's one-column-to-two-column entrance (CampaignPageView/frame.tsx). */
+  .site-fade { animation: site-fade 1.6s ease-out .2s both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .js-reveal [data-reveal] { opacity: 1; transform: none; transition: none; }
+    .js-reveal [data-stagger] > * { opacity: 1; translate: none; transition: none; }
+    .site-fade { animation: none; }
+  }
+
   /* Staggered entrance helpers */
   .stagger-1 { animation-delay: 100ms; }
   .stagger-2 { animation-delay: 200ms; }
   .stagger-3 { animation-delay: 300ms; }
   .stagger-4 { animation-delay: 400ms; }
   .stagger-5 { animation-delay: 500ms; }
+
+  /* Site/marketing surfaces (AuthSplitLayout, legal pages, etc.) — a soft layered shadow for the white card
+     sitting on the sky/paper background. */
+  .site-shadow-block { box-shadow: 0 50px 40px rgba(0,0,0,.01), 0 50px 40px rgba(0,0,0,.02), 0 20px 40px rgba(0,0,0,.05), 0 3px 10px rgba(0,0,0,.08); }
 }
 
 @layer utilities {
@@ -290,4 +308,91 @@
   }
 }
 
+/* ── Marketing site / app shell chrome ─────────────────────────────
+ * Glass surfaces (nav + hero CTA + AppShell's floating top bar), CRM switchboard cable draw-in, scroll reveal,
+ * and the marketing site's drift/rise/fade entrances. Scoped to opt-in classes. */
+@layer components {
+  /* Glass surfaces (nav + hero CTA + AppShell topbar pill): translucent gradient, hairline gradient border, soft lift shadow */
+  .site-glass { position: relative; background: linear-gradient(180deg, rgba(255,255,255,.4) 10%, rgba(255,255,255,.8) 100%); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); box-shadow: 0 12px 12px 2px rgba(0,0,0,.1), 0 2px 4px -1px rgba(0,0,0,.06); }
+  .site-glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.64) 40%, rgba(255,255,255,0) 75%, rgba(255,255,255,0) 95%, rgba(255,255,255,.64) 100%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0); transition: .5s ease-in-out; }
+  .site-glass-btn { position: relative; isolation: isolate; box-shadow: 0 12px 12px 2px rgba(0,0,0,.1), 0 2px 4px -1px rgba(0,0,0,.06); transition: box-shadow .5s cubic-bezier(0,0,.2,1), transform .5s cubic-bezier(0,0,.2,1); }
+  .site-glass-btn::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: .75;
+    background-image: linear-gradient(180deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.59) 25%, rgba(255,255,255,.6) 50%, rgba(255,255,255,.84) 75%);
+    background-size: 300% 300%; background-position: 50% 0; transition: background-position .5s; }
+  .site-glass-btn:hover { box-shadow: 0 20px 25px 4px rgba(0,0,0,.1), 0 10px 10px -5px rgba(0,0,0,.04); }
+  .site-glass-btn:hover::after { background-position: 50% 70%; }
 
+  /* CRM switchboard cables draw in once (pathLength=1); reduced motion shows them drawn. */
+  @keyframes crm-cable-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .crm-cable { stroke-dasharray: 1; animation: crm-cable-in .7s cubic-bezier(.2,.7,.2,1) both; }
+  @media (prefers-reduced-motion: reduce) { .crm-cable { animation: none; } }
+
+  @keyframes site-drift { from { transform: translateX(0); } to { transform: translateX(28px); } }
+  .site-drift { animation: site-drift 14s ease-in-out infinite alternate; }
+  .site-drift-slow { animation: site-drift 22s ease-in-out infinite alternate-reverse; }
+
+  @keyframes site-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .site-in { animation: site-in .6s cubic-bezier(.2,.9,.1,1) both; }
+  @keyframes site-rise { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: translateY(0); } }
+  .site-rise { animation: site-rise .9s cubic-bezier(.2,.9,.1,1) both; }
+  @keyframes site-rise-x { from { opacity: 0; transform: translate(-50%, 48px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  .site-rise-x { transform: translateX(-50%); animation: site-rise-x .9s cubic-bezier(.2,.9,.1,1) both; }
+
+  /* 1. Card hover lift (300ms ease-in-out) */
+  .site-lift { transition: transform .3s ease-in-out, box-shadow .3s ease-in-out; }
+  .site-lift:hover { transform: translateY(-4px); box-shadow: 0 50px 40px rgba(0,0,0,.01), 0 50px 40px rgba(0,0,0,.02), 0 24px 48px rgba(0,0,0,.08), 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); }
+
+  /* 2b. data-stagger="rise": the About/pricing hero entrance (48px, 0.9s, 150ms apart) for sections further down,
+         played once the row scrolls into view. Same specificity as the [data-stagger] rule above, so these win by order. */
+  .js-reveal [data-stagger="rise"] > * { translate: 0 48px; transition-duration: .9s, .9s, .3s, .3s; }
+  [data-stagger="rise"] > :nth-child(2) { --d: 150ms; } [data-stagger="rise"] > :nth-child(3) { --d: 300ms; }
+  [data-stagger="rise"] > :nth-child(n+4) { --d: 450ms; }
+
+  /* 5. Button press: pills shrink slightly while held (pairs with the click sound) */
+  .font-site :is(a, button)[class*="rounded-full"]:active:not(:disabled) { scale: .97; }
+
+  /* 6. 404 face (src/app/not-found.tsx).
+     From Uiverse.io by preet_7613 - https://uiverse.io/preet_7613/new-cougar-63
+     MIT License, Copyright (c) preet_7613 (Preet). Classes/keyframes prefixed nf- to avoid collisions. */
+  .nf-face :is(.nf-face__eyes, .nf-face__eye-lid, .nf-face__mouth-left, .nf-face__mouth-right, .nf-face__nose, .nf-face__pupil) { animation: nf-eyes 1s .3s forwards; }
+  .nf-face :is(.nf-face__eye-lid, .nf-face__pupil) { animation-duration: 4s; animation-delay: 1.3s; animation-iteration-count: infinite; }
+  .nf-face .nf-face__eye-lid { animation-name: nf-eye-lid; }
+  .nf-face .nf-face__mouth-left { animation-name: nf-mouth-left; }
+  .nf-face .nf-face__mouth-right { animation-name: nf-mouth-right; }
+  .nf-face .nf-face__nose { animation-name: nf-nose; }
+  .nf-face .nf-face__pupil { animation-name: nf-pupil; }
+  @keyframes nf-eye-lid { 0%, 40%, 45%, 100% { transform: translateY(0); } 42.5% { transform: translateY(17.5px); } }
+  @keyframes nf-eyes { from { transform: translateY(112.5px); } to { transform: translateY(15px); } }
+  @keyframes nf-pupil {
+    0%, 37.5%, 40%, 45%, 87.5%, 100% { stroke-dashoffset: 0; transform: translate(0, 0); }
+    12.5%, 25%, 62.5%, 75% { transform: translate(-35px, 0); }
+    42.5% { stroke-dashoffset: 35; transform: translate(0, 17.5px); }
+  }
+  @keyframes nf-mouth-left { from, 50% { stroke-dashoffset: -102; } to { stroke-dashoffset: 0; } }
+  @keyframes nf-mouth-right { from, 50% { stroke-dashoffset: 102; } to { stroke-dashoffset: 0; } }
+  @keyframes nf-nose { from { transform: translate(0, 0); } to { transform: translate(0, 22.5px); } }
+
+  /* Admin analytics: the lead-journey band draws in left to right. */
+  @keyframes journey-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  .journey-draw { animation: journey-draw .9s cubic-bezier(.2,.9,.1,1) both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .journey-draw { animation: none; }
+    .nf-face * { animation: none !important; }
+    .site-drift, .site-drift-slow, .site-in, .site-rise, .site-rise-x, .site-fade { animation: none; }
+    .site-lift:hover { transform: none; }
+    .font-site :is(a, button)[class*="rounded-full"]:active { scale: none; }
+  }
+}
+
+/* ── Icons in the admin app: the website's one icon style (`SiteIcon`) ──
+   Scoped to pages with the app shell (`:has` also reaches its portalled menus and dialogs). Every lucide icon left
+   at the library's default stroke takes the site's 1.6. Standalone icons also get the site's hand-drawn #site-rough
+   edge (<RoughFilter /> is rendered once by AppShell). Small glyphs inside controls (chevrons, arrows, checks, close,
+   spinners) and anything 16px or smaller stay crisp, exactly as the website draws them in buttons and chips. */
+:root:has(.app-shell) svg.lucide[stroke-width="2"] { stroke-width: 1.6; }
+:root:has(.app-shell) svg.lucide:not(:is(button, [role="button"], [role="switch"], [role="tab"], a[class*="rounded-full"], label, kbd, input, select) svg):not(:is(.h-2, .h-2\.5, .h-3, .h-3\.5, .h-4, .h-\[10px\], .h-\[11px\], .h-\[12px\], .h-\[13px\], .h-\[14px\], .h-\[15px\], .h-\[16px\], .animate-spin)) {
+  filter: url(#site-rough);
+}

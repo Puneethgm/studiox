@@ -1,20 +1,18 @@
-import PaymentsClient from '@/components/PaymentsClient';
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { requireSession } from '@/lib/auth';
+import PlatformPayments from './PlatformPayments';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-export const metadata = {
-  title: 'Platform Payments | 1herosocial.ai',
-};
+export const metadata = { title: `Payments · ${PRODUCT.name} admin` };
 
-// The title already shows in the top bar's own row (same row as the
-// profile menu) — see Topbar in AppShell.tsx, which maps /admin/payments
-// to the CreditCard icon + "Payments" label. No second, duplicate header
-// block here, matching the Studios/Settings pages.
-export default function SuperAdminPaymentsPage() {
+// Platform billing "The ledger" (super admin only). A business user who types the URL lands on their own payments page.
+export default async function SuperAdminPaymentsPage() {
+  const me = await requireSession();
+  if (me.role !== 'super_admin') redirect(me.studioId ? `/admin/studios/${me.studioId}/payments` : '/admin');
   return (
-    <div className="space-y-6">
-      <p className="text-xs text-[var(--text-secondary)] font-semibold">
-        Aggregate invoice monitoring and gateway integrations for all platform studios
-      </p>
-      <PaymentsClient studioId="global" />
-    </div>
+    <Suspense fallback={null}>
+      <PlatformPayments />
+    </Suspense>
   );
 }

@@ -27,7 +27,6 @@ import (
 	"github.com/projectx/api/internal/decisiontree"
 	"github.com/projectx/api/internal/identity"
 	"github.com/projectx/api/internal/integrations/bifrost"
-	"github.com/projectx/api/internal/integrations/llmgateway"
 	"github.com/projectx/api/internal/integrations/crm"
 	"github.com/projectx/api/internal/integrations/embeddings"
 	"github.com/projectx/api/internal/integrations/glofox"
@@ -35,14 +34,13 @@ import (
 	"github.com/projectx/api/internal/integrations/glofox/firstsession"
 	"github.com/projectx/api/internal/integrations/google"
 	"github.com/projectx/api/internal/integrations/llm"
+	"github.com/projectx/api/internal/integrations/llmgateway"
 	"github.com/projectx/api/internal/integrations/sheets"
 	"github.com/projectx/api/internal/integrations/sheets/inbound"
 	"github.com/projectx/api/internal/leads"
 	"github.com/projectx/api/internal/messaging"
 	"github.com/projectx/api/internal/messaging/channels"
 	"github.com/projectx/api/internal/platform/audit"
-	"github.com/projectx/api/internal/platform/malwarescan"
-	"github.com/projectx/api/internal/platform/secaudit"
 	"github.com/projectx/api/internal/platform/config"
 	"github.com/projectx/api/internal/platform/db"
 	"github.com/projectx/api/internal/platform/health"
@@ -50,8 +48,10 @@ import (
 	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/platform/logger"
 	"github.com/projectx/api/internal/platform/mail"
+	"github.com/projectx/api/internal/platform/malwarescan"
 	"github.com/projectx/api/internal/platform/rediscache"
 	s3pkg "github.com/projectx/api/internal/platform/s3"
+	"github.com/projectx/api/internal/platform/secaudit"
 	"github.com/projectx/api/internal/platform/secrets"
 	"github.com/projectx/api/internal/platform/tracing"
 	"github.com/projectx/api/internal/reviews"
@@ -336,7 +336,8 @@ func main() {
 	xClient := channels.NewXSender()
 	telegramClient := channels.NewTelegramSender()
 	emailClient := &channels.SMTPSender{}
-	msgWorker := messaging.NewOutboundWorker(msgRepo, msgBus, whatsappClient, messengerClient, instagramClient, twilioClient, xClient, telegramClient, emailClient,
+	lineClient := channels.NewLineSender()
+	msgWorker := messaging.NewOutboundWorker(msgRepo, msgBus, whatsappClient, messengerClient, instagramClient, twilioClient, xClient, telegramClient, emailClient, lineClient,
 		log.With("component", "messaging_worker"))
 	go msgWorker.Run(rootCtx)
 
@@ -471,6 +472,7 @@ func main() {
 	twilioWebhook := messaging.NewTwilioWebhookHandler(msgSvc, cfg.PublicAPIBaseURL, log.With("component", "twilio_webhook"))
 	xWebhook := messaging.NewTwitterWebhookHandler(msgSvc, log.With("component", "x_webhook"))
 	telegramWebhook := messaging.NewTelegramWebhookHandler(msgSvc, log.With("component", "telegram_webhook"))
+	lineWebhook := messaging.NewLineWebhookHandler(msgSvc, log.With("component", "line_webhook"))
 
 	googleOAuth := google.NewOAuthHandler(studiosSvc, msgRepo, cfg.PublicFormBaseURL)
 
@@ -564,6 +566,7 @@ func main() {
 		r.Get("/webhooks/x", xWebhook.HandleInbound)
 		r.Post("/webhooks/x", xWebhook.HandleInbound)
 		r.Post("/webhooks/telegram/{botID}", telegramWebhook.HandleInbound)
+		r.Post("/webhooks/line", lineWebhook.HandleInbound)
 
 		stripeWebhook := studios.NewStripeWebhookHandler(studiosSvc, os.Getenv("STRIPE_WEBHOOK_SECRET"))
 		r.Post("/webhooks/stripe", stripeWebhook.HandleInbound)

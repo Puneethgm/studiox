@@ -175,6 +175,7 @@ func (h *Handler) AdminRoutes(r chi.Router) {
 	r.Post("/channels/twilio", h.connectTwilio)
 	r.Post("/channels/x", h.connectX)
 	r.Post("/channels/telegram", h.connectTelegram)
+	r.Post("/channels/line", h.connectLine)
 	r.Post("/channels/email", h.connectEmailSMTP)
 	r.Delete("/channels/{id}", h.disconnectChannel)
 	r.Put("/channels/{id}", h.updateChannel)
@@ -962,6 +963,42 @@ func (h *Handler) connectTelegram(w http.ResponseWriter, r *http.Request) {
 	}
 	ch, err := h.svc.ConnectTelegramChannel(r.Context(), studioID, ConnectTelegramInput{
 		BotToken: req.BotToken,
+	})
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, ch)
+}
+
+// connectLine godoc
+//
+//	@Summary		Connect a LINE Messaging API channel
+//	@Description	Registers a LINE channel for the studio using the channel access token and channel secret from the LINE Developers console.
+//	@Tags			Messaging - Channels
+//	@Security		CookieAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			studioId	path		string					true	"Studio ID"
+//	@Param			body		body		map[string]interface{}	true	"LINE connection details: channelAccessToken, channelSecret"
+//	@Success		201			{object}	ChannelAccount
+//	@Failure		400			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/messaging/channels/line [post]
+func (h *Handler) connectLine(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := studioIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		ChannelAccessToken string `json:"channelAccessToken"`
+		ChannelSecret      string `json:"channelSecret"`
+	}
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	ch, err := h.svc.ConnectLineChannel(r.Context(), studioID, ConnectLineInput{
+		ChannelAccessToken: req.ChannelAccessToken,
+		ChannelSecret:      req.ChannelSecret,
 	})
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid", err.Error())

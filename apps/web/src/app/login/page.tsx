@@ -1,17 +1,21 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { ForgotPasswordModal } from './ForgotPasswordModal';
 import { useState, useEffect, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { FieldError, Label } from '@/components/ui/Label';
 import { ApiError, api } from '@/lib/api';
 import { withAlpha } from '@/lib/color';
 import { sanitizeNextPath } from '@/lib/sessionGuard';
 import type { Me } from '@/lib/types';
+import Link from 'next/link';
+import { siteFontClass } from '@/components/site/fonts';
+import { HomeButton } from '@/components/site/AuthShell';
+import { SiteSound } from '@/components/site/SiteSound';
+import { isMockMode } from '@/lib/mock/mockFetch';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
 // The password step returns either a full session (Me) or, when the
 // account has TOTP enrolled, this instead (platform-security-hardening
@@ -29,7 +33,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   // Two-factor step (shown after password when the account has TOTP
   // enrolled) — see TwoFactorRequired above.
@@ -39,11 +42,10 @@ export default function LoginPage() {
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [rememberBrowser, setRememberBrowser] = useState(false);
 
-  // This page always renders its own fixed dark/purple look, independent of
-  // the admin app's light/dark theme preference — so it force-clears the
-  // dark class rather than reading or toggling it.
+  // Onboarding links here with the new account's address (?email=). Read from window.location, like ?next below.
   useEffect(() => {
-    document.documentElement.classList.remove('dark');
+    const known = new URLSearchParams(window.location.search).get('email');
+    if (known) setEmail(known);
   }, []);
 
   const [postBrand, setPostBrand] = useState<string | null>(null);
@@ -86,7 +88,9 @@ export default function LoginPage() {
       }
       completeLogin(result as Me);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
+      if (err instanceof ApiError && (err.code === 'account_inactive' || err.code === 'role_inactive')) {
+        setError('Your account is turned off. Ask your business admin to turn it back on.');
+      } else if (err instanceof ApiError && err.status === 401) {
         setError('Invalid email or password.');
       } else {
         setError('Could not sign in. Try again.');
@@ -136,208 +140,197 @@ export default function LoginPage() {
       } as CSSProperties)
     : {};
 
+  const inputCls = 'h-[54px] rounded-[14px] border-slate-200 bg-white text-[16px] text-site-ink placeholder:text-slate-400 focus-visible:border-site-ink focus-visible:ring-4 focus-visible:ring-site-sky focus-visible:ring-offset-0';
+  const labelCls = 'text-[16px] font-medium text-site-ink';
+  // Royal blue primary action, per the pinned design brief for this page — every other page in the
+  // app uses the ink/black primary button; this one is a deliberate, page-scoped exception.
+  const buttonCls = 'h-[56px] w-full rounded-full bg-[#1E50B5] text-[18px] font-medium text-white shadow-none hover:brightness-110 hover:-translate-y-px';
+
   return (
-    <main
-      className="relative h-screen w-screen overflow-hidden bg-white text-slate-900"
-      style={themeStyle}
-    >
-      <div className="flex h-full w-full justify-center">
-        {/* Hero image — stretching this to a wider fixed panel (object-fit: fill) was tried
-            and explicitly rejected once seen rendered (visible distortion). Reverted to
-            object-fit: contain sized from the image's own aspect ratio (h-full, w-auto):
-            zero cropping, zero distortion, the only combination that keeps both true. The
-            panel is narrower (~40%) as a direct consequence; the remaining space is the
-            right panel's own white background with the card centered in it (The form section
-            below uses `grow` to fill that space, same as the InfAira-style reference). */}
-        <section aria-hidden className="hidden h-full shrink-0 items-center justify-center overflow-hidden bg-white lg:flex">
-          <img
-            src="/multi-studio-illustration-tall.png"
-            alt=""
-            className="h-full w-auto object-contain object-center"
-            style={{
-              maskImage:
-                'linear-gradient(to right, black 92%, transparent 100%), linear-gradient(to left, black 92%, transparent 100%)',
-              WebkitMaskImage:
-                'linear-gradient(to right, black 92%, transparent 100%), linear-gradient(to left, black 92%, transparent 100%)',
-              maskComposite: 'intersect',
-              WebkitMaskComposite: 'source-in',
-            }}
-          />
-        </section>
+    <main className={`${siteFontClass} relative flex min-h-[100svh] flex-col items-center overflow-hidden bg-site-paper text-site-ink xl:items-stretch`} style={themeStyle}>
+      <SiteSound />
 
-        {/* Form - Right Side */}
-        <section className="relative flex h-full w-full shrink-0 items-center justify-center overflow-y-auto px-6 py-10 sm:px-16 lg:w-auto">
-          <div className="relative w-full max-w-[400px]">
-            <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-              <div className="mb-6 flex items-center justify-center gap-2.5">
-                <img src="/logo.png" alt="1herosocial Logo" className="h-8 w-8 object-contain rounded-md" />
-                <span className="text-base font-semibold tracking-tight text-slate-900">1herosocial</span>
-              </div>
-                {step === 'password' ? (
-                  <>
-                    <div className="mb-6 text-center">
-                      <h2 className="text-2xl font-black tracking-tight text-zinc-900">Welcome back</h2>
-                      <p className="mt-2 text-sm font-medium text-zinc-500">
-                        Sign in to manage your fitness studio operations.
-                      </p>
-                    </div>
+      {/* Full-bleed background, scaled to fill the whole screen (cropping is fine here — the
+          reserved sky space on the right crops away first, before the headline or the shop scene
+          on the left does), anchored top-left so that's what happens. Below `lg` there's no room
+          for it to read correctly, so it's swapped for a plain paper background with real text
+          instead. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 hidden bg-[#c1e0f4] bg-contain bg-left-top bg-no-repeat xl:block"
+        style={{ backgroundImage: "url('/login.png')" }}
+      />
 
-                    <form onSubmit={onSubmit} className="space-y-4">
-                      <div className="space-y-2.5">
-                        <Label htmlFor="email" className="ml-2 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Email Address</Label>
-                        <div className="relative">
-                          <Mail className="pointer-events-none absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                          <Input
-                            id="email"
-                            type="email"
-                            autoComplete="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="you@example.com"
-                            className="h-11 rounded-[16px] border-zinc-200 bg-zinc-50 pl-11 pr-4 text-sm text-zinc-900 placeholder:text-zinc-400 shadow-sm focus-visible:ring-offset-0"
-                            suppressHydrationWarning
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between px-1">
-                          <Label htmlFor="password" className="ml-2 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Password</Label>
-                          <button
-                            type="button"
-                            onClick={() => setShowForgotPassword(true)}
-                            className="text-xs font-bold text-blue-600 hover:underline"
-                          >
-                            Forgot password?
-                          </button>
-                        </div>
-                        <div className="relative">
-                          <Lock className="pointer-events-none absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                          <Input
-                            id="password"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="current-password"
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••"
-                            className="h-11 rounded-[16px] border-zinc-200 bg-zinc-50 pl-11 pr-11 text-sm text-zinc-900 placeholder:text-zinc-400 shadow-sm focus-visible:ring-offset-0"
-                            suppressHydrationWarning
-                          />
-                          <button
-                            type="button"
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 transition hover:text-zinc-700"
-                            onClick={() => setShowPassword((value) => !value)}
-                          >
-                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </button>
-                        </div>
-                      </div>
-                      <FieldError message={error ?? undefined} />
-                      <Button
-                        type="submit"
-                        className="h-11 w-full rounded-[16px] bg-blue-600 hover:bg-blue-700 text-sm font-semibold shadow-sm"
-                        size="lg"
-                        loading={submitting}
-                        rightIcon={<ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-2" />}
+      <div className="relative z-10 flex w-full items-center justify-between px-6 py-6 xl:absolute xl:inset-x-0 xl:top-0">
+        {/* logo.png has an opaque white square baked into the file (no transparency to crop away),
+            so instead of hiding that edge, a frosted glass badge (same site-glass treatment as the
+            card/header pill elsewhere) around it reads as an intentional plate, not a sticker — and
+            it's nudged down/right off the corner so it isn't flush against the viewport edge. */}
+        <Link href="/" tabIndex={-1} className="site-glass ml-2 mt-2 inline-flex items-center rounded-2xl p-2 xl:ml-3 xl:mt-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand artwork */}
+          <img src="/logo.png" alt={PRODUCT.name} className="h-10 w-auto rounded-xl xl:h-12" />
+        </Link>
+        <HomeButton />
+      </div>
+
+      {/* Mobile/tablet fallback (<lg): the background image is hidden there, so the headline it
+          would otherwise carry is rendered as real text instead of being lost. */}
+      <div className="mt-24 px-6 text-center xl:hidden">
+        <h1 className="font-display text-[clamp(30px,8vw,44px)] leading-[1.05] tracking-[-0.02em] text-site-ink2">
+          Welcome back, <em className="italic">hero</em>.
+        </h1>
+        <p className="mx-auto mt-3 max-w-[360px] text-[15px] leading-[1.5] text-slate-600">
+          Your customers are already talking. Every channel, every conversation, one inbox.
+        </p>
+      </div>
+
+      {/* Card: sits in the image's empty sky space on desktop (right-aligned), centers on mobile. */}
+      <section className="relative z-10 mx-auto mt-10 mb-10 flex w-full max-w-[440px] flex-1 flex-col rounded-2xl bg-[#FAF8F5] px-6 py-8 shadow-xl sm:px-9 sm:py-10 xl:mx-0 xl:mr-[7%] xl:ml-auto xl:mt-36 xl:flex-none">
+          <div className="w-full">
+            {step === 'password' ? (
+              <>
+                <h2 className="font-display text-[28px] leading-none tracking-[-0.02em] text-[#1B2142]">Login</h2>
+                <p className="mt-3 text-[15px] text-slate-500">Welcome back!</p>
+
+                {/* Demo mode (UI/UX testing): no credentials needed — skip the browser's required/email checks so a bare "Log in" click signs in. */}
+                <form onSubmit={onSubmit} noValidate={isMockMode()} className="mt-[clamp(20px,4vh,40px)] space-y-[clamp(16px,2.6vh,24px)]">
+                  <div className="space-y-2.5">
+                    <Label htmlFor="email" className={labelCls}>Email address</Label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" />
+                      <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@company.com"
+                        className={`${inputCls} pl-[52px] pr-4`}
                         suppressHydrationWarning
-                      >
-                        Sign in
-                      </Button>
-                    </form>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={backToPassword}
-                      className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-zinc-900"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" /> Back
-                    </button>
-                    <div className="mb-6 text-center">
-                      <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-brand-500/15 text-brand-600">
-                        <ShieldCheck className="h-5 w-5" />
-                      </div>
-                      <h2 className="text-xl font-black tracking-tight text-zinc-900">
-                        {useRecoveryCode ? 'Enter a recovery code' : 'Enter your code'}
-                      </h2>
-                      <p className="mt-2 text-sm font-medium text-zinc-500">
-                        {useRecoveryCode
-                          ? 'One of the 10 one-time codes you saved when you set up two-factor authentication.'
-                          : 'Open your authenticator app and enter the 6-digit code for this account.'}
-                      </p>
+                      />
                     </div>
-
-                    <form onSubmit={onSubmitCode} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="code" className="ml-2 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
-                          {useRecoveryCode ? 'Recovery Code' : 'Authentication Code'}
-                        </Label>
-                        <Input
-                          id="code"
-                          type="text"
-                          inputMode={useRecoveryCode ? 'text' : 'numeric'}
-                          autoComplete="one-time-code"
-                          autoFocus
-                          required
-                          value={code}
-                          onChange={(e) => setCode(e.target.value)}
-                          placeholder={useRecoveryCode ? 'xxxx-xxxx' : '123456'}
-                          className="h-11 rounded-[16px] border-zinc-200 bg-zinc-50 px-4 text-center text-lg tracking-[0.3em] text-zinc-900 placeholder:text-zinc-400 shadow-sm focus-visible:ring-offset-0"
-                          suppressHydrationWarning
-                        />
-                      </div>
-
-                      <label className="flex cursor-pointer items-center gap-2.5 px-1 text-sm font-medium text-zinc-600">
-                        <input
-                          type="checkbox"
-                          checked={rememberBrowser}
-                          onChange={(e) => setRememberBrowser(e.target.checked)}
-                          className="h-4 w-4 rounded border-zinc-400 text-brand-600 focus:ring-brand-500"
-                        />
-                        Remember this browser for 14 days
-                      </label>
-
-                      <FieldError message={error ?? undefined} />
-                      <Button
-                        type="submit"
-                        className="h-11 w-full rounded-[16px] bg-blue-600 hover:bg-blue-700 text-sm font-semibold shadow-sm"
-                        size="lg"
-                        loading={submitting}
-                        rightIcon={<ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-2" />}
+                  </div>
+                  <div className="space-y-2.5">
+                    <div className="flex items-baseline justify-between">
+                      <Label htmlFor="password" className={labelCls}>Password</Label>
+                      {/* the one place to ask for a reset link: carries the typed email over to /forgot-password */}
+                      <Link href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : '/forgot-password'} className="text-[16px] font-medium text-site-ink underline-offset-4 hover:underline">
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute left-5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" />
+                      <Input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className={`${inputCls} pl-[52px] pr-12`}
                         suppressHydrationWarning
-                      >
-                        Verify
-                      </Button>
-
+                      />
                       <button
                         type="button"
-                        onClick={() => {
-                          setUseRecoveryCode((v) => !v);
-                          setCode('');
-                          setError(null);
-                        }}
-                        className="flex w-full items-center justify-center gap-1.5 text-xs font-bold text-brand-600 hover:underline"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-site-ink"
+                        onClick={() => setShowPassword((value) => !value)}
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        {useRecoveryCode ? 'Use my authenticator app instead' : "Lost your phone? Use a recovery code"}
+                        {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
                       </button>
-                    </form>
-                  </>
-                )}
+                    </div>
+                  </div>
+                  <FieldError message={error ?? undefined} />
+                  <Button
+                    type="submit"
+                    className={buttonCls}
+                    size="lg"
+                    loading={submitting}
+                    suppressHydrationWarning
+                  >
+                    Log in
+                  </Button>
+                </form>
+                <p className="mt-[clamp(20px,4vh,40px)] text-center text-[18px] text-slate-500">
+                  Don’t have an account? <Link href="/pricing" className="font-semibold text-site-ink underline-offset-4 hover:underline">Sign up</Link>
+                </p>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={backToPassword} className="mb-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-site-ink">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Back
+                </button>
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-site-mint"><ShieldCheck className="h-5 w-5" /></span>
+                <h2 className="mt-5 font-display text-[28px] leading-none tracking-[-0.02em] text-site-ink2">
+                  {useRecoveryCode ? 'Enter a recovery code' : 'Enter your code'}
+                </h2>
+                <p className="mt-3 text-[15px] leading-relaxed text-slate-500">
+                  {useRecoveryCode
+                    ? 'One of the 10 one-time codes you saved when you set up two-factor authentication.'
+                    : 'Open your authenticator app and enter the 6-digit code for this account.'}
+                </p>
 
-                <div className="mt-6 flex items-center gap-4 text-[10px] font-black text-zinc-400">
-                  <div className="h-px flex-1 bg-black/10" />
-                  <span className="tracking-[0.2em]">SECURE ACCESS</span>
-                  <div className="h-px flex-1 bg-black/10" />
-                </div>
-            </div>
+                <form onSubmit={onSubmitCode} className="mt-8 space-y-5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="code" className={labelCls}>
+                      {useRecoveryCode ? 'Recovery code' : 'Authentication code'}
+                    </Label>
+                    <Input
+                      id="code"
+                      type="text"
+                      inputMode={useRecoveryCode ? 'text' : 'numeric'}
+                      autoComplete="one-time-code"
+                      autoFocus
+                      required
+                      value={code}
+                      onChange={(e) => setCode(useRecoveryCode ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={useRecoveryCode ? 'xxxx-xxxx' : '123456'}
+                      className={`${inputCls} px-4 text-center text-lg tracking-[0.3em]`}
+                      suppressHydrationWarning
+                    />
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2.5 text-[14px] text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={rememberBrowser}
+                      onChange={(e) => setRememberBrowser(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 accent-[#121318]"
+                    />
+                    Remember this browser for 14 days
+                  </label>
+
+                  <FieldError message={error ?? undefined} />
+                  <Button
+                    type="submit"
+                    className={buttonCls}
+                    size="lg"
+                    loading={submitting}
+                    rightIcon={<ArrowRight className="h-4 w-4" />}
+                    suppressHydrationWarning
+                  >
+                    Verify
+                  </Button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseRecoveryCode((v) => !v);
+                      setCode('');
+                      setError(null);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 text-[13px] font-medium text-site-ink underline-offset-4 hover:underline"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {useRecoveryCode ? 'Use my authenticator app instead' : 'Lost your phone? Use a recovery code'}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
-        </section>
-      </div>
-      <ForgotPasswordModal open={showForgotPassword} onClose={() => setShowForgotPassword(false)} />
+      </section>
     </main>
   );
 }

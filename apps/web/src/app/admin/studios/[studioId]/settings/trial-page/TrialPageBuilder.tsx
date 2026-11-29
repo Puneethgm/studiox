@@ -1,612 +1,426 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { onSessionExpiring, saveDraft, loadDraft, clearDraft } from '@/lib/sessionGuard';
-import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core';
 import {
-  Plus, Save, CheckCircle2, X, Trash2, Type, Image as ImageIcon, Video, User, Mail, Calendar, DollarSign,
-  CreditCard, MousePointerClick, Upload, Loader2, AlignLeft, AlignCenter, AlignRight, Eye, Link2,
+  Banknote, Calendar, CreditCard, Eye, Image as ImageIcon, Link2, Mail, MousePointerClick, Redo2, Type, Undo2, User, Users, Video,
 } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import { HeaderActions, HeaderActionsLeft } from '@/components/HeaderActions';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { api, ApiError, readCSRFCookie } from '@/lib/api';
-import type {
-  PageBlock, PageBlockType, PageBackground, PageFontFamily, PageTextAlign,
-  TextBlockContent, ImageBlockContent, VideoBlockContent, FieldBlockContent, AmountBlockContent, PayButtonBlockContent,
-} from '@/lib/types';
-import { FONT_FAMILY_STACKS } from '@/lib/types';
-import { defaultTrialPageBlocks, defaultTrialPageBackground, computeCanvasHeight, CANVAS_WIDTH } from '@/lib/trialPageDefaults';
-import { DraggableBlock } from './DraggableBlock';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { IconButton } from '@/components/ui/IconButton';
+import { Tooltip } from '@/components/ui/Tooltip';
+import { toast } from '@/components/ui/toast';
+import { api } from '@/lib/api';
+import { onSessionExpiring, saveDraft, loadDraft, clearDraft } from '@/lib/sessionGuard';
+import { defaultTrialPageBackground, computeCanvasHeight, CANVAS_WIDTH } from '@/lib/trialPageDefaults';
+import type { PageBlock, PageBlockType, PageBackground, ImageBlockContent } from '@/lib/types';
+import {
+  BLOCK_LABEL, ONCE_ONLY, builderDefaults, formatTrialPrice, historyReducer, isLink, newBlockDefaults, place, resized, startHistory,
+  type Doc,
+} from './blocks';
+import { BlockSettings, PageBackgroundCard, PanelCard, PanelHint } from './BlockSettings';
+import { CopyLinkDialog, SaveBeforePreviewDialog } from './BuilderDialogs';
+import { DraggableBlock, StaticBlock } from './DraggableBlock';
 
-interface Toast { id: number; message: string; type: 'success' | 'error'; }
+// Left rail 224 + gap + canvas card (390 canvas + 2 × 12 padding) + gap + panel 288 + two gaps of 16.
+const EDITOR_MIN_WIDTH = 224 + 16 + (CANVAS_WIDTH + 24) + 16 + 288;
 
-const FONT_OPTIONS: { value: PageFontFamily; label: string }[] = [
-  { value: 'system', label: 'System (default)' },
-  { value: 'serif', label: 'Serif' },
-  { value: 'georgia', label: 'Georgia' },
-  { value: 'times', label: 'Times New Roman' },
-  { value: 'trebuchet', label: 'Trebuchet MS' },
-  { value: 'verdana', label: 'Verdana' },
-  { value: 'monospace', label: 'Monospace' },
-  { value: 'courier', label: 'Courier New' },
-];
-
-// width, height — used by the "Size" quick-preset buttons in the property panel.
-const SIZE_PRESETS: Record<'small' | 'medium' | 'large' | 'full', [number, number]> = {
-  small: [160, 40],
-  medium: [260, 60],
-  large: [350, 100],
-  full: [350, 200],
-};
-
-function newBlockDefaults(type: PageBlockType, zIndex: number): Omit<PageBlock, 'id'> {
-  switch (type) {
-    case 'text':
-      return { type, x: 20, y: 20, width: 300, height: 40, zIndex, content: { text: 'New text', fontSize: 16, color: '#111827', weight: 'normal', fontFamily: 'system', italic: false, underline: false, align: 'left' } satisfies TextBlockContent };
-    case 'image':
-      return { type, x: 20, y: 20, width: 300, height: 160, zIndex, content: { url: '' } satisfies ImageBlockContent };
-    case 'video':
-      return { type, x: 20, y: 20, width: 300, height: 180, zIndex, content: { url: '' } satisfies VideoBlockContent };
-    case 'name_field':
-      return { type, x: 20, y: 20, width: 300, height: 58, zIndex, content: { label: 'Full Name', backgroundColor: '#ffffff', textColor: '#1f2937', labelColor: '#9ca3af' } satisfies FieldBlockContent };
-    case 'email_field':
-      return { type, x: 20, y: 20, width: 300, height: 58, zIndex, content: { label: 'Email', backgroundColor: '#ffffff', textColor: '#1f2937', labelColor: '#9ca3af' } satisfies FieldBlockContent };
-    case 'gender_field':
-      return { type, x: 20, y: 20, width: 300, height: 58, zIndex, content: { label: 'Gender', backgroundColor: '#ffffff', textColor: '#1f2937', labelColor: '#9ca3af' } satisfies FieldBlockContent };
-    case 'dob_field':
-      return { type, x: 20, y: 20, width: 300, height: 58, zIndex, content: { label: 'Date of Birth', backgroundColor: '#ffffff', textColor: '#1f2937', labelColor: '#9ca3af' } satisfies FieldBlockContent };
-    case 'amount_display':
-      return { type, x: 20, y: 20, width: 300, height: 36, zIndex, content: { label: 'Total due today', backgroundColor: '#f9fafb', textColor: '#111827', labelColor: '#6b7280' } satisfies AmountBlockContent };
-    case 'pay_button':
-      return { type, x: 20, y: 20, width: 300, height: 50, zIndex, content: { label: 'Pay now', color: '#7c3aed' } satisfies PayButtonBlockContent };
-    case 'card_fields':
-      return { type, x: 20, y: 20, width: 300, height: 130, zIndex, content: {} };
-  }
-}
-
-const BLOCK_PALETTE: { type: PageBlockType; label: string; icon: React.ElementType; singleton: boolean }[] = [
-  { type: 'text', label: 'Text', icon: Type, singleton: false },
-  { type: 'image', label: 'Image', icon: ImageIcon, singleton: false },
-  { type: 'video', label: 'Video', icon: Video, singleton: false },
-  { type: 'name_field', label: 'Name field', icon: User, singleton: true },
-  { type: 'email_field', label: 'Email field', icon: Mail, singleton: true },
-  { type: 'gender_field', label: 'Gender field', icon: User, singleton: true },
-  { type: 'dob_field', label: 'Date of birth field', icon: Calendar, singleton: true },
-  { type: 'amount_display', label: 'Amount', icon: DollarSign, singleton: true },
-  { type: 'card_fields', label: 'Card fields', icon: CreditCard, singleton: true },
-  { type: 'pay_button', label: 'Pay button', icon: MousePointerClick, singleton: true },
+const PALETTE: { type: PageBlockType; icon: React.ElementType }[] = [
+  { type: 'text', icon: Type },
+  { type: 'image', icon: ImageIcon },
+  { type: 'video', icon: Video },
+  { type: 'name_field', icon: User },
+  { type: 'email_field', icon: Mail },
+  { type: 'gender_field', icon: Users },
+  { type: 'dob_field', icon: Calendar },
+  { type: 'amount_display', icon: Banknote },
+  { type: 'card_fields', icon: CreditCard },
+  { type: 'pay_button', icon: MousePointerClick },
 ];
 
 export function TrialPageBuilder({
   studioId,
-  studioSlug,
+  slug,
+  brandColor,
+  currency,
+  trialAmountSgd,
   initialBlocks,
   initialBackground,
 }: {
   studioId: string;
-  studioSlug: string;
+  slug: string;
+  brandColor: string;
+  currency?: string;
+  /** Minor units (1500 = 15.00). */
+  trialAmountSgd?: number;
   initialBlocks: PageBlock[] | null;
   initialBackground: PageBackground | null;
 }) {
-  const [blocks, setBlocks] = useState<PageBlock[]>(
-    initialBlocks && initialBlocks.length > 0 ? initialBlocks : defaultTrialPageBlocks(),
-  );
-  const [background, setBackground] = useState<PageBackground>(initialBackground ?? defaultTrialPageBackground());
+  const router = useRouter();
+  const [start] = useState<Doc>(() => ({
+    blocks: initialBlocks && initialBlocks.length > 0 ? initialBlocks : builderDefaults(brandColor),
+    background: initialBackground ?? defaultTrialPageBackground(),
+  }));
+  const [history, dispatch] = useReducer(historyReducer, start, startHistory);
+  const doc = history.present;
+  const { blocks, background } = doc;
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(start));
+  const dirty = JSON.stringify(doc) !== savedJson;
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [askPreview, setAskPreview] = useState(false);
+  const [copyUrl, setCopyUrl] = useState<string | null>(null);
+  const [editable, setEditable] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const altRef = useRef(false);
+  const live = useRef({ doc, dirty, blocks });
+  live.current = { doc, dirty, blocks };
 
-  // If the session dies (idle timeout, revoked session) while this page
-  // layout has unsaved edits, stash it so it isn't silently lost on the
-  // forced /login redirect — restored below once the user logs back in and
-  // lands back on this same trial-page builder.
-  const layoutDraftKey = `trial-page:${studioId}`;
+  const edit = useCallback((update: (d: Doc) => Doc, key?: string) => dispatch({ type: 'edit', update, key, at: Date.now() }), []);
+  const patchBlock = useCallback(
+    (id: string, patch: Partial<PageBlock>) => edit((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) }), `block:${id}`),
+    [edit],
+  );
+
+  // The three-column editor needs 958px of content width (about 1260px of screen with the sidebar open); below that the canvas is read-only.
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => setEditable(el.clientWidth >= EDITOR_MIN_WIDTH);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Session rescue: if the session dies while there are unsaved edits, stash them so the forced /login redirect doesn't lose them;
+  // they come back (with a toast) the next time this builder opens.
+  const draftKey = `trial-page:${studioId}`;
   useEffect(() => onSessionExpiring(() => {
-    const dirty = JSON.stringify(blocks) !== JSON.stringify(initialBlocks) ||
-      JSON.stringify(background) !== JSON.stringify(initialBackground);
-    if (dirty) saveDraft(layoutDraftKey, { blocks, background });
-  }), [layoutDraftKey, blocks, background, initialBlocks, initialBackground]);
-
+    if (live.current.dirty) saveDraft(draftKey, live.current.doc);
+  }), [draftKey]);
   useEffect(() => {
-    const restored = loadDraft<{ blocks: PageBlock[]; background: PageBackground }>(layoutDraftKey);
+    const restored = loadDraft<Doc>(draftKey);
     if (!restored) return;
-    clearDraft(layoutDraftKey);
-    setBlocks(restored.blocks);
-    setBackground(restored.background);
-    showToast('Restored your unsaved page layout from before you were logged out.');
-    // Runs once on mount only — a one-time rescue of a draft left behind
-    // by a session that died while this builder was open.
+    clearDraft(draftKey);
+    if (!Array.isArray(restored.blocks) || !restored.background) return;
+    edit(() => ({ blocks: restored.blocks, background: restored.background }));
+    toast('Restored your unsaved page layout from before you were logged out.');
+    // Runs once on mount only: a one-time rescue of a draft left by a session that died while this builder was open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Require the pointer to move a few pixels before a drag is recognized —
-  // otherwise dnd-kit's drag-start machinery can swallow a plain click
-  // (0px movement) that was only meant to select the block, making
-  // click-to-select unreliable.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  // Unsaved changes: the browser's own prompt when the tab is closed or reloaded, and our "Discard changes?" dialog on any in-app link.
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void confirmDialog({
+        title: 'Discard changes?',
+        message: 'Your changes to this page haven’t been saved, and leaving now will lose them.',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        tone: 'danger',
+        destructive: true,
+      }).then((ok) => { if (ok) router.push(url.pathname + url.search + url.hash); });
+    };
+    window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('click', onClick, true);
+    return () => { window.removeEventListener('beforeunload', onUnload); document.removeEventListener('click', onClick, true); };
+  }, [dirty, router]);
 
-  function showToast(message: string, type: 'success' | 'error' = 'success') {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3000);
+  // Alt at the moment of the drop turns the 8px snap off.
+  useEffect(() => {
+    const track = (e: Event) => { altRef.current = (e as KeyboardEvent | PointerEvent).altKey; };
+    const names = ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup'];
+    names.forEach((n) => window.addEventListener(n, track, true));
+    return () => names.forEach((n) => window.removeEventListener(n, track, true));
+  }, []);
+
+  // Keyboard: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Y) redo, arrows nudge the selected block 1px (Shift: 8px), Esc deselects.
+  // Typing in a field keeps its own keys, and an open dialog gets all of them.
+  useEffect(() => {
+    if (!editable) return;
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+      if (typing || document.querySelector('[role="dialog"]')) return;
+      const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && (key === 'z' || key === 'y')) {
+        e.preventDefault();
+        dispatch({ type: key === 'y' || e.shiftKey ? 'redo' : 'undo' });
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') { setSelectedId(null); return; }
+      const step = e.shiftKey ? 8 : 1;
+      const move = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key];
+      if (!move || !selectedId) return;
+      e.preventDefault();
+      edit((d) => ({
+        ...d,
+        blocks: d.blocks.map((b) => (b.id === selectedId ? { ...b, ...place(b, b.x + move[0]!, b.y + move[1]!, true) } : b)),
+      }), `nudge:${selectedId}`);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editable, selectedId, edit]);
+
+  // Drag: a drag only starts after 4px, so a plain click still selects. The block follows the same snap-and-clamp rule while it moves and when it lands.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const modifiers = useMemo<Modifier[]>(() => [({ transform, active }) => {
+    const b = live.current.blocks.find((x) => x.id === active?.id);
+    if (!b) return transform;
+    const p = place(b, b.x + transform.x, b.y + transform.y, altRef.current);
+    return { ...transform, x: p.x - b.x, y: p.y - b.y };
+  }], []);
+  function handleDragEnd({ active, delta }: DragEndEvent) {
+    if (!delta.x && !delta.y) return;
+    edit((d) => ({
+      ...d,
+      blocks: d.blocks.map((b) => (b.id === active.id ? { ...b, ...place(b, b.x + delta.x, b.y + delta.y, altRef.current) } : b)),
+    }));
   }
 
   function addBlock(type: PageBlockType) {
     const id = `block-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const zIndex = blocks.length + 1;
-    setBlocks((prev) => [...prev, { id, ...newBlockDefaults(type, zIndex) }]);
+    edit((d) => ({ ...d, blocks: [...d.blocks, { id, ...newBlockDefaults(type, Math.max(0, ...d.blocks.map((b) => b.zIndex)) + 1, brandColor) }] }));
     setSelectedId(id);
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function updateBlock(id: string, patch: Partial<PageBlock>) {
-    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
-  }
-
-  function updateContent(id: string, content: PageBlock['content']) {
-    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, content } : b)));
-  }
-
-  function removeBlock(id: string) {
-    setBlocks((prev) => prev.filter((b) => b.id !== id));
-    setSelectedId((cur) => (cur === id ? null : cur));
-  }
-
-  function handleDragEnd(e: DragEndEvent) {
-    const { active, delta } = e;
-    if (!delta.x && !delta.y) return;
-    setBlocks((prev) =>
-      prev.map((b) =>
-        b.id === active.id
-          ? { ...b, x: Math.max(0, Math.round(b.x + delta.x)), y: Math.max(0, Math.round(b.y + delta.y)) }
-          : b,
-      ),
-    );
+  async function deleteBlock(b: PageBlock) {
+    // The checkout asks for a name and an email, so a page without those fields can't take a payment.
+    if (b.type === 'name_field' || b.type === 'email_field') {
+      const ok = await confirmDialog({
+        title: `Delete the ${BLOCK_LABEL[b.type].toLowerCase()} field?`,
+        message: 'Customers fill this in before paying, so some can’t complete payment without it. You can add it back from the list, or undo with Ctrl or Cmd + Z.',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    edit((d) => ({ ...d, blocks: d.blocks.filter((x) => x.id !== b.id) }));
+    setSelectedId(null);
   }
 
   const selected = blocks.find((b) => b.id === selectedId) ?? null;
-  const counts = blocks.reduce<Record<string, number>>((acc, b) => {
-    acc[b.type] = (acc[b.type] ?? 0) + 1;
-    return acc;
-  }, {});
-  const canvasHeight = computeCanvasHeight(blocks);
-
-  async function save() {
-    const cardCount = counts.card_fields ?? 0;
-    const payCount = counts.pay_button ?? 0;
-    if (cardCount !== 1 || payCount !== 1) {
-      showToast('The page needs exactly one Card fields block and one Pay button block.', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/api/v1/me/studios/${studioId}/trial-page-layout`, {
-        method: 'PUT',
-        json: { blocks, background },
-      });
-      showToast('Trial payment page saved');
-    } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to save', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const counts = blocks.reduce<Record<string, number>>((acc, b) => ({ ...acc, [b.type]: (acc[b.type] ?? 0) + 1 }), {});
+  const amountText = formatTrialPrice(trialAmountSgd, currency);
   const canvasStyle: React.CSSProperties = {
     width: CANVAS_WIDTH,
-    height: canvasHeight,
+    height: computeCanvasHeight(blocks),
     backgroundColor: background.color,
     backgroundImage: background.imageUrl ? `url(${background.imageUrl})` : undefined,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
   };
 
-  return (
-    <div className="flex gap-4 items-start">
-      {/* Block palette + page settings */}
-      <div className="w-56 shrink-0 space-y-2">
-        <Card className="p-3">
-          <p className="mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">Add a block</p>
-          <div className="space-y-1.5">
-            {BLOCK_PALETTE.map(({ type, label, icon: Icon, singleton }) => {
-              const disabled = singleton && (counts[type] ?? 0) >= 1;
-              return (
-                <button
-                  key={type}
-                  disabled={disabled}
-                  onClick={() => addBlock(type)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-medium text-gray-700 transition-colors hover:border-violet-300 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:bg-transparent"
-                >
-                  <Icon className="h-3.5 w-3.5 text-violet-500" />
-                  {label}
-                  {disabled && <span className="ml-auto text-[9px] text-gray-400">added</span>}
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-
-        <Card className="p-3 space-y-2.5">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Page background</p>
-          <div>
-            <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Color</label>
-            <input
-              type="color"
-              value={background.color}
-              onChange={(e) => setBackground((b) => ({ ...b, color: e.target.value }))}
-              className="mt-1 h-8 w-full rounded border border-gray-200"
-            />
-          </div>
-          <ImageUrlField
-            studioId={studioId}
-            label="Background image (optional)"
-            url={background.imageUrl ?? ''}
-            onChange={(url) => setBackground((b) => ({ ...b, imageUrl: url }))}
-          />
-          {background.imageUrl && (
-            <button
-              onClick={() => setBackground((b) => ({ ...b, imageUrl: '' }))}
-              className="text-[11px] font-medium text-red-500 hover:text-red-600"
-            >
-              Remove background image
-            </button>
-          )}
-        </Card>
-
-        <p className="px-1 text-[11px] leading-relaxed text-gray-400">
-          Exactly one Card fields and one Pay button block are required — everything else is optional and repeatable.
-          The page scrolls automatically as you add more blocks below the fold.
-        </p>
-      </div>
-
-      {/* Canvas */}
-      <div className="flex-1 min-w-0">
-        <Card className="max-h-[80vh] overflow-auto p-4">
-          <div className="mx-auto" style={{ width: CANVAS_WIDTH }}>
-            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-              <div
-                onClick={() => setSelectedId(null)}
-                className="relative overflow-hidden rounded-lg border border-gray-200"
-                style={canvasStyle}
-              >
-                {blocks.map((block) => (
-                  <DraggableBlock
-                    key={block.id}
-                    block={block}
-                    isSelected={block.id === selectedId}
-                    onSelect={() => setSelectedId(block.id)}
-                    onResize={(width, height) => updateBlock(block.id, { width, height })}
-                  />
-                ))}
-              </div>
-            </DndContext>
-          </div>
-        </Card>
-      </div>
-
-      {/* Property panel */}
-      {selected && (
-        <div className="w-72 shrink-0">
-          <Card className="p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-slate-800 capitalize">{selected.type.replace('_', ' ')}</p>
-              <button onClick={() => setSelectedId(null)} className="text-gray-400 hover:text-gray-600">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {selected.type === 'text' && (
-              <TextProps content={selected.content as TextBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {selected.type === 'image' && (
-              <ImageProps studioId={studioId} content={selected.content as ImageBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {selected.type === 'video' && (
-              <VideoProps studioId={studioId} content={selected.content as VideoBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {(selected.type === 'name_field' || selected.type === 'email_field' || selected.type === 'gender_field' || selected.type === 'dob_field') && (
-              <FieldProps content={selected.content as FieldBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {selected.type === 'amount_display' && (
-              <AmountProps content={selected.content as AmountBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {selected.type === 'pay_button' && (
-              <PayButtonProps content={selected.content as PayButtonBlockContent} onChange={(c) => updateContent(selected.id, c)} />
-            )}
-            {selected.type === 'card_fields' && (
-              <p className="text-xs text-gray-400">The actual card number/expiry/CVC fields render here on the live page — position and size only, no styling to configure.</p>
-            )}
-
-            <div>
-              <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Size</label>
-              <div className="mt-1 flex gap-2">
-                <input type="number" value={selected.width} onChange={(e) => updateBlock(selected.id, { width: Number(e.target.value) })} className="w-1/2 rounded border border-gray-200 px-2 py-1.5 text-sm" placeholder="width" />
-                <input type="number" value={selected.height} onChange={(e) => updateBlock(selected.id, { height: Number(e.target.value) })} className="w-1/2 rounded border border-gray-200 px-2 py-1.5 text-sm" placeholder="height" />
-              </div>
-              <div className="mt-2 grid grid-cols-4 gap-1.5">
-                {(Object.entries(SIZE_PRESETS) as [keyof typeof SIZE_PRESETS, [number, number]][]).map(([key, [w, h]]) => (
-                  <button
-                    key={key}
-                    onClick={() => updateBlock(selected.id, { width: w, height: h })}
-                    className="rounded border border-gray-200 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-600"
-                  >
-                    {key}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[10px] text-gray-400">Or drag the violet handle on the block&apos;s corner to resize freely.</p>
-            </div>
-
-            {(selected.type !== 'card_fields' && selected.type !== 'pay_button') && (
-              <button
-                onClick={() => removeBlock(selected.id)}
-                className="flex items-center gap-1.5 text-xs font-medium text-red-500 hover:text-red-600"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete this block
-              </button>
-            )}
-            {(selected.type === 'card_fields' || selected.type === 'pay_button') && (
-              <p className="text-[11px] text-gray-400">This block is required and can&apos;t be deleted — add a new one first if you want to replace it.</p>
-            )}
-          </Card>
-        </div>
-      )}
-
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2">
-        <div className="flex items-center gap-2">
-          {studioSlug && (
-            <a
-              href={`/trial-details/preview?studio=${encodeURIComponent(studioSlug)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Opens the last SAVED version in a new tab — save first to preview unsaved changes"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 shadow-sm hover:border-violet-300 hover:text-violet-600"
-            >
-              <Eye className="h-4 w-4" />
-              Preview
-            </a>
-          )}
-          {studioSlug && (
-            <button
-              onClick={() => {
-                const url = `${window.location.origin}/trial-details/studio/${encodeURIComponent(studioSlug)}`;
-                navigator.clipboard.writeText(url);
-                showToast('Static signup link copied — safe to send manually, no lead needed');
-              }}
-              title="A static link (no lead attached) you can send manually — anyone who pays through it becomes a new lead automatically"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 shadow-sm hover:border-violet-300 hover:text-violet-600"
-            >
-              <Link2 className="h-4 w-4" />
-              Copy static link
-            </button>
-          )}
-          <Button onClick={save} disabled={saving}>
-            <Save className="h-4 w-4" />
-            {saving ? 'Saving…' : 'Save page'}
-          </Button>
-        </div>
-        <div className="flex flex-col gap-2 pointer-events-none">
-          {toasts.map((t) => (
-            <div
-              key={t.id}
-              className={`flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg text-sm font-medium pointer-events-auto transition-all border
-                ${t.type === 'success' ? 'bg-white text-slate-800 border-slate-200' : 'bg-white text-red-600 border-red-200'}`}
-            >
-              {t.type === 'success' ? <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" /> : <X className="h-4 w-4 shrink-0 text-red-500" />}
-              {t.message}
-              <button className="ml-2 opacity-70 hover:opacity-100" onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}>
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TextProps({ content, onChange }: { content: TextBlockContent; onChange: (c: TextBlockContent) => void }) {
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Text</label>
-        <textarea value={content.text} onChange={(e) => onChange({ ...content, text: e.target.value })} rows={3} className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm resize-y" />
-      </div>
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Font</label>
-        <select
-          value={content.fontFamily ?? 'system'}
-          onChange={(e) => onChange({ ...content, fontFamily: e.target.value as TextBlockContent['fontFamily'] })}
-          className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm"
-        >
-          {FONT_OPTIONS.map((f) => (
-            <option key={f.value} value={f.value} style={{ fontFamily: FONT_FAMILY_STACKS[f.value] }}>{f.label}</option>
-          ))}
-        </select>
-      </div>
-      <div className="flex gap-2">
-        <div className="flex-1">
-          <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Size</label>
-          <input type="number" value={content.fontSize} onChange={(e) => onChange({ ...content, fontSize: Number(e.target.value) })} className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm" />
-        </div>
-        <div className="flex-1">
-          <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Color</label>
-          <input type="color" value={content.color} onChange={(e) => onChange({ ...content, color: e.target.value })} className="mt-1 h-9 w-full rounded border border-gray-200" />
-        </div>
-      </div>
-      <div className="flex items-center gap-4">
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={content.weight === 'bold'} onChange={(e) => onChange({ ...content, weight: e.target.checked ? 'bold' : 'normal' })} />
-          Bold
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={!!content.italic} onChange={(e) => onChange({ ...content, italic: e.target.checked })} />
-          Italic
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={!!content.underline} onChange={(e) => onChange({ ...content, underline: e.target.checked })} />
-          Underline
-        </label>
-      </div>
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Alignment</label>
-        <div className="mt-1 grid grid-cols-3 gap-1.5">
-          {([['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]] as [PageTextAlign, React.ElementType][]).map(([align, Icon]) => (
-            <button
-              key={align}
-              onClick={() => onChange({ ...content, align })}
-              className={`flex items-center justify-center rounded border py-1.5 ${(content.align ?? 'left') === align ? 'border-violet-300 bg-violet-50 text-violet-600' : 'border-gray-200 text-gray-400 hover:border-violet-200'}`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Shared "paste a URL or upload a file" control — used by the image and
- * video blocks' property panels and the page-background setting. */
-function ImageUrlField({ studioId, label, url, onChange, kind = 'image' }: {
-  studioId: string; label: string; url: string; onChange: (url: string) => void; kind?: 'image' | 'video';
-}) {
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  async function handleFile(file: File) {
-    setUploading(true);
+  async function save(): Promise<boolean> {
+    const snapshot = live.current.doc;
+    const n = (t: PageBlockType) => snapshot.blocks.filter((b) => b.type === t).length;
+    setSaveError(null);
+    const problem =
+      n('card_fields') !== 1 || n('pay_button') !== 1
+        ? 'The page needs exactly one Card fields block and one Pay button block.'
+        : !isLink((snapshot.background.imageUrl ?? '').trim()) || snapshot.blocks.some((b) => (b.type === 'image' || b.type === 'video') && !isLink(((b.content as ImageBlockContent).url ?? '').trim()))
+          ? 'Fix the links that don’t start with https:// before saving.'
+          : null;
+    if (problem) {
+      setSaveError(problem);
+      toast(problem, 'error');
+      return false;
+    }
+    setSaving(true);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const csrfToken = readCSRFCookie();
-      const res = await fetch(`/api/v1/studios/${studioId}/messaging/upload`, {
-        method: 'POST',
-        body: form,
-        headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : undefined,
-      });
-      if (!res.ok) throw new Error('Upload failed');
-      const data = await res.json();
-      onChange(data.url);
-    } catch {
-      // Silently leave the URL field as-is — the admin can still paste a URL by hand.
+      await api(`/api/v1/me/studios/${studioId}/trial-page-layout`, { method: 'PUT', json: { blocks: snapshot.blocks, background: snapshot.background } });
+      setSavedJson(JSON.stringify(snapshot));
+      toast('Trial page saved');
+      return true;
+    } catch (e) {
+      const msg = e instanceof Error && e.message && !/^HTTP \d+$/.test(e.message) ? e.message : 'Couldn’t save the page. Try again.';
+      setSaveError(msg);
+      toast(msg, 'error');
+      return false;
     } finally {
-      setUploading(false);
+      setSaving(false);
+    }
+  }
+
+  const previewUrl = `/trial-details/preview?studio=${encodeURIComponent(slug)}`;
+  async function saveAndPreview() {
+    // Opened inside the click, before the save, so pop-up blockers allow it; it gets its address once the save is done.
+    const w = window.open('about:blank', '_blank');
+    const ok = await save();
+    if (ok && w) w.location.href = previewUrl;
+    else w?.close();
+    setAskPreview(false);
+  }
+  function previewSaved() {
+    window.open(previewUrl, '_blank', 'noopener,noreferrer');
+    setAskPreview(false);
+  }
+  async function copyLink() {
+    const url = `${window.location.origin}/trial-details/studio/${encodeURIComponent(slug)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Link copied');
+    } catch {
+      toast('Couldn’t copy the link', 'error');
+      setCopyUrl(url);
     }
   }
 
   return (
-    <div>
-      <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">{label}</label>
-      <div className="mt-1 flex gap-1.5">
-        <input value={url} onChange={(e) => onChange(e.target.value)} placeholder="https://…" className="min-w-0 flex-1 rounded border border-gray-200 px-2.5 py-1.5 text-sm" />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          title="Upload a file"
-          className="flex shrink-0 items-center justify-center rounded border border-gray-200 px-2.5 text-gray-500 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-600 disabled:opacity-50"
-        >
-          {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={kind === 'video' ? 'video/*' : 'image/*'}
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) handleFile(file);
-            e.target.value = '';
-          }}
-        />
-      </div>
-      {url && kind === 'image' && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="mt-2 h-16 w-full rounded border border-gray-100 object-cover" />
+    <div ref={rootRef} className="space-y-4">
+      <HeaderActionsLeft>
+        <span className="hidden items-center gap-2.5 sm:flex">
+          <span aria-hidden="true" className="text-[22px] leading-none text-[var(--text-secondary)] sm:text-[26px]">/</span>
+          <span className="whitespace-nowrap font-display text-[22px] font-normal leading-none tracking-[-0.02em] text-site-ink2 sm:text-[26px] dark:text-white">Trial page</span>
+        </span>
+      </HeaderActionsLeft>
+      <HeaderActions>
+        {editable && dirty && <span role="status" className="mr-1 hidden whitespace-nowrap text-[13px] text-[var(--text-secondary)] sm:inline">Unsaved changes</span>}
+        {slug && (
+          <Tooltip label="Opens the last saved version in a new tab." side="bottom">
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => { if (dirty) { e.preventDefault(); setAskPreview(true); } }}
+              className={buttonClass('secondary', 'sm', 'max-sm:w-8 max-sm:px-0')}
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              <span className="max-sm:sr-only">Preview</span>
+            </a>
+          </Tooltip>
+        )}
+        {slug && (
+          <Tooltip label="Copies the public link. Anyone who pays through it becomes a new lead." side="bottom">
+            <Button variant="secondary" size="sm" className="max-sm:w-8 max-sm:px-0" leftIcon={<Link2 className="h-4 w-4" aria-hidden="true" />} onClick={copyLink}>
+              <span className="max-sm:sr-only">Copy link</span>
+            </Button>
+          </Tooltip>
+        )}
+        {editable && <Button size="sm" loading={saving} onClick={() => void save()}>Save</Button>}
+      </HeaderActions>
+
+      <p className="text-[15px] text-[var(--text-secondary)]">Design the page customers see when they pay for a trial or first visit.</p>
+      {saveError && <p role="alert" className="text-[14px] font-medium text-red-600 dark:text-red-400">{saveError}</p>}
+
+      {editable ? (
+        <div className="grid grid-cols-[224px_minmax(0,1fr)_288px] items-start gap-4">
+          <div className="space-y-4">
+            <PanelCard title="Add a block">
+              <div className="-mx-1 space-y-0.5">
+                {PALETTE.map(({ type, icon: Icon }) => {
+                  const added = ONCE_ONLY.has(type) && (counts[type] ?? 0) >= 1;
+                  const row = (
+                    <button type="button" disabled={added} onClick={() => addBlock(type)} className={buttonClass('ghost', 'md', 'w-full justify-start gap-2.5 px-3 font-normal')}>
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="flex-1 text-left">{BLOCK_LABEL[type]}</span>
+                      {added && <span className="text-[13px] text-zinc-600">Added</span>}
+                    </button>
+                  );
+                  return added ? <Tooltip key={type} label="Only one per page"><span className="block">{row}</span></Tooltip> : <div key={type}>{row}</div>;
+                })}
+              </div>
+            </PanelCard>
+            <PageBackgroundCard
+              studioId={studioId}
+              color={background.color}
+              imageUrl={background.imageUrl ?? ''}
+              onColor={(color) => edit((d) => ({ ...d, background: { ...d.background, color } }), 'bg-color')}
+              onImage={(imageUrl) => edit((d) => ({ ...d, background: { ...d.background, imageUrl: imageUrl || undefined } }), 'bg-image')}
+            />
+          </div>
+
+          <Card noPadding className="overflow-hidden">
+           <div className="flex h-[calc(100vh-152px)] min-h-[560px] flex-col">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-default)] pl-4 pr-2">
+              <p className="text-[14px] text-[var(--text-secondary)]">Phone view</p>
+              <div className="flex items-center gap-0.5">
+                <IconButton label="Undo" disabled={history.past.length === 0} onClick={() => dispatch({ type: 'undo' })}><Undo2 /></IconButton>
+                <IconButton label="Redo" disabled={history.future.length === 0} onClick={() => dispatch({ type: 'redo' })}><Redo2 /></IconButton>
+              </div>
+            </div>
+            <div ref={scrollRef} onClick={() => setSelectedId(null)} className="min-h-0 flex-1 overflow-auto bg-zinc-100 px-3 py-6 dark:bg-zinc-900">
+              <div className="mx-auto" style={{ width: CANVAS_WIDTH }}>
+                <DndContext sensors={sensors} modifiers={modifiers} onDragStart={(e) => setSelectedId(String(e.active.id))} onDragEnd={handleDragEnd}>
+                  <div onClick={() => setSelectedId(null)} className="relative overflow-hidden rounded-2xl shadow-card ring-1 ring-black/5" style={canvasStyle}>
+                    {blocks.map((block) => (
+                      <DraggableBlock
+                        key={block.id}
+                        block={block}
+                        isSelected={block.id === selectedId}
+                        amountText={amountText}
+                        onSelect={() => setSelectedId(block.id)}
+                        onResize={(w, h) => patchBlock(block.id, resized(block, w, h))}
+                      />
+                    ))}
+                  </div>
+                </DndContext>
+              </div>
+            </div>
+           </div>
+          </Card>
+
+          <div>
+            {selected ? (
+              <BlockSettings key={selected.id} block={selected} studioId={studioId} onPatch={(patch) => patchBlock(selected.id, patch)} onDelete={() => void deleteBlock(selected)} />
+            ) : (
+              <PanelHint />
+            )}
+          </div>
+        </div>
+      ) : (
+        <ReadOnlyCanvas blocks={blocks} canvasStyle={canvasStyle} amountText={amountText} />
       )}
-      {url && kind === 'video' && (
-        <video src={url} muted className="mt-2 h-16 w-full rounded border border-gray-100 object-cover" />
-      )}
+
+      <SaveBeforePreviewDialog open={askPreview} saving={saving} onClose={() => setAskPreview(false)} onSave={() => void saveAndPreview()} onSkip={previewSaved} />
+      <CopyLinkDialog url={copyUrl} onClose={() => setCopyUrl(null)} />
     </div>
   );
 }
 
-function ImageProps({ studioId, content, onChange }: { studioId: string; content: ImageBlockContent; onChange: (c: ImageBlockContent) => void }) {
-  return <ImageUrlField studioId={studioId} label="Image" url={content.url} onChange={(url) => onChange({ url })} />;
-}
-
-function VideoProps({ studioId, content, onChange }: { studioId: string; content: VideoBlockContent; onChange: (c: VideoBlockContent) => void }) {
+/** Below the editor width: the page as customers see it, shrunk to fit, with a note. */
+function ReadOnlyCanvas({ blocks, canvasStyle, amountText }: { blocks: PageBlock[]; canvasStyle: React.CSSProperties; amountText: string | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setScale(Math.min(1, (el.clientWidth - 32) / CANVAS_WIDTH));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const height = canvasStyle.height as number;
   return (
-    <div>
-      <ImageUrlField studioId={studioId} label="Video" url={content.url} onChange={(url) => onChange({ url })} kind="video" />
-      <p className="mt-1.5 text-[11px] text-gray-400">Plays muted and looped automatically, like a silent background clip.</p>
-    </div>
-  );
-}
-
-function FieldProps({ content, onChange }: { content: FieldBlockContent; onChange: (c: FieldBlockContent) => void }) {
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Label</label>
-        <input value={content.label} onChange={(e) => onChange({ ...content, label: e.target.value })} className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm" />
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Box</label>
-          <input type="color" value={content.backgroundColor ?? '#ffffff'} onChange={(e) => onChange({ ...content, backgroundColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
-        </div>
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Text</label>
-          <input type="color" value={content.textColor ?? '#1f2937'} onChange={(e) => onChange({ ...content, textColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
-        </div>
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Label</label>
-          <input type="color" value={content.labelColor ?? '#9ca3af'} onChange={(e) => onChange({ ...content, labelColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
+    <Card noPadding className="overflow-hidden">
+      <p className="border-b border-[var(--border-default)] px-4 py-3 text-[14px] text-[var(--text-secondary)]">Edit your trial page on a larger screen.</p>
+      <div ref={ref} className="bg-zinc-100 px-4 py-6 dark:bg-zinc-900">
+        <div className="mx-auto" style={{ width: CANVAS_WIDTH * scale, height: height * scale }}>
+          <div className="relative origin-top-left overflow-hidden rounded-2xl shadow-card ring-1 ring-black/5" style={{ ...canvasStyle, transform: `scale(${scale})` }}>
+            {blocks.map((b) => <StaticBlock key={b.id} block={b} amountText={amountText} />)}
+          </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function AmountProps({ content, onChange }: { content: AmountBlockContent; onChange: (c: AmountBlockContent) => void }) {
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Label</label>
-        <input value={content.label} onChange={(e) => onChange({ ...content, label: e.target.value })} className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm" />
-        <p className="mt-1 text-[11px] text-gray-400">The actual amount is always shown live — this just labels it.</p>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Box</label>
-          <input type="color" value={content.backgroundColor ?? '#f9fafb'} onChange={(e) => onChange({ ...content, backgroundColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
-        </div>
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Amount</label>
-          <input type="color" value={content.textColor ?? '#111827'} onChange={(e) => onChange({ ...content, textColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
-        </div>
-        <div>
-          <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Label</label>
-          <input type="color" value={content.labelColor ?? '#6b7280'} onChange={(e) => onChange({ ...content, labelColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-gray-200" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PayButtonProps({ content, onChange }: { content: PayButtonBlockContent; onChange: (c: PayButtonBlockContent) => void }) {
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Label</label>
-        <input value={content.label} onChange={(e) => onChange({ ...content, label: e.target.value })} className="mt-1 w-full rounded border border-gray-200 px-2.5 py-1.5 text-sm" />
-      </div>
-      <div>
-        <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Color</label>
-        <input type="color" value={content.color} onChange={(e) => onChange({ ...content, color: e.target.value })} className="mt-1 h-9 w-full rounded border border-gray-200" />
-      </div>
-    </div>
+    </Card>
   );
 }

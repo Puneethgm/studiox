@@ -39,6 +39,15 @@ export async function requireSession(): Promise<Me> {
   return (await res.json()) as Me;
 }
 
+// requireRole runs in server components / layouts and sends anyone who isn't
+// the given role back to their own role default (never a raw 403/error
+// boundary) — used to gate super-admin-only surfaces like platform Settings.
+export async function requireRole(role: Me['role']): Promise<Me> {
+  const me = await requireSession();
+  if (me.role !== role) redirect(me.studioId ? `/admin/studios/${me.studioId}` : '/admin');
+  return me;
+}
+
 // serverFetch is for RSC data loading: forwards the auth cookie to the API.
 export async function serverFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (isMockMode()) {

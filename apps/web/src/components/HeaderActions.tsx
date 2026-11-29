@@ -3,6 +3,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+/** Portals into the middle of the top bar, where "Search pages" sits (a page that hides it puts its own search there: Pipeline). */
+export function HeaderActionsFill({ children }: { children: ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const target = mounted ? document.getElementById('topbar-actions-fill') : null;
+  return target ? createPortal(children, target) : null;
+}
+
 export function HeaderActions({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
 

@@ -420,55 +420,49 @@ export default function DashboardClient({
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <StatCard
-              label="Total Leads"
+              title="Total Leads"
               value={totalLeads}
-              icon={<Users className="h-5 w-5" />}
+              icon={Users}
               href={`/admin/studios/${studio.id}/leads`}
               hint="All leads captured in this studio"
-              color="violet"
               trend={toCardTrend(initialStats.trend?.totalLeads)}
             />
             <StatCard
-              label="New Leads"
+              title="New Leads"
               value={newLeads}
-              icon={<Megaphone className="h-5 w-5" />}
+              icon={Megaphone}
               href={`/admin/studios/${studio.id}/leads?statuses=new`}
               hint="Leads added in the selected period"
-              color="violet"
               trend={toCardTrend(initialStats.trend?.newLeads)}
             />
             <StatCard
-              label="Trial Bookings"
+              title="Trial Bookings"
               value={trialBookedLeads}
-              icon={<Star className="h-5 w-5" />}
+              icon={Star}
               href={`/admin/studios/${studio.id}/leads?statuses=trial_booked`}
               hint="Trial classes booked by leads"
-              color="amber"
               trend={toCardTrend(initialStats.trend?.trialBookings)}
             />
             <StatCard
-              label="Active Members"
+              title="Active Members"
               value={memberLeads}
-              icon={<Users className="h-5 w-5" />}
+              icon={Users}
               href={`/admin/studios/${studio.id}/leads?statuses=member`}
               hint="Leads converted to paying members"
-              color="emerald"
               trend={toCardTrend(initialStats.trend?.activeMembers)}
             />
             <StatCard
-              label="Conversion Rate"
+              title="Conversion Rate"
               value={conversionHealth}
-              icon={<Activity className="h-5 w-5" />}
+              icon={Activity}
               hint="Trial to member conversion rate"
-              color="violet"
             />
             <StatCard
-              label="Follow-ups Due"
+              title="Follow-ups Due"
               value={analytics?.followupsRequired ?? '—'}
-              icon={<AlertTriangle className="h-5 w-5" />}
+              icon={AlertTriangle}
               href={`/admin/studios/${studio.id}/leads?statuses=new,contacted&maxAttempts=3`}
               hint="Leads needing a follow-up action"
-              color="violet"
             />
           </div>
 

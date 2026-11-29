@@ -1,215 +1,132 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Building2, Globe, Award, ArrowRight, Phone, Mail, MapPin } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, Heart, Mail, MapPin, MessageCircle, Phone, Zap } from 'lucide-react';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { SiteFooter } from '@/components/site/SiteFooter';
+import { ClosingCta } from '@/components/site/ClosingCta';
+import { siteFontClass } from '@/components/site/fonts';
+import { SUPPORT_EMAIL, SUPPORT_REPLY_TIME } from '@/lib/siteConfig';
+import { PRODUCT } from '@/config/InfAIraSocial';
+
+// Who runs the product (config/InfAIraSocial.ts). A company detail that isn't filled in there isn't shown.
+const { company } = PRODUCT;
+const PLACE = company.country ? `${company.country} ` : '';
+const COMPANY_IS = `${company.name} is a ${PLACE}technology company`;
 
 export const metadata: Metadata = {
-  title: 'About Us — 1HeroSocial.ai',
-  description: '1 Hero Club Pte. Ltd. is a Singapore-incorporated technology company helping fitness and wellness studio owners grow faster with AI-powered lead management and automation.',
-  keywords: ['about 1herosocial', 'fitness studio software company', 'Singapore gym tech', '1 hero club'],
+  title: `About us — ${PRODUCT.name}`,
+  description: `${COMPANY_IS} helping businesses answer every customer conversation with one inbox and AI agents.`,
+  keywords: [`about ${PRODUCT.name}`, company.shortName, `${PLACE}customer messaging software`, 'AI inbox company'],
   openGraph: {
-    title: 'About Us — 1HeroSocial.ai',
-    description: 'Built by studio owners, for studio owners.',
-    url: 'https://1herosocial.ai/about',
+    title: `About us — ${PRODUCT.name}`,
+    description: 'We help every business be the hero of its customer conversations.',
+    url: `https://${PRODUCT.domain}/about`,
   },
 };
 
+const VALUES: [React.ElementType, string, string][] = [
+  [MessageCircle, 'One place', 'Every channel, conversation and customer record together, instead of scattered across apps.'],
+  [Zap, 'Fast answers', 'AI agents reply in seconds, day and night, and hand anything tricky to your team.'],
+  [Heart, 'Human first', 'Technology that makes your people more helpful, never less personal.'],
+];
+
+const COMPANY = [
+  { icon: Building2, label: 'Company', value: company.name, note: '' },
+  ...(company.incorporated ? [{ icon: CalendarDays, label: 'Incorporated', ...company.incorporated }] : []),
+  ...(company.address ? [{ icon: MapPin, label: 'Address', value: company.address.line, note: company.address.line2 }] : []),
+];
+
+const CONTACT = [
+  ...(company.phone ? [{ icon: Phone, label: 'Phone', value: company.phone.shown, note: 'Call or WhatsApp us', href: `tel:${company.phone.dial}` }] : []),
+  { icon: Mail, label: 'Email', value: SUPPORT_EMAIL, note: `We reply ${SUPPORT_REPLY_TIME}`, href: `mailto:${SUPPORT_EMAIL}` },
+  ...(company.address ? [{ icon: MapPin, label: 'Visit', value: company.address.short, note: company.address.hours, href: company.address.map }] : []),
+];
+
+function Row({ icon: Icon, label, value, note }: { icon: React.ElementType; label: string; value: string; note: string }) {
+  return (
+    <>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--bg-page)]"><Icon className="h-4.5 w-4.5" strokeWidth={1.8} /></span>
+      <div className="min-w-0">
+        <div className="text-[12px] leading-[16px] text-[var(--text-secondary)]">{label}</div>
+        <div className="break-words text-[14.5px] font-semibold leading-5 tracking-[-0.01em]">{value}</div>
+        {note && <div className="mt-0.5 text-[12.5px] leading-[16px] text-[var(--text-secondary)]">{note}</div>}
+      </div>
+    </>
+  );
+}
+
+const ROW = 'flex items-start gap-3';
+
 export default function AboutPage() {
   return (
-    <main className="min-h-screen bg-[#FAF9F6] font-sans text-slate-800">
+    <main className={`${siteFontClass} min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]`}>
+      <SiteHeader />
 
-      {/* Nav */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-200/50 bg-[#FAF9F6]/75 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between px-4 md:px-12 py-3 md:py-4">
-          <Link href="/" className="flex items-center gap-2 md:gap-3">
-            <img src="/logo.png" alt="1herosocial.ai Logo" className="h-9 w-9 md:h-10 md:w-10 object-contain rounded-xl shadow-lg shadow-violet-600/10" />
-            <span className="text-lg md:text-xl font-black tracking-tight text-slate-900">1herosocial.ai</span>
-          </Link>
-          <div className="flex items-center gap-4 md:gap-6 text-sm font-semibold text-slate-600">
-            <Link href="/#features" className="hidden sm:block hover:text-violet-600 transition-colors">Features</Link>
-            <Link href="/pricing" className="hidden sm:block hover:text-violet-600 transition-colors">Pricing</Link>
-            <Link href="/login" className="hidden sm:block hover:text-violet-600 transition-colors">Log in</Link>
-            <Link href="/pricing">
-              <button className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl text-sm font-bold transition-all shadow-md">
-                Get Started <ArrowRight className="h-4 w-4" />
-              </button>
+      <section className="px-4 pt-28 sm:px-8 sm:pt-36">
+        <div className="mx-auto max-w-[1180px] text-center">
+          <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">About us</span>
+          <h1 className="mt-3 font-display text-[40px] leading-[1.05] tracking-[-0.03em] sm:text-[64px]">
+            Helping every business be the <em className="italic">hero</em>
+          </h1>
+          <p className="mx-auto mt-4 max-w-[58ch] text-[16px] text-[var(--text-secondary)] sm:text-[18px]">
+            {`${COMPANY_IS}. We build ${PRODUCT.name} so that any business, from a single shop to a brand with many locations, can answer every customer quickly, warmly and on whichever channel they use.`}
+          </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+            <Link href="/pricing" className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--text-primary)] px-6 text-[14.5px] font-medium text-white">
+              Get started <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link href="/#product" className="inline-flex h-11 items-center rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-6 text-[14.5px] font-medium">
+              See the platform
             </Link>
           </div>
         </div>
-      </header>
+      </section>
 
-      {/* Main Content */}
-      <div className="max-w-[1600px] mx-auto px-4 md:px-12 py-4 md:py-6 space-y-6">
-
-        {/* Header */}
-        <div className="space-y-3">
-          <span className="text-violet-600 font-bold uppercase tracking-wider text-xs bg-violet-50 border border-violet-100 px-3.5 py-1.5 rounded-full inline-block">
-            About Us
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-tight">
-            Built by Studio Owners,{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-600 to-indigo-600">
-              For Studio Owners.
-            </span>
-          </h1>
-          <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
-            1 Hero Club Pte. Ltd. is a Singapore technology company helping fitness and wellness studio owners grow faster with AI-powered lead management, automated messaging, and member billing — all in one place.
-          </p>
+      {/* What we believe — same compact grid-of-rows pattern as the homepage's capability strip */}
+      <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
+        <div className="text-center">
+          <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">What we believe</span>
         </div>
-
-        {/* Two column: Company + Contact */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-          {/* Company Details */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-5">
-            <h2 className="text-xl font-black text-slate-900">Company Details</h2>
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
-                  <Building2 className="h-4 w-4 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Company</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5">1 Hero Club Pte. Ltd.</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
-                  <Award className="h-4 w-4 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Incorporated</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5">20 June 2025 · Singapore</div>
-                  <div className="text-xs text-slate-500">Exempt Private Company Limited by Shares</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
-                  <Globe className="h-4 w-4 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Address</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5">461 Ang Mo Kio Avenue 2</div>
-                  <div className="text-xs text-slate-500">Horizon Gardens, Singapore 567886</div>
-                </div>
-              </div>
+        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-[20px] border border-[var(--border-default)] bg-[var(--border-default)] sm:grid-cols-3">
+          {VALUES.map(([Icon, title, text]) => (
+            <div key={title} className="flex gap-3 bg-[var(--bg-card)] p-5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--bg-page)]"><Icon className="h-4.5 w-4.5" strokeWidth={1.8} /></span>
+              <div><div className="text-[14.5px] font-medium">{title}</div><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{text}</p></div>
             </div>
-          </div>
+          ))}
+        </div>
+      </section>
 
-          {/* Contact */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-5">
-            <h2 className="text-xl font-black text-slate-900">Get In Touch</h2>
-            <div className="space-y-4">
-              <a href="tel:+6582274100" className="flex items-start gap-3 group">
-                <div className="h-9 w-9 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0 group-hover:bg-violet-100 transition-colors">
-                  <Phone className="h-4 w-4 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Phone</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5 group-hover:text-violet-600 transition-colors">+65 8227 4100</div>
-                  <div className="text-xs text-slate-500">Call or WhatsApp us</div>
-                </div>
-              </a>
-              <a href="mailto:1herosocialai@gmail.com" className="flex items-start gap-3 group">
-                <div className="h-9 w-9 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0 group-hover:bg-indigo-100 transition-colors">
-                  <Mail className="h-4 w-4 text-indigo-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Email</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5 group-hover:text-indigo-600 transition-colors">1herosocialai@gmail.com</div>
-                  <div className="text-xs text-slate-500">We reply within 1 business day</div>
-                </div>
-              </a>
-              <a href="https://maps.google.com/?q=461+Ang+Mo+Kio+Avenue+2,+Singapore+567886" target="_blank" rel="noopener noreferrer" className="flex items-start gap-3 group">
-                <div className="h-9 w-9 rounded-lg bg-fuchsia-50 border border-fuchsia-100 flex items-center justify-center shrink-0 group-hover:bg-fuchsia-100 transition-colors">
-                  <MapPin className="h-4 w-4 text-fuchsia-600" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Location</div>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5 group-hover:text-fuchsia-600 transition-colors">461 Ang Mo Kio Ave 2, Singapore</div>
-                  <div className="text-xs text-slate-500">Mon – Fri, 9am – 6pm SGT</div>
-                </div>
-              </a>
+      {/* Company + contact — one flat hairline sheet, two columns */}
+      <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
+        <div className="overflow-hidden rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] shadow-card">
+          <div className="grid sm:grid-cols-2 sm:divide-x sm:divide-[var(--border-default)]">
+            <div className="p-6 sm:p-8">
+              <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Company details</span>
+              <ul className="mt-5 flex flex-col gap-5">{COMPANY.map((c) => <li key={c.label} className={ROW}><Row {...c} /></li>)}</ul>
+            </div>
+            <div className="border-t border-[var(--border-default)] p-6 sm:border-t-0 sm:p-8">
+              <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Get in touch</span>
+              <ul className="mt-5 flex flex-col gap-5">
+                {CONTACT.map(({ href, ...c }) => (
+                  <li key={c.label}>
+                    <a href={href} {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={`${ROW} hover:[&_.font-semibold]:underline`}><Row {...c} /></a>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
+      </section>
 
-        {/* CTA */}
-        <div className="bg-white border border-slate-200 rounded-3xl px-8 py-10 text-center space-y-4">
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900">Ready to grow your studio?</h2>
-          <p className="text-slate-500 text-sm max-w-md mx-auto">Join studio owners across Singapore scaling with 1HeroSocial.</p>
-          <Link href="/pricing">
-            <button className="inline-flex items-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white px-7 py-3 rounded-xl text-sm font-bold transition-all shadow-md mt-2">
-              View Pricing Plans <ArrowRight className="h-4 w-4" />
-            </button>
-          </Link>
-        </div>
+      <ClosingCta
+        title={<>Ready to answer every customer, <em className="italic">instantly</em>?</>}
+        text={`See how ${PRODUCT.name} can work for your business.`}
+        primary={{ href: '/pricing', label: 'Get started' }}
+        secondary={{ href: '/#live', label: 'See it in action' }}
+      />
 
-      </div>
-
-      {/* Footer */}
-      <footer className="bg-slate-50 text-slate-500 border-t border-slate-200/80">
-        <div className="mx-auto max-w-[1600px] px-6 md:px-12 py-12">
-          <div className="flex flex-col lg:flex-row justify-between gap-10 mb-10">
-            {/* Brand */}
-            <div className="max-w-xs text-left">
-              <div className="flex items-center gap-2.5 mb-4">
-                <img src="/logo.png" alt="1herosocial.ai Logo" className="h-10 w-10 object-contain rounded-xl shadow-md" />
-                <span className="text-xl font-black tracking-tight text-slate-900">1herosocial.ai</span>
-              </div>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                The modern, central workspace built for multi-location fitness and wellness studios.
-              </p>
-              <div className="mt-4 space-y-2 text-sm text-slate-500">
-                <a href="tel:+6582274100" className="flex items-center gap-2 hover:text-violet-600 transition-colors">
-                  <span>📞</span> +65 8227 4100
-                </a>
-                <a href="mailto:1herosocialai@gmail.com" className="flex items-center gap-2 hover:text-violet-600 transition-colors break-all">
-                  <span>✉</span> 1herosocialai@gmail.com
-                </a>
-                <a href="https://maps.google.com/?q=461+Ang+Mo+Kio+Avenue+2,+Singapore+567886" target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 hover:text-violet-600 transition-colors">
-                  <span className="mt-0.5">📍</span> <span>461 Ang Mo Kio Ave 2, Singapore 567886</span>
-                </a>
-              </div>
-            </div>
-            {/* Links */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 text-sm text-left">
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Product</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/#features" className="hover:text-violet-600 transition-colors">Features</Link></li>
-                  <li><Link href="/pricing" className="hover:text-violet-600 transition-colors">Pricing</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Company</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/about" className="hover:text-violet-600 transition-colors">About Us</Link></li>
-                  <li><Link href="/login" className="hover:text-violet-600 transition-colors">Log In</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Legal</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/privacy" className="hover:text-violet-600 transition-colors">Privacy Policy</Link></li>
-                  <li><Link href="/terms" className="hover:text-violet-600 transition-colors">Terms of Service</Link></li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div className="border-t border-slate-200 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <p>© 2026 1herosocial.ai. All rights reserved.</p>
-            <p className="flex items-center gap-1.5">
-              <img src="/web-app-manifest-192x192.png" alt="" className="h-4 w-4 rounded-sm" />
-              Powered by{' '}
-              <a href="https://infaira.ai/" target="_blank" rel="noopener noreferrer" className="hover:underline">
-                Inf<span className="text-brand-500">AI</span>ra
-              </a>
-            </p>
-            <p>Built for fitness & wellness studios worldwide</p>
-          </div>
-        </div>
-      </footer>
-
+      <SiteFooter />
     </main>
   );
 }

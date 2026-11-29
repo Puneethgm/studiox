@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Plug } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { FieldError, FieldHint, Label } from '@/components/ui/Label';
 import { ApiError, api } from '@/lib/api';
@@ -62,7 +61,10 @@ export function ConnectMetaChannel({ studioId, kind, showToast }: Props) {
   if (!mounted) return null;
 
   return (
-    <Card title={`Connect ${label}`} subtitle={`Direct via Meta Graph API. Tokens are encrypted at rest.`}>
+    <div className="space-y-4">
+      <p className="text-sm text-[color:var(--text-secondary,#6b6862)]">
+        Direct via Meta Graph API. Tokens are encrypted at rest.
+      </p>
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <Label htmlFor="externalId">{idLabel}</Label>
@@ -110,6 +112,6 @@ export function ConnectMetaChannel({ studioId, kind, showToast }: Props) {
           Connect {label}
         </Button>
       </form>
-    </Card>
+    </div>
   );
 }

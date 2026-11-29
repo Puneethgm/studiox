@@ -165,6 +165,57 @@ func (s *Service) ConnectTelegramChannel(ctx context.Context, studioID uuid.UUID
 	})
 }
 
+type ConnectLineInput struct {
+	ChannelAccessToken string
+	ChannelSecret      string
+}
+
+// ConnectLineChannel validates the channel access token against LINE's
+// GET /v2/bot/info, then stores both it and the channel secret (as JSON, see
+// channels.LineCredentials) encrypted in one column. Unlike Telegram, LINE
+// has no setWebhook API call — the studio pastes a single shared webhook URL
+// into the LINE Developers console themselves (see ConnectLine.tsx).
+func (s *Service) ConnectLineChannel(ctx context.Context, studioID uuid.UUID, in ConnectLineInput) (*ChannelAccount, error) {
+	in.ChannelAccessToken = strings.TrimSpace(in.ChannelAccessToken)
+	in.ChannelSecret = strings.TrimSpace(in.ChannelSecret)
+	if in.ChannelAccessToken == "" {
+		return nil, errors.New("channel access token is required")
+	}
+	if in.ChannelSecret == "" {
+		return nil, errors.New("channel secret is required")
+	}
+
+	info, err := channels.LineGetBotInfo(ctx, nil, in.ChannelAccessToken)
+	if err != nil {
+		if errors.Is(err, channels.ErrInvalidCredentials) {
+			return nil, errors.New("invalid channel access token")
+		}
+		return nil, fmt.Errorf("verify channel access token: %w", err)
+	}
+
+	creds, err := json.Marshal(channels.LineCredentials{
+		ChannelAccessToken: in.ChannelAccessToken,
+		ChannelSecret:      in.ChannelSecret,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal credentials: %w", err)
+	}
+
+	displayHandle := info.DisplayName
+	if displayHandle == "" {
+		displayHandle = info.BasicID
+	}
+
+	return s.repo.CreateChannel(ctx, CreateChannelInput{
+		StudioID:      studioID,
+		Kind:          KindLine,
+		BSP:           "line",
+		ExternalID:    info.UserID,
+		DisplayHandle: displayHandle,
+		AccessToken:   string(creds),
+	})
+}
+
 type ConnectEmailSMTPInput struct {
 	Host     string
 	Port     int
@@ -1216,6 +1267,132 @@ func (s *Service) HandleInboundTelegramMessage(ctx context.Context, botExternalI
 		Attachments:    atts,
 		ExternalID:     fmt.Sprintf("%d", msg.MessageID),
 		SentAt:         time.Unix(msg.Date, 0).UTC(),
+	})
+	if err != nil {
+		return err
+	}
+
+	if err := s.processInboundLeadAutomation(ctx, tx, channel.StudioID, conv, stored, body); err != nil {
+		return fmt.Errorf("inbound lead automation: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	if stored != nil {
+		s.bus.Publish(ctx, Event{
+			Kind:           EvtMessageReceived,
+			StudioID:       channel.StudioID,
+			ConversationID: conv.ID,
+			MessageID:      &stored.ID,
+		})
+	}
+	return nil
+}
+
+// HandleInboundLineMessage processes one event from a LINE webhook batch.
+// Unlike HandleInboundTelegramMessage, the channel account is already
+// resolved by the caller (webhook_line.go needs it first anyway, to verify
+// the request signature) — so this takes it directly rather than an
+// external ID to look up again. Follows the same identity → conversation →
+// message → lead pattern as HandleInboundTelegramMessage.
+func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *ChannelAccount, evt channels.LineEvent) error {
+	if evt.Type != "message" || evt.Message == nil || evt.Source.UserID == "" {
+		return nil // follow/unfollow/postback/etc., or a group/room source with no addressable user — ignore at L1
+	}
+	msg := evt.Message
+	userID := evt.Source.UserID
+
+	tx, err := s.repo.Pool().BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// 1. Identity: the LINE userId (stable per bot — LINE issues a
+	// different userId for the same person on each separate channel).
+	identity, err := s.repo.FindOrCreateIdentity(ctx, tx, channel.StudioID, IdentityLineUserID, userID, "")
+	if err != nil {
+		return err
+	}
+
+	// 2. Conversation.
+	conv, err := s.repo.FindOrCreateConversation(ctx, tx, channel.StudioID, channel.ID, identity.ID, userID)
+	if err != nil {
+		return err
+	}
+
+	// Mirrors the Telegram bot's default: a brand-new LINE conversation
+	// starts with AI auto-reply already on, only at creation (see
+	// HandleInboundTelegramMessage for why CreatedAt==UpdatedAt is the
+	// insert-vs-conflict tell) so a staff member turning AI off later is
+	// never silently re-enabled by the next inbound message.
+	if conv.CreatedAt.Equal(conv.UpdatedAt) && !conv.AIEnabled {
+		if _, err := tx.Exec(ctx, `UPDATE conversations SET ai_enabled = true WHERE id = $1`, conv.ID); err != nil {
+			return fmt.Errorf("enable default ai for new line conversation: %w", err)
+		}
+		conv.AIEnabled = true
+	}
+
+	// Link the conversation to a lead ONLY if one is already linked — same
+	// manual-assignment-only rule as Telegram; never auto-creates a lead.
+	var activeLeadID *uuid.UUID
+	if identity.LeadID != nil {
+		activeLeadID = identity.LeadID
+	} else if conv.LeadID != nil {
+		activeLeadID = conv.LeadID
+	}
+
+	if activeLeadID != nil {
+		if identity.LeadID == nil {
+			_, err = tx.Exec(ctx, `UPDATE contact_identities SET lead_id = $2 WHERE id = $1`, identity.ID, *activeLeadID)
+			if err != nil {
+				return fmt.Errorf("link identity to lead: %w", err)
+			}
+			identity.LeadID = activeLeadID
+		}
+
+		if conv.LeadID == nil {
+			_, err = tx.Exec(ctx, `UPDATE conversations SET lead_id = $2 WHERE id = $1`, conv.ID, *activeLeadID)
+			if err != nil {
+				return fmt.Errorf("link conversation to lead: %w", err)
+			}
+			leadIDStr := *activeLeadID
+			conv.LeadID = &leadIDStr
+		}
+	}
+
+	// 3. Media, if any — LINE sends one attachment per message (no album
+	// concept), downloaded via the single content endpoint shared by every
+	// media type (see channels.LineDownloadContent).
+	body := msg.Text
+	var atts []Attachment
+	if messageID, attType, mimeHint := msg.Media(); messageID != "" {
+		var creds channels.LineCredentials
+		if err := json.Unmarshal([]byte(channel.AccessToken), &creds); err == nil && creds.ChannelAccessToken != "" {
+			url, name, dlErr := channels.LineDownloadContent(ctx, nil, creds.ChannelAccessToken, messageID, mimeHint)
+			if dlErr != nil {
+				slog.Warn("line media download failed", "err", dlErr, "message_id", messageID)
+			} else {
+				if s.publicFormBaseURL != "" {
+					url = strings.TrimRight(s.publicFormBaseURL, "/") + url
+				}
+				atts = append(atts, Attachment{Type: attType, URL: url, Mime: mimeHint, Name: name})
+			}
+		}
+	}
+
+	// 4. Insert message. ExternalID dedupes retried webhook deliveries.
+	stored, err := s.repo.InsertMessage(ctx, tx, CreateMessageInput{
+		ConversationID: conv.ID,
+		StudioID:       channel.StudioID,
+		Direction:      DirectionInbound,
+		SourceKind:     SourceCustomer,
+		Body:           body,
+		Attachments:    atts,
+		ExternalID:     msg.ID,
+		SentAt:         time.UnixMilli(evt.Timestamp).UTC(),
 	})
 	if err != nil {
 		return err

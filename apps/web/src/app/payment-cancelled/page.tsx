@@ -1,68 +1,33 @@
-'use client';
+import type { Metadata } from 'next';
+import { XCircle } from 'lucide-react';
+import { AuthShell } from '@/components/site/AuthShell';
+import { BusinessBadge, CampaignButton, WhatsAppButton, campaignHref, firstParam, getResultStudio, whatsappHref, type ResultParams } from '../payment-success/result';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-import { useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
-import { XCircle, Home, ArrowLeft } from 'lucide-react';
-
-function PaymentCancelledContent() {
-  const params = useSearchParams();
-  const studio = params.get('studio') || 'your studio';
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-rose-950/30 to-slate-900 flex items-center justify-center p-6">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 h-96 w-96 rounded-full bg-rose-600/15 blur-3xl animate-pulse" />
-        <div className="absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-slate-600/10 blur-3xl" />
-      </div>
-
-      <div className="relative z-10 w-full max-w-md">
-        <div className="overflow-hidden rounded-[32px] border border-white/10 bg-white/5 backdrop-blur-2xl shadow-2xl">
-          <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 to-orange-500" />
-          <div className="p-8 text-center space-y-6">
-            <div className="grid h-20 w-20 mx-auto place-items-center rounded-full bg-rose-500/20 border border-rose-500/30">
-              <XCircle className="h-10 w-10 text-rose-400" />
-            </div>
-            <div className="space-y-2">
-              <h1 className="text-2xl font-black text-white tracking-tight">Payment Cancelled</h1>
-              <p className="text-sm text-zinc-400">
-                Your payment was cancelled. No charge was made.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-zinc-400 text-left">
-              Changed your mind? You can always try booking again by contacting{' '}
-              <span className="text-white font-bold capitalize">{studio.replace(/-/g, ' ')}</span> on WhatsApp.
-            </div>
-          </div>
-          <div className="border-t border-white/10 p-4 flex gap-2">
-            <a
-              href="/"
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-zinc-400 hover:text-white transition-all"
-            >
-              <Home className="h-3.5 w-3.5" />
-              Home
-            </a>
-            <button
-              onClick={() => window.history.back()}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-brand-500 text-xs font-black text-white shadow-lg transition-all hover:scale-[1.02]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Try Again
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+export async function generateMetadata({ searchParams }: { searchParams: ResultParams }): Promise<Metadata> {
+  const studio = await getResultStudio(firstParam((await searchParams).studio));
+  return { title: `Payment cancelled · ${studio?.name ?? PRODUCT.name}` };
 }
 
-export default function PaymentCancelledPage() {
+export default async function PaymentCancelledPage({ searchParams }: { searchParams: ResultParams }) {
+  const studio = await getResultStudio(firstParam((await searchParams).studio));
+  const name = studio?.name ?? 'the business';
+  const back = campaignHref(studio);
+
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="h-8 w-8 rounded-full border-2 border-rose-500 border-t-transparent animate-spin" />
+    <AuthShell homeHref={back}>
+      <div className="site-in text-center">
+        <BusinessBadge studio={studio} />
+        <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-site-blush"><XCircle className="h-8 w-8 text-rose-700" /></span>
+        <h1 className="mt-6 font-display text-[40px] leading-none tracking-[-0.02em]">Payment cancelled</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-slate-500">No charge was made.</p>
+        <p className="mt-6 rounded-2xl bg-site-paper p-4 text-left text-[14px] leading-relaxed text-slate-600">
+          Changed your mind? You can try again whenever you’re ready
+          {whatsappHref(studio?.whatsappNumber) ? <>, or message <span className="font-semibold text-site-ink">{name}</span> on WhatsApp.</> : '.'}
+        </p>
+        <CampaignButton href={back}>Try again</CampaignButton>
+        <WhatsAppButton studio={studio} secondary={!!back} />
       </div>
-    }>
-      <PaymentCancelledContent />
-    </Suspense>
+    </AuthShell>
   );
 }

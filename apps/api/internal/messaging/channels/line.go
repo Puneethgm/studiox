@@ -1,0 +1,315 @@
+package channels
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// LineAPIBaseURL is the LINE Messaging API base — var so tests can point it
+// at an httptest server.
+var LineAPIBaseURL = "https://api.line.me"
+
+// LineDataAPIBaseURL serves inbound media content; LINE splits this onto a
+// separate host from the rest of the Messaging API.
+var LineDataAPIBaseURL = "https://api-data.line.me"
+
+// LineCredentials is what's stored (as JSON) in channel_accounts' encrypted
+// access_token column — mirrors TelegramCredentials: ChannelAccessToken is
+// the bearer token for outbound sends, ChannelSecret verifies inbound
+// webhook signatures.
+type LineCredentials struct {
+	ChannelAccessToken string `json:"channel_access_token"`
+	ChannelSecret      string `json:"channel_secret"`
+}
+
+// LineSender talks to the LINE Messaging API.
+type LineSender struct {
+	httpClient *http.Client
+}
+
+func NewLineSender() *LineSender {
+	return &LineSender{
+		httpClient: &http.Client{Timeout: 20 * time.Second},
+	}
+}
+
+type lineAPIError struct {
+	Message string `json:"message"`
+}
+
+// SendText: POST /v2/bot/message/push. LINE has one call for text and
+// attachments (an array of up to 5 "messages"), unlike Telegram's
+// per-media-type endpoints — attachments are appended as additional image/
+// video/audio message objects after the text one.
+func (s *LineSender) SendText(ctx context.Context, accessToken, _, recipient, _, body string, attachments []Attachment) (*SendResult, error) {
+	if accessToken == "" {
+		return nil, ErrInvalidCredentials
+	}
+	var creds LineCredentials
+	if err := json.Unmarshal([]byte(accessToken), &creds); err != nil || creds.ChannelAccessToken == "" {
+		return nil, fmt.Errorf("invalid line channel credentials: %w", err)
+	}
+
+	var messages []map[string]any
+	if body != "" {
+		messages = append(messages, map[string]any{"type": "text", "text": body})
+	}
+	for _, att := range attachments {
+		msg, ok := lineAttachmentMessage(att)
+		if ok {
+			messages = append(messages, msg)
+		}
+	}
+	if len(messages) == 0 {
+		return nil, fmt.Errorf("line send: empty message")
+	}
+
+	payload := map[string]any{"to": recipient, "messages": messages}
+	buf, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal: %w", err)
+	}
+
+	url := LineAPIBaseURL + "/v2/bot/message/push"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+creds.ChannelAccessToken)
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("line http: %w", err)
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, ErrInvalidCredentials
+	}
+	if resp.StatusCode >= 300 {
+		var parsed lineAPIError
+		_ = json.Unmarshal(respBody, &parsed)
+		return nil, fmt.Errorf("line send: %s", parsed.Message)
+	}
+
+	// The push endpoint doesn't echo back a message id, so there's nothing
+	// channel-native to return — same shape as the other push-style adapters
+	// when the platform doesn't hand one back synchronously.
+	return &SendResult{}, nil
+}
+
+// lineAttachmentMessage maps our generic Attachment to a LINE message
+// object. LINE requires externally-reachable URLs for media (unlike
+// Telegram, it has no multipart-upload path for push messages), so a local
+// /uploads/ attachment must already have been rewritten to an absolute URL
+// by the caller — same convention HandleInboundLineMessage's outbound
+// counterpart relies on elsewhere in this codebase.
+func lineAttachmentMessage(att Attachment) (map[string]any, bool) {
+	switch att.Type {
+	case "image":
+		return map[string]any{"type": "image", "originalContentUrl": att.URL, "previewImageUrl": att.URL}, true
+	case "video":
+		return map[string]any{"type": "video", "originalContentUrl": att.URL, "previewImageUrl": att.URL}, true
+	case "audio":
+		return map[string]any{"type": "audio", "originalContentUrl": att.URL, "duration": 1000}, true
+	default:
+		// LINE has no generic "document" message type; skip anything else
+		// rather than send a request LINE will reject outright.
+		return nil, false
+	}
+}
+
+// LineBotInfo is the subset of GET /v2/bot/info we need at connect time.
+type LineBotInfo struct {
+	UserID      string `json:"userId"`
+	BasicID     string `json:"basicId"`
+	DisplayName string `json:"displayName"`
+}
+
+// LineGetBotInfo validates a channel access token and returns the bot's
+// identity, used at connect-time to confirm the token is real before
+// storing it — LINE's equivalent of TelegramGetMe. UserID becomes
+// channel_accounts.external_id and is also what LINE sends as `destination`
+// on every inbound webhook event, which is how HandleInboundLineMessage
+// routes a webhook POST back to the right studio (LINE has no per-channel
+// setWebhook call, so there's no per-bot URL path segment to route by).
+func LineGetBotInfo(ctx context.Context, httpClient *http.Client, channelAccessToken string) (LineBotInfo, error) {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 20 * time.Second}
+	}
+
+	url := LineAPIBaseURL + "/v2/bot/info"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return LineBotInfo{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+channelAccessToken)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return LineBotInfo{}, fmt.Errorf("line bot info http: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return LineBotInfo{}, ErrInvalidCredentials
+	}
+	if resp.StatusCode >= 300 {
+		var parsed lineAPIError
+		_ = json.Unmarshal(body, &parsed)
+		return LineBotInfo{}, fmt.Errorf("line bot info: %s", parsed.Message)
+	}
+
+	var info LineBotInfo
+	if err := json.Unmarshal(body, &info); err != nil {
+		return LineBotInfo{}, fmt.Errorf("line bot info decode: %w", err)
+	}
+	if info.UserID == "" {
+		return LineBotInfo{}, fmt.Errorf("line bot info: empty userId")
+	}
+	return info, nil
+}
+
+// VerifyLineSignature checks the X-Line-Signature header: base64(HMAC-SHA256
+// of the raw request body, keyed by the channel secret). See
+// https://developers.line.biz/en/docs/messaging-api/verify-webhook-event/
+func VerifyLineSignature(header string, body []byte, channelSecret string) bool {
+	if channelSecret == "" || header == "" {
+		return false
+	}
+	provided, err := base64.StdEncoding.DecodeString(header)
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(channelSecret))
+	mac.Write(body)
+	expected := mac.Sum(nil)
+	return subtle.ConstantTimeCompare(provided, expected) == 1
+}
+
+// LineDownloadContent pulls an inbound attachment down to local disk via
+// LINE's single content-download endpoint (one URL shape for every media
+// type, unlike Telegram's two-step getFile+download). Saved under
+// ./uploads, same convention every other channel's inbound media uses.
+func LineDownloadContent(ctx context.Context, httpClient *http.Client, channelAccessToken, messageID, mimeHint string) (localURL, savedName string, err error) {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 30 * time.Second}
+	}
+
+	url := fmt.Sprintf("%s/v2/bot/message/%s/content", LineDataAPIBaseURL, messageID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+channelAccessToken)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("line content http: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return "", "", ErrInvalidCredentials
+	}
+	if resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(resp.Body)
+		return "", "", fmt.Errorf("line content download HTTP %d: %s", resp.StatusCode, errBody)
+	}
+
+	if err := os.MkdirAll("uploads", 0o750); err != nil {
+		return "", "", fmt.Errorf("create uploads dir: %w", err)
+	}
+
+	ext := mimeToExt(mimeHint)
+	savedName = fmt.Sprintf("line-%s%s", sanitizeUploadToken(messageID), sanitizeUploadExt(ext))
+	outPath := filepath.Join("uploads", savedName)
+	outFile, err := os.Create(outPath) // #nosec G304 -- outPath built from sanitizeUploadToken(messageID)+sanitizeUploadExt(ext), both stripped of path separators/".." above
+	if err != nil {
+		return "", "", fmt.Errorf("create media file: %w", err)
+	}
+	defer outFile.Close()
+	if _, err := io.Copy(outFile, resp.Body); err != nil {
+		return "", "", fmt.Errorf("write media file: %w", err)
+	}
+
+	return "/uploads/" + savedName, savedName, nil
+}
+
+func mimeToExt(mime string) string {
+	switch mime {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "video/mp4":
+		return ".mp4"
+	case "audio/x-m4a", "audio/m4a":
+		return ".m4a"
+	default:
+		return ".bin"
+	}
+}
+
+// ----- inbound webhook payload -----
+
+// LineWebhookBody is LINE's inbound webhook payload — a batch of events per
+// POST (unlike Telegram's one-update-per-POST), all addressed to the same
+// bot. https://developers.line.biz/en/reference/messaging-api/#request-body
+type LineWebhookBody struct {
+	Destination string      `json:"destination"` // the bot's userId — routes this POST to a channel_accounts row
+	Events      []LineEvent `json:"events"`
+}
+
+type LineEvent struct {
+	Type       string          `json:"type"` // "message", "follow", "unfollow", etc. — only "message" is handled
+	Timestamp  int64           `json:"timestamp"`
+	Source     LineEventSource `json:"source"`
+	ReplyToken string          `json:"replyToken,omitempty"`
+	Message    *LineMessage    `json:"message,omitempty"`
+}
+
+type LineEventSource struct {
+	Type   string `json:"type"` // "user", "group", "room"
+	UserID string `json:"userId,omitempty"`
+}
+
+type LineMessage struct {
+	ID              string `json:"id"`
+	Type            string `json:"type"` // "text", "image", "video", "audio", "file", "sticker", "location"
+	Text            string `json:"text,omitempty"`
+	FileName        string `json:"fileName,omitempty"` // "file" messages only
+	ContentProvider struct {
+		Type string `json:"type"` // "line" (hosted, download via LineDownloadContent) or "external" (has OriginalContentURL)
+	} `json:"contentProvider,omitempty"`
+}
+
+// Media returns (messageID, attachmentType, mimeHint) for an inbound media
+// message, or ("", "", "") for anything else (text/sticker/location — none
+// of which this integration stores as an attachment).
+func (m *LineMessage) Media() (messageID, attachmentType, mimeHint string) {
+	switch m.Type {
+	case "image":
+		return m.ID, "image", "image/jpeg"
+	case "video":
+		return m.ID, "video", "video/mp4"
+	case "audio":
+		return m.ID, "audio", "audio/m4a"
+	default:
+		return "", "", ""
+	}
+}

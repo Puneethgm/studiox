@@ -39,7 +39,7 @@ export class ApiError extends Error {
   }
 }
 
-interface ApiOptions extends Omit<RequestInit, 'body'> {
+interface ApiOptions extends RequestInit {
   json?: unknown;
 }
 

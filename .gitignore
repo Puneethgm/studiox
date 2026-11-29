@@ -88,3 +88,11 @@ ngrok.log
 
 # Impeccable (design skill) local working files
 apps/web/.impeccable/
+.impeccable/
+
+# Frontend design handoff reference (not part of the shipped app)
+web-developer-handoff/
+
+# Claude Code / GitHub config (already-tracked files stay tracked; this only stops new ones)
+.claude/
+.github/

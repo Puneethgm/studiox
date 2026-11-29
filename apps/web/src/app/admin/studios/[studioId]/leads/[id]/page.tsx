@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { User, ArrowLeft } from 'lucide-react';
+import { SiteIcon } from '@/components/site/SiteIcon';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { buttonClass } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { serverFetch } from '@/lib/auth';
 import { formatDateTime } from '@/lib/datetime';
@@ -70,12 +71,10 @@ export default async function LeadDetailPage({
         
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-lg shadow-brand-500/25">
-              <User className="h-6 w-6" />
-            </div>
+            <SiteIcon icon={User} className="h-9 w-9 dark:text-zinc-100" />
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">{lead.name}</h1>
+                <h1 className="font-display text-[26px] font-normal leading-tight tracking-[-0.02em] text-zinc-900 dark:text-white">{lead.name}</h1>
                 {lead.needsManualFollowup && <Badge tone="warning">Needs Follow-up</Badge>}
               </div>
               <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
@@ -83,14 +82,9 @@ export default async function LeadDetailPage({
               </p>
             </div>
           </div>
-          <Link href={`/admin/studios/${studioId}/leads`}>
-            <Button
-              variant="secondary"
-              leftIcon={<ArrowLeft className="h-4 w-4" />}
-              suppressHydrationWarning
-            >
-              Back to Leads
-            </Button>
+          <Link href={`/admin/studios/${studioId}/leads`} className={buttonClass('secondary', 'md')}>
+            <ArrowLeft className="h-4 w-4" />
+            Back to Leads
           </Link>
         </div>
       </div>

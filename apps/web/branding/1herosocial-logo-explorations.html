@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1herosocial — Logo Concepts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@500&family=Instrument+Serif:ital@0;1&family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Plus+Jakarta+Sans:ital,wght@1,800&family=Nunito:wght@800;900&family=Archivo+Black&family=Syne:wght@700;800&family=Quicksand:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#FBF9F6;color:#121318;font:400 15px/1.5 'Geist',ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:0 clamp(16px,4vw,48px) 80px}
+svg{display:block}
+button{font:inherit;cursor:pointer;border:0}
+header{max-width:1200px;margin:0 auto;padding:72px 0 24px;text-align:center}
+.eyebrow{font:600 11.5px/1 'Geist';letter-spacing:.09em;text-transform:uppercase;color:#6E7280}
+h1{font:400 clamp(44px,6.5vw,84px)/.98 'Instrument Serif',Georgia,serif;letter-spacing:-.025em;margin:16px auto 0;max-width:16ch}
+h1 i{font-style:italic}
+header p{color:#4A4E59;max-width:64ch;margin:20px auto 0;font-size:17px}
+.trio{display:flex;gap:8px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;font:600 12px 'Geist'}
+.t1{background:#FFE1D6;color:#B23A12}.th{background:#DCEBFF;color:#1F4E9E}.ts{background:#D9F2E3;color:#1B6B45}
+.sheet{max-width:1200px;margin:36px auto 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.sheet a{background:#fff;border-radius:22px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-decoration:none;color:#6E7280;font:500 11px 'Geist Mono';box-shadow:0 1px 2px rgba(30,25,15,.05),0 10px 24px -14px rgba(30,25,15,.25);transition:transform .25s cubic-bezier(.2,.9,.1,1)}
+.sheet a:hover{transform:translateY(-4px)}
+.sheet svg{width:50%;height:50%}
+.c{max-width:1200px;margin:96px auto 0;scroll-margin-top:24px}
+.c-h{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+.c-h .n{font:500 12px 'Geist Mono';color:#8A8E99}
+.c-h h2{font:400 clamp(44px,5vw,60px)/1 'Instrument Serif',Georgia,serif;letter-spacing:-.02em;margin-top:6px}
+.c-h .story{font:400 22px/1.25 'Instrument Serif',Georgia,serif;font-style:italic;color:#4A4E59;margin-top:6px;max-width:40ch}
+.pick{height:38px;padding:0 18px;border-radius:999px;background:#fff;font:500 13.5px 'Geist';box-shadow:0 1px 2px rgba(30,25,15,.08),0 6px 16px -8px rgba(30,25,15,.25)}
+.pick.on{background:#121318;color:#fff}
+/* meaning breakdown */
+.meaning{display:grid;grid-template-columns:1.15fr repeat(3,1fr);gap:12px;margin-bottom:12px}
+.big{border-radius:24px;display:grid;place-items:center;min-height:240px;box-shadow:0 10px 26px -16px rgba(30,25,15,.3)}
+.big svg{width:56%;height:56%;max-height:180px}
+.m{background:#fff;border-radius:24px;padding:18px 18px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(30,25,15,.05),0 10px 24px -16px rgba(30,25,15,.22)}
+.m svg{width:96px;height:96px;margin:4px auto 2px}
+.m p{font-size:14px;line-height:1.45;color:#3D404A}
+.m p b{color:#121318}
+.grid{display:grid;grid-template-columns:1.5fr 1.5fr 1fr;grid-template-rows:200px 200px;gap:12px}
+.st{border-radius:24px;display:grid;place-items:center;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(30,25,15,.06),0 10px 24px -16px rgba(30,25,15,.28)}
+.cap{position:absolute;left:18px;top:14px;font:500 10.5px 'Geist Mono';opacity:.55}
+.lk{display:flex;align-items:center;gap:.38em;font-size:clamp(26px,2.8vw,38px);white-space:nowrap}
+.lk svg{width:1.55em;height:1.55em;flex:none}
+.icons{display:flex;gap:14px;align-items:flex-end}
+.tile{display:grid;place-items:center;box-shadow:0 12px 26px -12px rgba(0,0,0,.45)}
+.tile svg{width:66%;height:66%}
+.msg{padding:22px 26px;display:flex;flex-direction:column;justify-content:flex-end;place-items:stretch;text-align:left}
+.msg q{font:400 30px/1.1 'Instrument Serif',Georgia,serif;letter-spacing:-.01em;quotes:"“" "”"}
+.phone-wrap{grid-column:3;grid-row:1 / span 2;background:#EEE9E0}
+.phone{height:380px;aspect-ratio:9/19;border-radius:34px;background:#0E0F13;padding:7px;box-shadow:0 24px 44px -22px rgba(0,0,0,.55)}
+.screen{width:100%;height:100%;border-radius:28px;overflow:hidden;position:relative;display:flex;flex-direction:column;align-items:center;padding:44px 16px 18px;text-align:center}
+.screen .tm{position:absolute;top:11px;left:20px;font:600 10.5px 'Geist'}
+.screen .isl{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:62px;height:18px;border-radius:12px;background:#0E0F13}
+.screen .mk{width:84px;height:84px;margin-top:auto}
+.screen .wm{font-size:17px;margin-top:12px;white-space:nowrap}
+.screen .tg{font:400 21px/1.08 'Instrument Serif',Georgia,serif;margin-top:auto;padding:0 2px;text-wrap:balance}
+.screen .go{margin-top:16px;width:100%;height:36px;border-radius:999px;display:grid;place-items:center;font:600 12px 'Geist'}
+.screen .si{font:500 10.5px 'Geist';opacity:.65;margin-top:8px}
+footer{max-width:1200px;margin:110px auto 0;text-align:center;color:#8A8E99;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:#121318;color:#fff;font:500 13px 'Geist Mono';padding:10px 16px;border-radius:999px;opacity:0;transition:all .25s;pointer-events:none;z-index:20}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1000px){.meaning{grid-template-columns:1fr 1fr 1fr}.big{grid-column:1/4}.sheet{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.grid{grid-template-columns:1fr 1fr;grid-template-rows:180px 180px 440px}.phone-wrap{grid-row:3;grid-column:1/3}}
+@media (max-width:600px){.meaning{grid-template-columns:1fr}.big{grid-column:auto}.grid{grid-template-columns:1fr;grid-template-rows:none}.grid .st{min-height:170px}.phone-wrap{grid-row:auto;grid-column:auto;height:440px}.lk{font-size:26px}.sheet{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <span class="eyebrow">1herosocial · Logo concepts · Round 4</span>
+  <h1>Six marks that say <i>1&nbsp;·&nbsp;hero&nbsp;·&nbsp;social</i></h1>
+  <p>Each symbol has to show all three ideas in the name, not just a numeral in a frame: <b>a person who steps up</b> (hero), <b>conversation or community</b> (social), and <b>the one</b> who answers. Under every mark you can see exactly where each idea lives.</p>
+  <div class="trio"><span class="tag t1">1 · the one</span><span class="tag th">Hero · the person who steps up</span><span class="tag ts">Social · conversation &amp; community</span></div>
+</header>
+<div class="sheet" id="sheet"></div>
+<main id="list"></main>
+<footer>1herosocial · Logo concepts, round 4 · November 2026</footer>
+<div class="toast" id="t"></div>
+<script>
+/* Each mark is a list of parts on a 64 × 64 grid: [svg with {C} colour token, roles, colour slot 'a' | 'b'] */
+const ring = (cx, cy, R, r, a0, a1) => { const p = (a, rr) => [cx + rr * Math.cos(a * Math.PI / 180), cy + rr * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(2)).join(' ');
+  return `<path fill="{C}" d="M${p(a0, R)}A${R} ${R} 0 0 1 ${p(a1, R)}L${p(a1, r)}A${r} ${r} 0 0 0 ${p(a0, r)}Z"/>`; };
+const P = {
+  crowd: [
+    ['<circle cx="11" cy="31" r="5.5" fill="{C}"/>', 'social', 'a'], ['<path fill="{C}" d="M2.5 60V48A8.5 8.5 0 0 1 19.5 48V60Z"/>', 'social', 'a'],
+    ['<circle cx="53" cy="31" r="5.5" fill="{C}"/>', 'social', 'a'], ['<path fill="{C}" d="M44.5 60V48A8.5 8.5 0 0 1 61.5 48V60Z"/>', 'social', 'a'],
+    ['<circle cx="34" cy="15" r="6.8" fill="{C}"/>', 'hero', 'b'], ['<path fill="{C}" d="M26.5 60V32A7.5 7.5 0 0 1 41.5 32V60Z"/>', 'one hero', 'b'],
+    ['<path d="M28.5 28L20 7" stroke="{C}" stroke-width="6" stroke-linecap="round"/>', 'one hero', 'b']],
+  fly: [
+    ['<circle cx="50" cy="13" r="7" fill="{C}"/>', 'hero', 'b'], ['<path d="M24 42L43 24" stroke="{C}" stroke-width="12" stroke-linecap="round"/>', 'one hero', 'b'],
+    ['<path d="M42 21L57 3" stroke="{C}" stroke-width="5.5" stroke-linecap="round"/>', 'one hero', 'b'], ['<path d="M24 42L13 50" stroke="{C}" stroke-width="7" stroke-linecap="round"/>', 'hero', 'b'],
+    ['<circle cx="8" cy="58" r="3.4" fill="{C}"/>', 'social', 'a'], ['<circle cx="17.5" cy="58" r="3.4" fill="{C}"/>', 'social', 'a'], ['<circle cx="27" cy="58" r="3.4" fill="{C}"/>', 'social', 'a']],
+  buoy: [
+    ['<path fill="{C}" d="M12 46L3 62L21 54Z"/>', 'social', 'a'],
+    [ring(34, 30, 27, 14, -42, 42), 'hero social', 'a'], [ring(34, 30, 27, 14, 48, 132), 'hero social', 'b'], [ring(34, 30, 27, 14, 138, 222), 'hero social', 'a'], [ring(34, 30, 27, 14, 228, 312), 'hero social', 'b'],
+    ['<path fill="{C}" d="M32.3 22.5H37V37.5H32.3V28L29.3 29.8V25.2Z"/>', 'one', 'b']],
+  cape: [
+    ['<path fill="{C}" d="M22 22H42L56 52A5 5 0 0 1 51.5 58H12.5A5 5 0 0 1 8 52Z"/>', 'hero', 'a'], ['<path fill="{C}" d="M10 56L4 63L19 57.5Z"/>', 'social', 'a'],
+    ['<circle cx="32" cy="10" r="7" fill="{C}"/>', 'one hero', 'b'], ['<path fill="{C}" d="M23.5 60V28A8.5 8.5 0 0 1 40.5 28V60Z"/>', 'one hero', 'b']],
+  mask: [
+    ['<path fill="{C}" d="M3 30C3 21 13 17 23 20C27 21.2 29.6 23 32 23C34.4 23 37 21.2 41 20C51 17 61 21 61 30C61 43 52 50 42 47C38 45.8 35 42 32 42C29 42 26 45.8 22 47C12 50 3 43 3 30Z"/>', 'one hero', 'a'],
+    ['<path fill="{C}" d="M14 26H24A4 4 0 0 1 28 30V33A4 4 0 0 1 24 37H17L13 41V36.5A4 4 0 0 1 10 33V30A4 4 0 0 1 14 26Z"/>', 'social', 'b'],
+    ['<path fill="{C}" d="M50 26H40A4 4 0 0 0 36 30V33A4 4 0 0 0 40 37H47L51 41V36.5A4 4 0 0 0 54 33V30A4 4 0 0 0 50 26Z"/>', 'social', 'b']],
+  hi: [
+    ['<circle cx="14" cy="9" r="6.5" fill="{C}"/>', 'social', 'a'], ['<circle cx="50" cy="9" r="6.5" fill="{C}"/>', 'social', 'a'],
+    ['<path fill="{C}" d="M8 19H20V58H8ZM44 19H56V58H44Z"/>', 'hero', 'a'],
+    ['<path d="M20 30C27 38 37 38 44 30" stroke="{C}" stroke-width="8" fill="none" stroke-linecap="round"/>', 'one hero social', 'b']],
+};
+const mark = (k, a, b) => `<svg viewBox="0 0 64 64" aria-hidden="true">${P[k].map(([s, , slot]) => s.replaceAll('{C}', slot === 'a' ? a : b)).join('')}</svg>`;
+const focus = (k, role, col) => `<svg viewBox="0 0 64 64" aria-hidden="true">${P[k].map(([s, roles]) => s.replaceAll('{C}', roles.split(' ').includes(role) ? col : '#E4DED3')).join('')}</svg>`;
+
+/* light/dark: [a, b, ground, text]; tile: [bg, a, b]; splash: [bg, a, b, text, button, buttonText] */
+const C = [
+  { k: 'crowd', name: 'Hand Up', story: 'In every crowd, one hero raises a hand.', msg: 'Be the one who answers.',
+    one: 'The hero is <b>the one</b> who stands up. A tall body and a raised arm form the shape of a numeral 1.', hero: 'A <b>raised hand</b>: “I’ve got this.” The universal gesture of the person who steps forward to help.', social: 'The <b>crowd</b> on either side: your customers and community, the people the hero serves.',
+    font: "800 1em/1 'Bricolage Grotesque'", ls: '-.045em', text: '1herosocial',
+    light: ['#15171C', '#F2366B', '#FFFFFF'], dark: ['#F6F4EF', '#F2366B', '#15171C'], tile: ['#15171C', '#F6F4EF', '#F2366B'], splash: ['#15171C', '#F6F4EF', '#F2366B', '#F6F4EF', '#F2366B', '#15171C'] },
+  { k: 'fly', name: 'On My Way', story: 'The hero flies in while the reply is still typing.', msg: 'Help is already typing…',
+    one: 'A <b>single hero</b> in flight. Body and outstretched arm draw a bold, forward-leaning 1.', hero: 'The classic <b>flying pose</b>: arm first, full speed, on the way to help.', social: 'The <b>three typing dots</b>, the sign everyone knows from chat: a reply is coming.',
+    font: "italic 800 1em/1 'Plus Jakarta Sans'", ls: '-.045em', text: '1herosocial',
+    light: ['#13203A', '#FF6A2B', '#FFFFFF'], dark: ['#F3F5FA', '#FF7A3D', '#13203A'], tile: ['#FF6A2B', '#13203A', '#FFFFFF'], splash: ['#13203A', '#F3F5FA', '#FF7A3D', '#F3F5FA', '#FF7A3D', '#13203A'] },
+  { k: 'buoy', name: 'Lifeline', story: 'A lifebuoy shaped like a speech bubble, thrown by a hero.', msg: 'A lifeline in every conversation.',
+    one: 'Stamped with a <b>1</b>, like the number on a rescue buoy: one lifeline for every channel.', hero: 'The <b>lifebuoy</b>, the rescuer’s tool. Whoever throws it is the hero of the moment.', social: 'Its <b>speech-bubble tail</b> turns the buoy into a conversation: help arrives as a reply.',
+    font: "900 1em/1 'Nunito'", ls: '-.03em', text: '1herosocial',
+    light: ['#15171C', '#F23C3C', '#FFFFFF'], dark: ['#FFFFFF', '#FF5252', '#0E3B43'], tile: ['#0E3B43', '#FFFFFF', '#FF5252'], splash: ['#0E3B43', '#FFFFFF', '#FF5252', '#FFFFFF', '#FF5252', '#FFFFFF'] },
+  { k: 'cape', name: 'Caped Voice', story: 'A hero whose cape ends in a speech bubble.', msg: 'Your voice is your superpower.',
+    one: '<b>One person</b>, front and centre, standing tall like a 1.', hero: 'The <b>cape</b>, the simplest sign of a hero, drawn without cartoon clichés.', social: 'The cape’s corner is a <b>speech-bubble tail</b>: this hero’s power is the conversation.',
+    font: "400 1em/1 'Archivo Black'", ls: '-.03em', text: '1herosocial',
+    light: ['#0F3D2E', '#F2A71B', '#FFFFFF'], dark: ['#F7F1E3', '#F2A71B', '#0F3D2E'], tile: ['#0F3D2E', '#F7F1E3', '#F2A71B'], splash: ['#0F3D2E', '#F7F1E3', '#F2A71B', '#F7F1E3', '#F2A71B', '#0F3D2E'] },
+  { k: 'mask', name: 'Secret Identity', story: 'A hero’s mask whose eyes are speech bubbles.', msg: 'Heroes listen first.',
+    one: '<b>One mask, one identity</b>: the same trusted face on every channel.', hero: 'The <b>hero’s mask</b>: instantly recognisable, playful and memorable.', social: 'The eyes are <b>speech bubbles</b>. This hero sees every conversation.',
+    font: "800 1em/1 'Syne'", ls: '-.03em', text: '1herosocial',
+    light: ['#1B1B1F', '#FF4D6D', '#FFFFFF'], dark: ['#FF4D6D', '#FFFFFF', '#1B1B1F', '#FFFFFF'], tile: ['#FF4D6D', '#1B1B1F', '#FFFFFF'], splash: ['#1B1B1F', '#FF4D6D', '#FFFFFF', '#FFFFFF', '#FF4D6D', '#FFFFFF'] },
+  { k: 'hi', name: 'Hi, Hero', story: 'Two people join hands, form an H, and say “hi”.', msg: 'Every hero starts with “hi”.',
+    one: 'Two people joined into <b>one</b> letter by <b>one</b> bond: the business and the customer, together.', hero: 'Together they form an <b>H for hero</b>, strong and upright.', social: 'Two people <b>holding hands</b>. The linked arms are a smile, and the whole mark reads “hi”.',
+    font: "700 1em/1 'Quicksand'", ls: '-.02em', text: '1herosocial',
+    light: ['#233D4D', '#FE7F2D', '#FFFFFF'], dark: ['#F4F1EA', '#FE7F2D', '#233D4D'], tile: ['#FE7F2D', '#233D4D', '#FFFFFF'], splash: ['#FE7F2D', '#233D4D', '#FFFFFF', '#233D4D', '#233D4D', '#FFFFFF'] },
+];
+const word = (c, color) => `<span style="font:${c.font};letter-spacing:${c.ls};color:${color}">${c.text}</span>`;
+const lock = (c, [a, b, , txt]) => `<div class="lk">${mark(c.k, a, b)}${word(c, txt || a)}</div>`;
+const tile = (c, s) => `<div class="tile" style="background:${c.tile[0]};width:${s}px;height:${s}px;border-radius:${s * .26}px">${mark(c.k, c.tile[1], c.tile[2])}</div>`;
+const phone = c => { const [bg, a, b, txt, btn, btnT] = c.splash;
+  return `<div class="phone"><div class="screen" style="background:${bg};color:${txt}"><span class="tm">9:41</span><span class="isl"></span>
+    <div class="mk">${mark(c.k, a, b)}</div><div class="wm">${word(c, txt)}</div>
+    <p class="tg">${c.msg}</p><span class="go" style="background:${btn};color:${btnT}">Get started</span><span class="si">I already have an account</span></div></div>`; };
+const pad = i => String(i + 1).padStart(2, '0');
+
+document.getElementById('sheet').innerHTML = C.map((c, i) => `<a href="#${c.k}">${mark(c.k, c.light[0], c.light[1])}<span>${pad(i)} · ${c.name}</span></a>`).join('');
+document.getElementById('list').innerHTML = C.map((c, i) => `
+<section class="c" id="${c.k}">
+  <div class="c-h"><div><span class="n">Concept ${pad(i)}</span><h2>${c.name}</h2><p class="story">${c.story}</p></div><button class="pick" data-pick="${c.k}">♡ Shortlist</button></div>
+  <div class="meaning">
+    <div class="big" style="background:${c.light[2]};box-shadow:inset 0 0 0 1px rgba(30,25,15,.06),0 10px 26px -16px rgba(30,25,15,.3)">${mark(c.k, c.light[0], c.light[1])}</div>
+    <div class="m"><span class="tag t1" style="align-self:flex-start">1 · the one</span>${focus(c.k, 'one', '#E8572A')}<p>${c.one}</p></div>
+    <div class="m"><span class="tag th" style="align-self:flex-start">Hero</span>${focus(c.k, 'hero', '#2F6FD6')}<p>${c.hero}</p></div>
+    <div class="m"><span class="tag ts" style="align-self:flex-start">Social</span>${focus(c.k, 'social', '#1F9A60')}<p>${c.social}</p></div>
+  </div>
+  <div class="grid">
+    <div class="st" style="background:${c.light[2]}"><span class="cap">Logo · light</span>${lock(c, c.light)}</div>
+    <div class="st" style="background:${c.dark[2]};color:#fff"><span class="cap">Logo · dark</span>${lock(c, c.dark)}</div>
+    <div class="st phone-wrap"><span class="cap">App welcome screen</span>${phone(c)}</div>
+    <div class="st" style="background:#EEE9E0"><span class="cap">App icon</span><div class="icons">${tile(c, 96)}${tile(c, 60)}${tile(c, 34)}</div></div>
+    <div class="st msg" style="background:${c.tile[0]};color:${c.tile[1]}"><span class="cap">In-app message</span><q>${c.msg}</q></div>
+  </div>
+</section>`).join('');
+
+let picks = new Set(); try { picks = new Set(JSON.parse(localStorage.getItem('hs-picks4') || '[]')) } catch (e) {}
+const t = document.getElementById('t'); let tm; const toast = m => { t.textContent = m; t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), 1400); };
+const refresh = () => document.querySelectorAll('[data-pick]').forEach(b => { const on = picks.has(b.dataset.pick); b.classList.toggle('on', on); b.textContent = on ? '♥ Shortlisted' : '♡ Shortlist'; });
+document.addEventListener('click', e => { const p = e.target.closest('[data-pick]'); if (!p) return; const k = p.dataset.pick;
+  picks.has(k) ? picks.delete(k) : picks.add(k); try { localStorage.setItem('hs-picks4', JSON.stringify([...picks])) } catch (er) {} refresh(); toast(picks.has(k) ? 'Added to shortlist' : 'Removed from shortlist'); });
+refresh();
+</script>
+</body>
+</html>

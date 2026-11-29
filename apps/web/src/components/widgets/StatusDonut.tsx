@@ -84,7 +84,7 @@ export function StatusDonut({ byStatus, total, className }: StatusDonutProps) {
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: 'var(--brand-soft, rgba(124,58,237,0.12))' }}>
-            <PieChart className="h-3.5 w-3.5" style={{ color: 'var(--brand, #7c3aed)' }} />
+            <PieChart className="h-3.5 w-3.5" style={{ color: 'var(--brand, #121318)' }} />
           </span>
           <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
             Lead Distribution

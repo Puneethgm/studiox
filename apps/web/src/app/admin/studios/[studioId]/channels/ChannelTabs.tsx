@@ -5,15 +5,18 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { Clock, Plug, CheckCircle2, X } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
+import { Sheet } from '@/components/ui/Sheet';
+import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import type { ChannelAccount, ChannelKind, Studio } from '@/lib/types';
 import { ChannelList } from './ChannelList';
+import { KindLogo } from './KindLogo';
 import { ConnectWhatsApp } from './ConnectWhatsApp';
 import { ConnectWhatsAppWeb } from './ConnectWhatsAppWeb';
 import { ConnectMetaChannel } from './ConnectMetaChannel';
 import { ConnectGoogleAds } from './ConnectGoogleAds';
 import { ConnectTwilio } from './ConnectTwilio';
 import { ConnectX } from './ConnectX';
+import { ConnectLine } from './ConnectLine';
 import { ConnectTelegram } from './ConnectTelegram';
 import { ConnectTelegramWeb } from './ConnectTelegramWeb';
 import { ConnectEmailSMTP } from './ConnectEmailSMTP';
@@ -87,6 +90,12 @@ const TABS: TabDef[] = [
     brand: '#EA4335',
     status: 'available',
   },
+  {
+    kind: 'line',
+    label: 'LINE',
+    brand: '#06C755',
+    status: 'available',
+  },
 ];
 
 export function ChannelTabs({
@@ -124,76 +133,26 @@ export function ChannelTabs({
   const activeTab = TABS.find((t) => t.kind === active)!;
   const channelsForTab = channels.filter((c) => c.kind === active);
 
+  const tabItems: TabItem<ChannelKind>[] = TABS.map((t) => {
+    const connectedCount = channels.filter((c) => c.kind === t.kind).length;
+    return {
+      key: t.kind,
+      label: t.status === 'coming_soon' ? `${t.label} · Soon` : t.label,
+      icon: <KindLogo kind={t.kind} size={14} />,
+      count: connectedCount > 0 ? connectedCount : undefined,
+    };
+  });
+
   return (
     <div className="space-y-6">
-      {/* Mobile: a plain select picks the channel instead of wrapping pills */}
-      <div className="sm:hidden">
-        <select
-          value={active}
-          onChange={(e) => handleSetActive(e.target.value as ChannelKind)}
-          className="w-full rounded-xl border border-white/20 bg-white/20 px-3 py-2.5 text-sm font-semibold text-slate-700 backdrop-blur-xl focus:outline-none dark:border-white/5 dark:bg-neutral-900/20 dark:text-slate-200"
-          suppressHydrationWarning
-        >
-          {TABS.map((t) => {
-            const connectedCount = channels.filter((c) => c.kind === t.kind).length;
-            return (
-              <option key={t.kind} value={t.kind}>
-                {t.label}{connectedCount > 0 ? ` (${connectedCount})` : ''}{t.status === 'coming_soon' ? ' — Soon' : ''}
-              </option>
-            );
-          })}
-        </select>
-      </div>
-
-      {/* Tab bar (sm and up) */}
-      <div className="hidden flex-wrap items-center gap-2 rounded-2xl border border-white/20 bg-white/20 p-1.5 backdrop-blur-xl dark:border-white/5 dark:bg-neutral-900/20 sm:flex">
-        {TABS.map((t) => {
-          const isActive = t.kind === active;
-          const connectedCount = channels.filter((c) => c.kind === t.kind).length;
-          return (
-            <button
-              key={t.kind}
-              type="button"
-              onClick={() => handleSetActive(t.kind)}
-              className={cn(
-                'group relative flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200',
-                isActive
-                  ? 'text-white shadow-sm'
-                  : 'text-slate-500 hover:bg-white/30 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200',
-              )}
-              style={isActive ? { background: t.brand, boxShadow: `0 2px 12px ${t.brand}55` } : {}}
-              suppressHydrationWarning
-            >
-              <span
-                aria-hidden
-                className={cn('h-2 w-2 rounded-full transition-all', isActive ? 'bg-white/70' : '')}
-                style={!isActive ? { background: t.brand } : {}}
-              />
-              {t.label}
-              {connectedCount > 0 && (
-                <span className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
-                  isActive
-                    ? 'bg-white/25 text-white'
-                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                )}>
-                  {connectedCount}
-                </span>
-              )}
-              {t.status === 'coming_soon' && (
-                <span className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider',
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                )}>
-                  Soon
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        items={tabItems}
+        value={active}
+        onChange={handleSetActive}
+        variant="plain"
+        wrap
+        label="Channel"
+      />
 
       {/* Tab content */}
       {active === 'google_ads' ? (
@@ -245,28 +204,40 @@ function AvailablePanel({
   label: string;
   showToast: (msg: string, type?: 'success' | 'error') => void;
 }) {
+  const [connectOpen, setConnectOpen] = useState(false);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="lg:col-span-2 space-y-6">
-        {channels.length === 0 ? (
-          <Card>
-            <div className="py-8 text-center">
-              <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                <Plug className="h-6 w-6" />
-              </div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                No {label} accounts connected yet
-              </p>
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
-                Connect your {label} account to start receiving messages and collect leads directly into this studio.
-              </p>
-            </div>
-          </Card>
-        ) : (
-          <ChannelList studioId={studioId} channels={channels} showToast={showToast} />
-        )}
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-[color:var(--text-secondary,#6b6862)]">
+          {channels.length === 0
+            ? `No ${label} accounts connected yet.`
+            : `${channels.length} ${label} account${channels.length === 1 ? '' : 's'} connected.`}
+        </p>
+        <Button size="sm" leftIcon={<Plug className="h-4 w-4" />} onClick={() => setConnectOpen(true)}>
+          Connect {label}
+        </Button>
       </div>
-      <div className="space-y-6">
+
+      {channels.length === 0 ? (
+        <Card>
+          <div className="py-8 text-center">
+            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <Plug className="h-6 w-6" />
+            </div>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              No {label} accounts connected yet
+            </p>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
+              Connect your {label} account to start receiving messages and collect leads directly into this studio.
+            </p>
+          </div>
+        </Card>
+      ) : (
+        <ChannelList studioId={studioId} channels={channels} showToast={showToast} />
+      )}
+
+      <Sheet open={connectOpen} onClose={() => setConnectOpen(false)} title={`Connect ${label}`}>
         {kind === 'whatsapp_meta' ? (
           <ConnectWhatsApp studioId={studioId} showToast={showToast} />
         ) : kind === 'whatsapp_web' ? (
@@ -274,17 +245,19 @@ function AvailablePanel({
         ) : kind === 'sms' ? (
           <ConnectTwilio studioId={studioId} showToast={showToast} />
         ) : kind === 'x_dm' ? (
-          <ConnectX studioId={studioId} onSuccess={() => {}} showToast={showToast} />
+          <ConnectX studioId={studioId} onSuccess={() => setConnectOpen(false)} showToast={showToast} />
         ) : kind === 'telegram' ? (
           <ConnectTelegram studioId={studioId} showToast={showToast} />
         ) : kind === 'telegram_mtproto' ? (
           <ConnectTelegramWeb studioId={studioId} connected={channels.length > 0} showToast={showToast} />
         ) : kind === 'email_smtp' ? (
           <ConnectEmailSMTP studioId={studioId} showToast={showToast} />
+        ) : kind === 'line' ? (
+          <ConnectLine studioId={studioId} showToast={showToast} />
         ) : (
           <ConnectMetaChannel studioId={studioId} kind={kind} showToast={showToast} />
         )}
-      </div>
+      </Sheet>
     </div>
   );
 }

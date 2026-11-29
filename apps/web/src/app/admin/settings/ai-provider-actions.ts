@@ -1,16 +1,19 @@
 'use server';
 
-// Server Actions for the centralized AI Provider Settings page (superadmin
-// only, /admin/settings) — Groq/Gemini/Claude keys and the shared model
-// list every studio's chat-reply waterfall uses. See
-// BIFROST_MIGRATION_PLAN.md. Mistral (Knowledge Base OCR) stays per-studio
-// — see admin/studios/[studioId]/settings/ai-actions.ts.
+// Server Actions for the platform AI settings (super admin only, /admin/settings/ai-providers and /alerts):
+// Groq/Gemini/Claude/OpenAI keys and the shared model list every business's chat-reply waterfall uses.
+// Mistral (Knowledge Base OCR) stays per business — see admin/studios/[studioId]/settings/ai-actions.ts.
+//
+// Every action goes through `call()`, so a network failure comes back as `{ ok:false, error }` (never a thrown
+// error that leaves a spinner running) and writes always carry the session cookie and CSRF header.
 
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { csrfHeader } from '@/lib/auth';
+import { isMockMode, mockFetch } from '@/lib/mock/mockFetch';
 
 const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:8080';
+const NETWORK_ERROR = "Couldn't reach the server. Try again.";
 
 export type AIProvider = 'groq' | 'gemini' | 'claude' | 'openai';
 
@@ -32,156 +35,101 @@ export interface AIProviderConfig {
   models: AIModel[];
 }
 
-async function cookieHeader() {
-  const cookieStore = await cookies();
-  return cookieStore
-    .getAll()
-    .map((c) => `${c.name}=${c.value}`)
-    .join('; ');
-}
-
-export type GetAIModelsResult =
-  | { ok: true; providers: AIProviderConfig[] }
-  | { ok: false; error: string };
-
-export async function getPlatformAIModels(): Promise<GetAIModelsResult> {
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers`, {
-      method: 'GET',
-      headers: { Cookie: await cookieHeader() },
-      cache: 'no-store',
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-    }
-    return { ok: true, providers: body?.providers ?? [] };
-  } catch (err: any) {
-    return { ok: false, error: err.message };
-  }
-}
-
 export type AIActionResult =
   | { ok: true }
   | { ok: false; error: string; details?: Record<string, string> };
 
-// testPlatformAIProviderKey both verifies a key works (a live call against
-// an already-enabled model, or the platform default) and — only after that
-// succeeds — saves it if a new one was typed in. A key is never stored
-// unverified.
-export async function testPlatformAIProviderKey(
-  provider: AIProvider,
-  apiKey: string,
-): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/${provider}/test-key`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ apiKey }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}`, details: body?.details };
+type Called = { ok: true; body: any } | { ok: false; error: string; details?: Record<string, string> };
+
+async function call(method: string, path: string, json?: unknown): Promise<Called> {
+  // Demo mode answers from the fixtures directly (same short-circuit as serverFetch in lib/auth.ts): inside a server
+  // component Next wraps fetch itself, which would bypass the demo patch in instrumentation.ts.
+  if (isMockMode()) {
+    try {
+      return { ok: true, body: mockFetch(method, path) ?? {} };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : NETWORK_ERROR };
+    }
   }
-  revalidatePath('/admin/settings');
+  try {
+    const write = method !== 'GET';
+    const ck = (await cookies()).getAll().map((c) => `${c.name}=${c.value}`).join('; ');
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: {
+        ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        Cookie: ck,
+        ...(write ? await csrfHeader() : {}),
+      },
+      body: json !== undefined ? JSON.stringify(json) : undefined,
+      cache: 'no-store',
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) return { ok: false, error: body?.error ?? `HTTP ${res.status}`, details: body?.details };
+    return { ok: true, body };
+  } catch {
+    return { ok: false, error: NETWORK_ERROR };
+  }
+}
+
+const refreshed = () => revalidatePath('/admin/settings', 'layout');
+
+/** A write whose only result is ok / error. */
+async function write(method: string, path: string, json?: unknown): Promise<AIActionResult> {
+  const r = await call(method, path, json);
+  if (!r.ok) return r;
+  refreshed();
   return { ok: true };
+}
+
+export type GetAIModelsResult = { ok: true; providers: AIProviderConfig[] } | { ok: false; error: string };
+
+export async function getPlatformAIModels(): Promise<GetAIModelsResult> {
+  const r = await call('GET', '/api/v1/admin/ai-providers');
+  return r.ok ? { ok: true, providers: r.body?.providers ?? [] } : { ok: false, error: r.error };
+}
+
+// Verifies a key works (a live call against an enabled model, or the platform default) and, only after that
+// succeeds, saves it if a new one was typed. A key is never stored unverified. An empty `apiKey` re-tests the saved key.
+export async function testPlatformAIProviderKey(provider: AIProvider, apiKey: string): Promise<AIActionResult> {
+  return write('POST', `/api/v1/admin/ai-providers/${provider}/test-key`, { apiKey });
+}
+
+// Replaces the stored key with a freshly re-encrypted envelope and records a "rotated" audit action.
+// Body: { apiKey }. For a key that is already saved; the first save goes through testPlatformAIProviderKey.
+export async function rotatePlatformAIProviderKey(provider: AIProvider, apiKey: string): Promise<AIActionResult> {
+  return write('POST', `/api/v1/admin/ai-providers/${provider}/key/rotate`, { apiKey });
+}
+
+// Disables (or re-enables) a saved key without deleting it. A disabled key counts as "not configured" for every AI feature.
+export async function setPlatformAIProviderKeyEnabled(provider: AIProvider, enabled: boolean): Promise<AIActionResult> {
+  return write('PATCH', `/api/v1/admin/ai-providers/${provider}/key/status`, { status: enabled ? 'active' : 'disabled' });
 }
 
 export type AddAIModelResult =
   | { ok: true; model: AIModel }
   | { ok: false; error: string; details?: Record<string, string> };
 
-// addAndTestPlatformAIModel both live-tests modelName against the provider
-// (using the centrally-configured key) and, on success, persists it
-// enabled for every studio — the two are one action per this page's
-// "add = test" flow. Also used to promote a virtual default model into a
-// real row when its checkbox is checked for the first time.
-export async function addAndTestPlatformAIModel(
-  provider: AIProvider,
-  modelName: string,
-): Promise<AddAIModelResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/${provider}/models`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ modelName }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}`, details: body?.details };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true, model: { id: body.id, modelName: body.modelName, enabled: body.enabled } };
+// Live-tests modelName with the platform key and, on success, saves it enabled for every business. Also used to
+// promote a default (virtual) model into a real row the first time it's switched on.
+export async function addAndTestPlatformAIModel(provider: AIProvider, modelName: string): Promise<AddAIModelResult> {
+  const r = await call('POST', `/api/v1/admin/ai-providers/${provider}/models`, { modelName });
+  if (!r.ok) return r;
+  refreshed();
+  return { ok: true, model: { id: r.body.id, modelName: r.body.modelName, enabled: r.body.enabled } };
 }
 
 export async function setPlatformAIModelEnabled(modelId: string, enabled: boolean): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/models/${modelId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ enabled }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
+  return write('PATCH', `/api/v1/admin/ai-providers/models/${modelId}`, { enabled });
 }
 
-// reorderPlatformAIModels sets which model a provider tries first, second,
-// etc. — modelIds[0] is the primary, the rest are fallbacks in order.
+// modelIds[0] is tried first, the rest are fallbacks in order.
 export async function reorderPlatformAIModels(provider: AIProvider, modelIds: string[]): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/${provider}/order`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ modelIds }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
+  return write('PATCH', `/api/v1/admin/ai-providers/${provider}/order`, { modelIds });
 }
 
-// rotatePlatformAIProviderKey replaces the stored key with a freshly
-// re-encrypted envelope and records the change as a "rotated" audit
-// action — used when a key is already saved and the superadmin wants to
-// swap it for a new one (not the first-time save flow, which goes through
-// testPlatformAIProviderKey).
-export async function rotatePlatformAIProviderKey(provider: AIProvider, apiKey: string): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/${provider}/key/rotate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ apiKey }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}`, details: body?.details };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
-}
-
-// setPlatformAIProviderKeyEnabled disables (or re-enables) a provider's
-// saved key without deleting it — a disabled key is treated as "not
-// configured" by every AI feature until re-enabled.
-export async function setPlatformAIProviderKeyEnabled(provider: AIProvider, enabled: boolean): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/${provider}/key/status`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify({ status: enabled ? 'active' : 'disabled' }),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
+export async function deletePlatformAIModel(modelId: string): Promise<AIActionResult> {
+  return write('DELETE', `/api/v1/admin/ai-providers/models/${modelId}`);
 }
 
 export interface AIAlertThresholds {
@@ -190,40 +138,17 @@ export interface AIAlertThresholds {
   dailySpendBudgetUsd: number;
 }
 
-export type GetAIAlertThresholdsResult =
-  | { ok: true; thresholds: AIAlertThresholds }
-  | { ok: false; error: string };
+export type GetAIAlertThresholdsResult = { ok: true; thresholds: AIAlertThresholds } | { ok: false; error: string };
 
 export async function getAIAlertThresholds(): Promise<GetAIAlertThresholdsResult> {
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/alert-thresholds`, {
-      method: 'GET',
-      headers: { Cookie: await cookieHeader() },
-      cache: 'no-store',
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-    }
-    return { ok: true, thresholds: body };
-  } catch (err: any) {
-    return { ok: false, error: err.message };
-  }
+  const r = await call('GET', '/api/v1/admin/ai-providers/alert-thresholds');
+  return r.ok ? { ok: true, thresholds: r.body } : { ok: false, error: r.error };
 }
 
 export async function setAIAlertThresholds(thresholds: AIAlertThresholds): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/alert-thresholds`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    body: JSON.stringify(thresholds),
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.details?.thresholds ?? body?.error ?? `HTTP ${res.status}` };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
+  const r = await write('PUT', '/api/v1/admin/ai-providers/alert-thresholds', thresholds);
+  // The API reports a bad value under details.thresholds; show that first.
+  return r.ok ? r : { ok: false, error: r.details?.thresholds ?? r.error, details: r.details };
 }
 
 export interface PlatformAlert {
@@ -235,37 +160,9 @@ export interface PlatformAlert {
   resolvedAt?: string;
 }
 
-export type GetPlatformAlertsResult =
-  | { ok: true; alerts: PlatformAlert[] }
-  | { ok: false; error: string };
+export type GetPlatformAlertsResult = { ok: true; alerts: PlatformAlert[] } | { ok: false; error: string };
 
 export async function getPlatformAlerts(): Promise<GetPlatformAlertsResult> {
-  try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/alerts`, {
-      method: 'GET',
-      headers: { Cookie: await cookieHeader() },
-      cache: 'no-store',
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-    }
-    return { ok: true, alerts: body?.alerts ?? [] };
-  } catch (err: any) {
-    return { ok: false, error: err.message };
-  }
-}
-
-export async function deletePlatformAIModel(modelId: string): Promise<AIActionResult> {
-  const res = await fetch(`${API_BASE}/api/v1/admin/ai-providers/models/${modelId}`, {
-    method: 'DELETE',
-    headers: { Cookie: await cookieHeader(), ...(await csrfHeader()) },
-    cache: 'no-store',
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: body?.error ?? `HTTP ${res.status}` };
-  }
-  revalidatePath('/admin/settings');
-  return { ok: true };
+  const r = await call('GET', '/api/v1/admin/ai-providers/alerts');
+  return r.ok ? { ok: true, alerts: r.body?.alerts ?? [] } : { ok: false, error: r.error };
 }

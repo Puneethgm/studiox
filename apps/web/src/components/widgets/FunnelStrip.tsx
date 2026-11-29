@@ -25,7 +25,7 @@ const ORDER: LeadStatus[] = ['new', 'contacted', 'trial_booked', 'paused', 'memb
 
 const COLORS: Record<LeadStatus, string> = {
   new:          '#0ea5e9', // sky
-  contacted:    'var(--brand, #7c3aed)',
+  contacted:    'var(--brand, #121318)',
   trial_booked: '#f59e0b', // amber
   paused:       '#6366f1', // indigo
   member:       '#10b981', // emerald
@@ -47,7 +47,7 @@ export function FunnelStrip({ byStatus, total, studioId, className }: FunnelStri
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: 'var(--brand-soft, rgba(124,58,237,0.12))' }}>
-            <GitBranch className="h-3.5 w-3.5" style={{ color: 'var(--brand, #7c3aed)' }} />
+            <GitBranch className="h-3.5 w-3.5" style={{ color: 'var(--brand, #121318)' }} />
           </span>
           <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
             Pipeline Overview

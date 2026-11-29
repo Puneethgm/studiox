@@ -19,6 +19,7 @@ import { ApiError, api } from '@/lib/api';
 import { channelFailureReason } from '@/lib/channelFailureReason';
 import { formatDate } from '@/lib/datetime';
 import type { ChannelAccount, ChannelKind, ChannelStatus } from '@/lib/types';
+import { KindLogo } from './KindLogo';
 
 const KIND_LABELS: Record<ChannelKind, string> = {
   whatsapp_web: 'WhatsApp (QR)',
@@ -31,6 +32,7 @@ const KIND_LABELS: Record<ChannelKind, string> = {
   telegram: 'Telegram (Bot)',
   telegram_mtproto: 'Telegram (QR)',
   email_smtp: 'Email (SMTP)',
+  line: 'LINE',
 };
 
 const STATUS_TONE: Record<ChannelStatus, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -143,10 +145,11 @@ export function ChannelList({ studioId, channels, showToast }: { studioId: strin
             <li key={c.id} className="flex items-center justify-between gap-4 px-6 py-4">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
+                  <KindLogo kind={c.kind} size={16} />
                   <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {KIND_LABELS[c.kind]}
                   </span>
-                  <Badge 
+                  <Badge
                     tone={STATUS_TONE[c.status]}
                     title={STATUS_DESCRIPTIONS[c.status]}
                     className="cursor-help"

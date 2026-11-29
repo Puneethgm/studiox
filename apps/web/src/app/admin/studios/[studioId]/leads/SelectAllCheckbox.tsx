@@ -1,32 +1,29 @@
 'use client';
 
-import { useLeadSelection } from './LeadSelectionContext';
+import { useEffect, useRef } from 'react';
+import { useLeadSelection, type LeadMeta } from './LeadSelectionContext';
 
-// Selects every lead currently shown on the page — which already respects
-// whatever status/search/campaign filters LeadFilters has applied, so
-// "select all" naturally means "all leads at this status" when a status
-// filter is active, without needing separate status-based selection logic.
-export function SelectAllCheckbox({ leadIds }: { leadIds: string[] }) {
-  const { selected, toggle } = useLeadSelection();
-  const allChecked = leadIds.length > 0 && leadIds.every((id) => selected.has(id));
-  const someChecked = leadIds.some((id) => selected.has(id));
+// Ticks every lead on the page being shown (which already respects the status, search and filters), or unticks them.
+// Leads ticked on other pages stay ticked either way. Tri-state: some of the page is ticked = the "mixed" dash.
+export function SelectAllCheckbox({ leads }: { leads: { id: string; meta: LeadMeta }[] }) {
+  const { selected, setMany } = useLeadSelection();
+  const ref = useRef<HTMLInputElement>(null);
+  const ticked = leads.filter((l) => selected.has(l.id)).length;
+  const all = leads.length > 0 && ticked === leads.length;
 
-  function toggleAll() {
-    if (allChecked) {
-      leadIds.forEach((id) => { if (selected.has(id)) toggle(id); });
-    } else {
-      leadIds.forEach((id) => { if (!selected.has(id)) toggle(id); });
-    }
-  }
+  useEffect(() => { if (ref.current) ref.current.indeterminate = ticked > 0 && !all; }, [ticked, all]);
 
   return (
-    <input
-      type="checkbox"
-      checked={allChecked}
-      ref={(el) => { if (el) el.indeterminate = !allChecked && someChecked; }}
-      onChange={toggleAll}
-      title="Select all on this page"
-      className="h-4 w-4 rounded border-zinc-300 text-brand-500 focus:ring-brand-500 dark:border-zinc-700"
-    />
+    <label className="-m-2 grid cursor-pointer place-items-center p-2">
+      <input
+        ref={ref}
+        type="checkbox"
+        aria-label={all ? 'Unselect all leads on this page' : 'Select all leads on this page'}
+        checked={all}
+        disabled={leads.length === 0}
+        onChange={() => setMany(leads, !all)}
+        className="h-4 w-4 cursor-pointer accent-site-ink2"
+      />
+    </label>
   );
 }

@@ -47,7 +47,7 @@ export function EditableContactField({
 
   return (
     <div>
-      <dt className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">{label}</dt>
+      <dt className="text-[12px] font-black uppercase tracking-[0.18em] text-zinc-400">{label}</dt>
       {editing ? (
         <input
           type={field === 'email' ? 'email' : 'text'}
@@ -74,7 +74,7 @@ export function EditableContactField({
           {saving ? 'Saving…' : current || '—'}
         </button>
       )}
-      {error && <p className="mt-1 text-[11px] font-bold text-rose-500">{error}</p>}
+      {error && <p className="mt-1 text-[12px] font-bold text-rose-500">{error}</p>}
     </div>
   );
 }

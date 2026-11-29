@@ -358,3 +358,56 @@ export const MOCK_DAILY_ANALYTICS = Array.from({ length: 14 }, (_, i) => {
     convertedLeads: i % 3 === 0 ? 1 : 0,
   };
 });
+
+// ───────── Decision trees + follow-ups (demo mode only — ./businessDecisionTrees.ts) ─────────
+
+const DT_NOW = Date.now();
+const DT_DAY = 24 * 60 * 60 * 1000;
+const dtAgo = (ms: number) => new Date(DT_NOW - ms).toISOString();
+
+export const MOCK_FOLLOWUP_STEPS = [
+  { id: 'fs-1', stepOrder: 1, delayMinutes: 60, messageTemplate: 'Hi {{firstName}}, just checking you saw our last message?', templateId: null },
+  { id: 'fs-2', stepOrder: 2, delayMinutes: 1440, messageTemplate: 'Still keen? Happy to answer any questions.', templateId: 'tpl-2' },
+  { id: 'fs-3', stepOrder: 3, delayMinutes: 4320, messageTemplate: 'Last nudge from us — reply any time and we’ll pick it up.', templateId: null },
+];
+
+function dtNode(id: string, treeId: string, label: string, conditionType: string, conditionValue: Record<string, unknown>, reply: string, action: string, children: unknown[] = [], parentId?: string, actionValue: Record<string, unknown> = {}) {
+  return { id, treeId, parentId, label, conditionType, conditionValue, replyTemplate: reply, action, actionValue, sortOrder: 0, positionX: null, positionY: null, children, createdAt: dtAgo(20 * DT_DAY), updatedAt: dtAgo(2 * DT_DAY) };
+}
+
+export const MOCK_DECISION_TREES = [
+  {
+    id: 'tree-1', studioId: 'studio-1', name: 'New enquiry triage', isActive: true, targetStatuses: ['new', 'contacted'], createdAt: dtAgo(40 * DT_DAY), updatedAt: dtAgo(2 * DT_DAY),
+    nodes: [
+      dtNode('n-1', 'tree-1', 'Booking request', 'keyword', { keywords: ['book', 'table', 'reservation'] }, 'Happy to book you in! What day and how many guests?', 'book_trial', [
+        dtNode('n-1a', 'tree-1', 'Large group (8+)', 'keyword', { keywords: ['8', 'party', 'group'] }, 'For groups of 8+ we take a small deposit. Here’s the link.', 'send_link', [], 'n-1', { url: 'https://example.com/deposit' }),
+      ]),
+      dtNode('n-2', 'tree-1', 'Catering', 'intent', { intent: 'catering_enquiry' }, 'Here’s our catering menu — how many people?', 'reply'),
+      dtNode('n-3', 'tree-1', 'Complaint', 'sentiment', { sentiment: 'negative' }, 'Sorry to hear that — a team member will reply shortly.', 'escalate_human'),
+      dtNode('n-4', 'tree-1', 'Fallback', 'default', {}, 'Thanks for your message! A team member will be with you soon.', 'reply'),
+    ],
+  },
+  { id: 'tree-2', studioId: 'studio-1', name: 'Win-back (paused leads)', isActive: false, targetStatuses: ['paused', 'dropped'], createdAt: dtAgo(25 * DT_DAY), updatedAt: dtAgo(10 * DT_DAY), nodes: [dtNode('n-5', 'tree-2', 'Re-engage', 'lead_status', { statuses: ['paused'] }, 'We miss you! Here’s 10% off your next visit.', 'change_status', [], undefined, { target_status: 'contacted' })] },
+  { id: 'tree-3', studioId: 'studio-1', name: 'Untitled tree (empty)', isActive: false, targetStatuses: [], createdAt: dtAgo(1 * DT_DAY), updatedAt: dtAgo(1 * DT_DAY), nodes: [] },
+  { id: 'tree-4', studioId: 'studio-2', name: 'Appointment requests', isActive: true, targetStatuses: ['new'], createdAt: dtAgo(60 * DT_DAY), updatedAt: dtAgo(5 * DT_DAY), nodes: [dtNode('n-6', 'tree-4', 'Appointment', 'keyword', { keywords: ['appointment', 'book'] }, 'We have openings Tuesday and Thursday — which suits you?', 'book_trial')] },
+];
+
+const SHEET_BASE = { tabName: 'Leads', nameColumn: 'A', firstNameColumn: '', lastNameColumn: '', emailColumn: 'B', phoneColumn: 'C', sourceColumn: 'D', notesColumn: 'E', dateColumn: 'F', hotLeadColumn: '', trialPurchasedColumn: '', continueAiAfterGreeting: true, autoContactEnabled: true, active: true };
+export const MOCK_EXTERNAL_SHEETS = [
+  { ...SHEET_BASE, id: 'sheet-1', spreadsheetId: '1AbCdEfGhIjKlMnOpQrStUvWxYz-demo' },
+  { ...SHEET_BASE, id: 'sheet-2', spreadsheetId: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa-events', tabName: 'Event enquiries', autoContactEnabled: false, active: false },
+];
+
+export const MOCK_STUDIO_SETTINGS: Record<string, unknown> = {
+  'sheets-settings': { spreadsheetId: '1AbCdEfGhIjKlMnOpQrStUvWxYz-demo', tabName: 'Leads', active: true },
+  'initial-contact-delay': { initialContactDelayMinutes: 5 },
+  'daily-message-limit': { whatsappDailyMessageLimit: 250 },
+  'glofox-first-session': { enabled: true },
+  'cold-lead-thresholds': { coldNeverRepliedDays: 3, coldStalledDays: 7 },
+  'send-spacing': { whatsappSendSpacingSeconds: 8 },
+  'staff-active-window': { staffActiveWindowMinutes: 30 },
+  'ai-reply-delay': { aiReplyDelaySeconds: 20 },
+  'ai-active-hours': { aiActiveHoursEnabled: true, aiActiveHoursStart: '07:00', aiActiveHoursEnd: '22:00', aiActiveHoursTimezone: 'America/New_York' },
+  'external-sheet-settings': MOCK_EXTERNAL_SHEETS[0],
+  'mistral-key': { hasApiKey: true, keySuffix: 'M7tw' },
+};

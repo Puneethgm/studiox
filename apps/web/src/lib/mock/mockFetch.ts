@@ -26,6 +26,7 @@ import {
   MOCK_STUDIOS,
   MOCK_TEMPLATES,
 } from './fixtures';
+import { getMockStudio } from './settingsGeneral';
 
 export function isMockMode(): boolean {
   return process.env.NEXT_PUBLIC_MOCK_MODE === '1';
@@ -47,6 +48,14 @@ export function mockFetch(method: string, path: string): unknown {
   const studioMatch = p.match(/^\/api\/v1\/admin\/studios\/([^/]+)$/);
   if (m === 'GET' && studioMatch) {
     return MOCK_STUDIOS.find((s) => s.id === studioMatch[1]) ?? MOCK_STUDIOS[0];
+  }
+  // GET /api/v1/me/studios/:id — used by both Settings and the super-admin sidebar header
+  // (AppShell's useOpenedBusiness). settingsGeneral.ts owns reads/writes for this route's body
+  // (patches, delete-account, password); here we only need to answer the plain GET with real fields
+  // (name, slug, brandColor, …) so the sidebar doesn't try to initial a studio with no name.
+  const meStudioMatch = p.match(/^\/api\/v1\/me\/studios\/([^/]+)$/);
+  if (m === 'GET' && meStudioMatch) {
+    return getMockStudio(meStudioMatch[1]!);
   }
   if (m === 'GET' && /^\/api\/v1\/studios\/[^/]+\/campaigns$/.test(p)) {
     return { campaigns: MOCK_CAMPAIGNS };

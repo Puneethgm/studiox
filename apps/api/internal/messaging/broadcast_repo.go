@@ -96,6 +96,32 @@ func (r *Repo) CreateBroadcastList(ctx context.Context, studioID uuid.UUID, name
 	return list, nil
 }
 
+// GetLeadContactRows pulls name/phone/email off existing leads, scoped to
+// studioID so one studio can't pull another's leads into a broadcast list —
+// feeds directly into CreateBroadcastList, same shape as a parsed sheet row.
+// Leads with neither a phone nor an email are skipped (nothing a broadcast
+// could ever reach them on).
+func (r *Repo) GetLeadContactRows(ctx context.Context, studioID uuid.UUID, leadIDs []uuid.UUID) ([]ImportedContactRow, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT name, phone, email FROM leads
+		WHERE studio_id = $1 AND id = ANY($2) AND (phone != '' OR email != '')
+	`, studioID, leadIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get lead contact rows: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]ImportedContactRow, 0, len(leadIDs))
+	for rows.Next() {
+		var c ImportedContactRow
+		if err := rows.Scan(&c.Name, &c.Phone, &c.Email); err != nil {
+			return nil, fmt.Errorf("scan lead contact row: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func (r *Repo) ListBroadcastLists(ctx context.Context, studioID uuid.UUID) ([]BroadcastList, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT l.id, l.studio_id, l.name, l.created_at, count(c.id)

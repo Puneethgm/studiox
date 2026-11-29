@@ -1,145 +1,109 @@
-import { Cake } from 'lucide-react';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import { NoAccess } from '@/components/ui/NoAccess';
 import { requireSession, serverFetch } from '@/lib/auth';
-import type { Campaign } from '@/lib/types';
-import { getBirthdayApprovals, getLeadBirthdaysCalendar, type BirthdayApprovalStatus } from './actions';
-import { BirthdayApprovalsClient } from './BirthdayApprovalsClient';
-import { BirthdayCalendar } from './BirthdayCalendar';
-import { ImportLeadsButton } from '../leads/ImportLeadsButton';
+import { isMockMode } from '@/lib/mock/mockFetch';
+import type { Studio } from '@/lib/types';
+import { ymdIn, zoneLabel, zoneOrUndefined } from '@/app/admin/social-planner/zone';
+import { BirthdaysView } from './BirthdaysView';
+import { lastPage, parsePage, parseStatus, parseView, rowsFor, timeText, type BirthdayApproval, type LeadBirthday } from './logic';
 
 export const dynamic = 'force-dynamic';
 
-const TABS: { value: BirthdayApprovalStatus | ''; label: string }[] = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'sent', label: 'Sent' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'expired', label: 'Expired' },
-  { value: '', label: 'All' },
-];
+interface BirthdayTemplate { sendHour?: number | null; sendMinute?: number | null; timezone?: string }
+type Loaded<T> = { ok: true; data: T[] } | { ok: false; error: string; forbidden: boolean };
 
-export default async function BirthdaysPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ studioId: string }>;
-  searchParams: Promise<{ status?: string; view?: string }>;
-}) {
+/** One list from the API: a 401 redirect passes through; a refusal (403) and any other failure come back as a value, never as an empty list. */
+async function load<T>(path: string): Promise<Loaded<T>> {
+  try {
+    const data = await serverFetch<unknown>(path);
+    return Array.isArray(data) ? { ok: true, data: data as T[] } : { ok: false, error: 'The server sent something unexpected.', forbidden: false };
+  } catch (e) {
+    unstable_rethrow(e);
+    const message = e instanceof Error ? e.message : 'Could not load this.';
+    return { ok: false, error: message, forbidden: /\b403\b/.test(message) };
+  }
+}
+/** An optional read (the business, the send time): if it fails the page still renders without it. */
+async function soft<T>(path: string): Promise<T | null> {
+  try { return await serverFetch<T>(path); } catch (e) { unstable_rethrow(e); return null; }
+}
+
+const DND_LOOKUPS = 50; // the queue has no "do not disturb" flag of its own, so the customers are looked up (see the hand-back)
+
+// Birthdays: the approval queue, the calendar and the Next 30 days list. Only what the view shown needs is read: the queue needs the
+// approvals (one list, counted per status here), Calendar and Next 30 days also need the calendar. The business and its birthday
+// template give the time zone ("today", dates) and the send time. Campaigns are read when the Import dialog opens, not here.
+export default async function BirthdaysPage({ params, searchParams }: { params: Promise<{ studioId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { studioId } = await params;
-  await requireSession();
-  const sp = await searchParams;
-  const activeStatus = (TABS.some((t) => t.value === sp.status) ? sp.status : 'pending') as
-    | BirthdayApprovalStatus
-    | ''
-    | undefined;
-  const activeView = sp.view === 'calendar' ? 'calendar' : 'queue';
+  const me = await requireSession();
+  const raw = await searchParams;
+  const sp = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+  const here = `/admin/studios/${studioId}/birthdays`;
+  const keep = (patch: Record<string, string | null>) => {
+    const q = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => e[1] !== undefined));
+    for (const [k, v] of Object.entries(patch)) { if (v === null) q.delete(k); else q.set(k, v); }
+    return q.size ? `${here}?${q}` : here;
+  };
 
-  const [result, campaignsResp, calendarResult, allApprovalsResult] = await Promise.all([
-    getBirthdayApprovals(studioId, activeStatus || undefined),
-    serverFetch<{ campaigns: Campaign[] }>(`/api/v1/studios/${studioId}/campaigns`).catch((err: unknown) => {
-      if (err instanceof Error && err.message.endsWith(': 403')) return { campaigns: [] as Campaign[] };
-      throw err;
-    }),
-    getLeadBirthdaysCalendar(studioId),
-    // Unfiltered (every status) so the calendar can tell, per lead, whether
-    // a reviewable approval already exists for an upcoming birthday — this
-    // is always a small list (only ever "tomorrow" leads plus whatever's
-    // still pending/decided), so one extra round-trip is cheap.
-    getBirthdayApprovals(studioId),
+  const view = parseView(sp.view);
+  const status = parseStatus(sp.status);
+  const page = parsePage(sp.page);
+  if (page === null) redirect(keep({ page: null })); // an invalid ?page= goes to page 1
+
+  // Staff open a customer's page and Templates only with those permissions (there is no `birthdays` key in the catalog: see the hand-back).
+  const staffLimited = me.role === 'studio_staff' && !!me.permissions;
+  const linkable = !(staffLimited && !me.permissions!.includes('leads'));
+  const templatesLinkable = !(staffLimited && !me.permissions!.includes('templates'));
+
+  const base = `/api/v1/studios/${studioId}`;
+  const demo = isMockMode() && sp.demo === 'error' ? '?demo=error' : ''; // demo only: ?demo=error fails the load
+  const [studio, template, approvals, calendar] = await Promise.all([
+    soft<Studio>(`/api/v1/me/studios/${studioId}`),
+    soft<BirthdayTemplate>(`/api/v1/me/studios/${studioId}/birthday-template`),
+    load<BirthdayApproval>(`${base}/birthday-approvals${demo}`),
+    view === 'queue' ? Promise.resolve(null) : load<LeadBirthday>(`${base}/leads/birthdays-calendar${demo}`),
   ]);
-  const approvals = result.ok ? result.approvals : [];
-  const campaigns = campaignsResp.campaigns || [];
-  const calendarBirthdays = calendarResult.ok ? calendarResult.birthdays : [];
-  const allApprovals = allApprovalsResult.ok ? allApprovalsResult.approvals : [];
+
+  const refused = [approvals, calendar].find((r) => r && !r.ok && r.forbidden);
+  if (refused && !refused.ok) return <NoAccess section="Birthdays" homeHref="/admin" details={refused.error} />;
+  const failed = [approvals, calendar].find((r) => r && !r.ok);
+
+  // "Today" and every date-only value are read in the business's time zone, never the browser's.
+  const tz = zoneOrUndefined(studio?.availabilityTimezone) ?? zoneOrUndefined(template?.timezone) ?? 'UTC';
+  const today = ymdIn(new Date(), tz);
+  const sendTz = zoneOrUndefined(template?.timezone) ?? tz;
+  const send = template ? { time: timeText(template.sendHour, template.sendMinute), zone: zoneLabel(sendTz) } : { time: null, zone: null };
+
+  const list = approvals.ok ? approvals.data : null;
+
+  // A page past the end goes to the last real one (page 1 = no ?page=).
+  if (view === 'queue' && list && page > lastPage(rowsFor(list, status).length)) {
+    const last = lastPage(rowsFor(list, status).length);
+    redirect(keep({ page: last > 1 ? String(last) : null }));
+  }
+
+  // Do not disturb: the approval has no such flag, so the customers in the queue are looked up (pending and approved first). A lookup that fails just shows no chip.
+  let dndLeadIds: string[] = [];
+  if (view === 'queue' && list && linkable) {
+    const order: Record<string, number> = { pending: 0, approved: 1 };
+    const ids = [...new Set([...list].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2)).map((a) => a.leadId))].slice(0, DND_LOOKUPS);
+    const leads = await Promise.all(ids.map((id) => soft<{ dndEnabled?: boolean }>(`${base}/leads/${id}`)));
+    dndLeadIds = ids.filter((_, i) => leads[i]?.dndEnabled);
+  }
 
   return (
-    <div className="space-y-5 pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Cake className="h-5 w-5 text-brand-500" />
-          <h1 className="text-lg font-black text-zinc-950 dark:text-white">Lead Birthdays</h1>
-        </div>
-        <ImportLeadsButton studioId={studioId} campaigns={campaigns} />
-      </div>
-      <p className="max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
-        Every day, leads with a birthday tomorrow land here as a pending approval, using the template from{' '}
-        <a href={`/admin/studios/${studioId}/templates`} className="font-bold text-brand-600 underline dark:text-brand-400">
-          Templates
-        </a>
-        . Approve, edit, or reject each one — only approved messages actually send via WhatsApp on the day. Use{' '}
-        <span className="font-bold text-zinc-700 dark:text-zinc-300">Import Leads</span> to bulk-add leads with a{' '}
-        <span className="font-bold text-zinc-700 dark:text-zinc-300">Date of Birth</span> column — any header containing
-        "birth" or "dob" is picked up automatically.
-      </p>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-2 dark:border-zinc-800">
-        <div className="flex flex-wrap gap-1.5">
-          <a
-            href={`?view=queue&status=${activeStatus || ''}`}
-            className={`rounded-full px-3 py-1.5 text-xs font-black transition-colors ${
-              activeView === 'queue'
-                ? 'bg-[var(--brand,#7c3aed)] text-white'
-                : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5'
-            }`}
-          >
-            Queue
-          </a>
-          <a
-            href="?view=calendar"
-            className={`rounded-full px-3 py-1.5 text-xs font-black transition-colors ${
-              activeView === 'calendar'
-                ? 'bg-[var(--brand,#7c3aed)] text-white'
-                : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5'
-            }`}
-          >
-            Calendar
-          </a>
-        </div>
-
-        {activeView === 'queue' && (
-          <div className="flex flex-wrap gap-1.5">
-            {TABS.map((tab) => (
-              <a
-                key={tab.value || 'all'}
-                href={`?view=queue&status=${tab.value}`}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                  (activeStatus || '') === tab.value
-                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-                    : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5'
-                }`}
-              >
-                {tab.label}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {activeView === 'calendar' ? (
-        calendarResult.ok ? (
-          <BirthdayCalendar studioId={studioId} birthdays={calendarBirthdays} approvals={allApprovals} />
-        ) : (
-          <EmptyState
-            icon={<Cake className="h-5 w-5" />}
-            title="Couldn't load the birthday calendar"
-            description={calendarResult.error}
-          />
-        )
-      ) : !result.ok ? (
-        <EmptyState
-          icon={<Cake className="h-5 w-5" />}
-          title="Couldn't load birthday approvals"
-          description={result.error}
-        />
-      ) : approvals.length === 0 ? (
-        <EmptyState
-          icon={<Cake className="h-5 w-5" />}
-          title="Nothing here"
-          description="No leads in this status. Pending approvals are created automatically the day before a lead's birthday."
-        />
-      ) : (
-        <BirthdayApprovalsClient studioId={studioId} initialApprovals={approvals} />
-      )}
-    </div>
+    <BirthdaysView
+      studioId={studioId}
+      businessName={studio?.name ?? me.studio?.name ?? 'Your business'}
+      today={today}
+      view={view}
+      approvals={list}
+      birthdays={calendar?.ok ? calendar.data : null}
+      loadError={failed && !failed.ok ? failed.error : null}
+      dndLeadIds={dndLeadIds}
+      linkable={linkable}
+      templatesLinkable={templatesLinkable}
+      send={send}
+    />
   );
 }

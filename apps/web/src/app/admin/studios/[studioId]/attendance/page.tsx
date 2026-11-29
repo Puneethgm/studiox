@@ -1,126 +1,104 @@
-import { ClipboardCheck } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Pagination } from '@/components/ui/Pagination';
-import { AutoRefresh } from '@/components/AutoRefresh';
-import { serverFetch, requireSession } from '@/lib/auth';
-import { formatDate, formatDateTime } from '@/lib/datetime';
-import type { GlofoxAttendanceRow } from '@/lib/types';
-import { ThresholdSetting } from './ThresholdSetting';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import { NoAccess } from '@/components/ui/NoAccess';
+import { requireSession, serverFetch } from '@/lib/auth';
+import { isMockMode } from '@/lib/mock/mockFetch';
+import type { Lead } from '@/lib/types';
+import { AttendanceView, type AttendanceState } from './AttendanceView';
+import { LEAD_SCAN_MAX, MAX_CLIENT, PAGE_SIZE, applyView, collect, lastPage, parsePage, parseView, statusOf, withPage, type AttendanceResp } from './data';
 
-const PAGE_SIZE = 50;
-
-interface AttendanceResp {
-  members: GlofoxAttendanceRow[];
-  total: number;
-  qualifyingThreshold: number;
-  qualifyingCount: number;
-  lastSyncedAt: string | null;
+/**
+ * Is Glofox connected for this business, as the platform's CRM endpoints see it? Only a super admin can read them (same check
+ * the sidebar uses). null = can't tell (the read failed). A business user's answer comes from their own record instead.
+ */
+async function glofoxConnected(studioId: string): Promise<boolean | null> {
+  try {
+    const [c, p] = await Promise.all([
+      serverFetch<{ connected?: boolean; connection?: { crmProviderId?: string } }>(`/api/v1/admin/studios/${studioId}/crm-connections`),
+      serverFetch<{ providers?: { id: string; name: string }[] }>('/api/v1/admin/crm-providers').catch((e: unknown) => { unstable_rethrow(e); return null; }),
+    ]);
+    if (!c.connected) return false;
+    const id = c.connection?.crmProviderId;
+    return /glofox/i.test(p?.providers?.find((x) => x.id === id)?.name ?? id ?? '');
+  } catch (e) {
+    unstable_rethrow(e); // a 401 redirect to /login must not be swallowed
+    return null;
+  }
 }
 
-export default async function AttendancePage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ studioId: string }>;
-  searchParams: Promise<{ page?: string }>;
-}) {
+/**
+ * Glofox member id → lead id, for the customers that have a lead. The leads API has no `glofoxMemberId` filter, so this reads the
+ * business's leads a hundred at a time (up to LEAD_SCAN_MAX) and matches here. If it fails the customers just don't link.
+ * ponytail: backend need: a `glofoxMemberId` filter on the leads list, or a `leadId` on each attendance row; then this goes away.
+ */
+async function leadsByGlofoxId(studioId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const get = (offset: number) => serverFetch<{ leads?: Pick<Lead, 'id' | 'glofoxMemberId'>[]; total?: number }>(`/api/v1/studios/${studioId}/leads?limit=100&offset=${offset}`);
+  try {
+    const first = await get(0);
+    const offsets = Array.from({ length: Math.max(0, Math.ceil(Math.min(first.total ?? 0, LEAD_SCAN_MAX) / 100) - 1) }, (_, i) => (i + 1) * 100);
+    const pages = [first, ...(await Promise.all(offsets.map(get)))];
+    for (const l of pages.flatMap((r) => r.leads ?? [])) if (l.glofoxMemberId && !out.has(l.glofoxMemberId)) out.set(l.glofoxMemberId, l.id);
+  } catch (e) {
+    unstable_rethrow(e);
+  }
+  return out;
+}
+
+export default async function AttendancePage({ params, searchParams }: { params: Promise<{ studioId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { studioId } = await params;
-  const sp = await searchParams;
-  await requireSession();
+  const me = await requireSession();
+  const raw = await searchParams;
+  const sp = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+  const here = `/admin/studios/${studioId}/attendance`;
+  const page = parsePage(sp.page);
+  if (page === null) redirect(`${here}${withPage(sp, 1)}`); // an invalid ?page= goes to page 1
+  const isAdmin = me.role === 'super_admin';
+  const show = (state: AttendanceState) => <AttendanceView studioId={studioId} isAdmin={isAdmin} state={state} />;
 
-  const page = Math.max(1, Number(sp.page) || 1);
-  const offset = (page - 1) * PAGE_SIZE;
+  // A business user: the backend's flag on their own record when it sends one (not yet: BACKEND-NEEDS.md §2.1), else unknown.
+  const connected = isAdmin ? await glofoxConnected(studioId) : me.studioId === studioId ? me.studio?.glofoxConnected ?? null : null;
+  if (connected === false) return show({ kind: 'not-connected' });
 
-  const { members, total, qualifyingThreshold, qualifyingCount, lastSyncedAt } = await serverFetch<AttendanceResp>(
-    `/api/v1/studios/${studioId}/glofox/attendance?limit=${PAGE_SIZE}&offset=${offset}`,
-  );
+  // Demo only: ?demo=error fails the load, ?demo=unsynced is "connected, no sync yet", ?demo=paged pretends the browser may hold 20 customers.
+  const demo = isMockMode() && (sp.demo === 'error' || sp.demo === 'unsynced') ? `&demo=${sp.demo}` : '';
+  const max = isMockMode() && sp.demo === 'paged' ? 20 : MAX_CLIENT;
+  const get = (limit: number, offset: number) => serverFetch<AttendanceResp>(`/api/v1/studios/${studioId}/glofox/attendance?limit=${limit}&offset=${offset}${demo}`);
+  // Staff without the Leads permission can't open a lead, so their customers don't link.
+  const linkable = !(me.role === 'studio_staff' && me.permissions && !me.permissions.includes('leads'));
 
-  return (
-    <div className="space-y-4 pb-10">
-      {/* Backend polls Glofox every 15 min; this just re-fetches our own
-          cached snapshot more often so the page doesn't look frozen. */}
-      <AutoRefresh intervalMs={60000} />
+  let first: AttendanceResp, byGlofoxId: Map<string, string>;
+  try {
+    [first, byGlofoxId] = await Promise.all([get(PAGE_SIZE, 0), linkable ? leadsByGlofoxId(studioId) : Promise.resolve(new Map<string, string>())]);
+  } catch (e) {
+    unstable_rethrow(e);
+    const status = statusOf(e);
+    if (status === 403) return <NoAccess section="Attendance" homeHref="/admin" details={e instanceof Error ? e.message : undefined} />;
+    // A business user can't read the CRM connection, so a 404 from the attendance call is the only sign of "no Glofox here" (unverified: see the hand-back).
+    if (status === 404 && connected !== true) return show({ kind: 'not-connected' });
+    return show({ kind: 'error', message: e instanceof Error ? e.message : 'Could not load attendance.' });
+  }
 
-      <div className="flex flex-wrap items-center justify-between gap-4 px-2">
-        <div className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500">
-          Class attendance within each member&apos;s current plan period, pulled from Glofox. Read-only — no messages are sent from this page.
-        </div>
-        <div className="text-right">
-          <div className="text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400">
-            Last synced:{' '}
-            <span className="text-zinc-700 dark:text-zinc-200" suppressHydrationWarning>
-              {lastSyncedAt ? formatDateTime(lastSyncedAt) : 'never — worker hasn’t completed its first poll yet'}
-            </span>
-          </div>
-        </div>
-      </div>
+  // The API only takes limit/offset. Up to `max` customers: load them all and search/filter/sort in the browser. Above that: this page's 50 only.
+  const total = first.total ?? first.members?.length ?? 0;
+  const mode = total > max ? 'paged' : 'all';
+  let members = first.members ?? [];
+  try {
+    if (mode === 'all') members = await collect(get, members, total, max);
+    else if (page > 1) members = (await get(PAGE_SIZE, (page - 1) * PAGE_SIZE)).members ?? [];
+  } catch (e) {
+    unstable_rethrow(e);
+    return show({ kind: 'error', message: e instanceof Error ? e.message : 'Could not load attendance.' });
+  }
 
-      {total === 0 ? (
-        <Card>
-          <EmptyState
-            icon={<ClipboardCheck className="h-6 w-6" />}
-            title="No attendance data yet"
-            description="The background worker polls Glofox every 15 minutes. Check back shortly, or connect Glofox for this studio under CRM Integrations."
-          />
-        </Card>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card>
-              <div className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Tracked members</div>
-              <div className="mt-1 text-2xl font-extrabold text-zinc-900 dark:text-zinc-50">{total}</div>
-            </Card>
-            <Card>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Qualifying members</div>
-                <ThresholdSetting studioId={studioId} threshold={qualifyingThreshold} />
-              </div>
-              <div className="mt-1 text-2xl font-extrabold text-zinc-900 dark:text-zinc-50">{qualifyingCount}</div>
-            </Card>
-          </div>
+  const threshold = first.qualifyingThreshold ?? 0;
+  // A page past the end (of the filtered list, in the browser mode) goes to the last real one (page 1 = no ?page=).
+  const last = lastPage(mode === 'all' ? applyView(members, parseView(sp), threshold).length : total);
+  if (page > last) redirect(`${here}${withPage(sp, last)}`);
 
-          <Card>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-200 text-[10px] font-black uppercase tracking-widest text-zinc-400 dark:border-zinc-800">
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Phone</th>
-                    <th className="py-2 pr-4">Email</th>
-                    <th className="py-2 pr-4">Plan</th>
-                    <th className="py-2 pr-4">Plan window</th>
-                    <th className="py-2 pr-4">Classes attended</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((m) => (
-                    <tr key={m.glofoxUserId} className="border-b border-zinc-100 last:border-0 dark:border-zinc-900">
-                      <td className="py-2.5 pr-4 font-semibold text-zinc-800 dark:text-zinc-100">{m.name || m.glofoxUserId}</td>
-                      <td className="py-2.5 pr-4 text-zinc-500 dark:text-zinc-400">{m.phone || '—'}</td>
-                      <td className="py-2.5 pr-4 text-zinc-500 dark:text-zinc-400">{m.email || '—'}</td>
-                      <td className="py-2.5 pr-4 text-zinc-500 dark:text-zinc-400">{m.planName || '—'}</td>
-                      <td className="py-2.5 pr-4 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                        {m.planStart ? (
-                          <>
-                            {formatDate(m.planStart)} &rarr; {m.planEnd ? formatDate(m.planEnd) : 'ongoing'}
-                          </>
-                        ) : (
-                          'lifetime (no active plan)'
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-4 font-bold text-zinc-700 dark:text-zinc-200">
-                        {m.planLimit > 0 ? `${m.classesAttended} of ${m.planLimit}` : m.classesAttended}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination total={total} pageSize={PAGE_SIZE} page={page} />
-          </Card>
-        </>
-      )}
-    </div>
-  );
+  const leads: Record<string, string> = {};
+  for (const m of members) { const id = byGlofoxId.get(m.glofoxUserId); if (id) leads[m.glofoxUserId] = id; }
+
+  return show({
+    kind: 'ready', members, total, threshold, regularCount: first.qualifyingCount ?? 0, lastSyncedAt: first.lastSyncedAt ?? null, mode, leads, connectionKnown: connected === true,
+  });
 }

@@ -23,6 +23,7 @@ import (
 func (h *Handler) BroadcastRoutes(r chi.Router) {
 	r.Post("/broadcasts/import", h.stageBroadcastImport)
 	r.Post("/broadcasts/import/{importId}/confirm", h.confirmBroadcastImport)
+	r.Post("/broadcasts/lists/from-leads", h.createBroadcastListFromLeads)
 	r.Get("/broadcasts/lists", h.listBroadcastLists)
 	r.Get("/broadcasts/lists/{listId}", h.getBroadcastList)
 	r.Delete("/broadcasts/lists/{listId}", h.deleteBroadcastList)
@@ -135,6 +136,41 @@ func (h *Handler) confirmBroadcastImport(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	list, err := h.svc.ConfirmBroadcastImport(r.Context(), studioID, importID, req.Name, req.DefaultCountryCode)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, list)
+}
+
+type createBroadcastListFromLeadsReq struct {
+	Name    string      `json:"name"`
+	LeadIDs []uuid.UUID `json:"leadIds"`
+}
+
+// createBroadcastListFromLeads godoc
+//
+//	@Summary		Create a broadcast list from already-selected leads
+//	@Description	Builds a broadcast list directly from leadIds (e.g. a multi-select on the Leads or Pipeline page) instead of uploading a sheet. Leads with neither a phone nor an email are skipped.
+//	@Tags			Messaging - Broadcasts
+//	@Security		CookieAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			studioId	path		string								true	"Studio ID"
+//	@Param			body		body		createBroadcastListFromLeadsReq	true	"List name and selected lead IDs"
+//	@Success		201			{object}	BroadcastList
+//	@Failure		400			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/messaging/broadcasts/lists/from-leads [post]
+func (h *Handler) createBroadcastListFromLeads(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := studioIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	var req createBroadcastListFromLeadsReq
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	list, err := h.svc.CreateBroadcastListFromLeadIDs(r.Context(), studioID, req.LeadIDs, req.Name)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid", err.Error())
 		return

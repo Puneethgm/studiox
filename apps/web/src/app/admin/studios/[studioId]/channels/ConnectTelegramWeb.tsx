@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Send, CheckCircle2, XCircle, RefreshCw, History, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { api } from '@/lib/api';
@@ -229,11 +228,10 @@ export function ConnectTelegramWeb({
   }, []);
 
   return (
-    <Card
-      id="connect-telegram-web"
-      title="Connect Telegram (QR Code)"
-      subtitle="Link your existing personal or business Telegram account by scanning a QR code — sees your chat history, no bot needed."
-    >
+    <div className="space-y-4">
+      <p className="text-sm text-[color:var(--text-secondary,#6b6862)]">
+        Link your existing personal or business Telegram account by scanning a QR code — sees your chat history, no bot needed.
+      </p>
       <div className="space-y-5">
         {state.status !== 'connected' && (
           <ol className="text-sm text-slate-600 dark:text-slate-400 space-y-1 list-decimal list-inside">
@@ -361,6 +359,6 @@ export function ConnectTelegramWeb({
           </Button>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

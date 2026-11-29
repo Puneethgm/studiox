@@ -1,0 +1,14 @@
+/* The canvas's colours, from the tokens: grey lines and dots, ink for a test's matched path. */
+.tree-canvas {
+  --tree-edge: theme('colors.site.ink / 26%');
+  --tree-lit: theme('colors.site.ink');
+  --tree-dot: theme('colors.site.ink / 13%');
+  --tree-mini: theme('colors.site.ink / 13%');
+}
+.tree-canvas .react-flow__edge-path { stroke: var(--tree-edge); stroke-width: 1.5; }
+.tree-canvas .react-flow__edge.is-lit .react-flow__edge-path { stroke: var(--tree-lit); stroke-width: 2; }
+.tree-canvas .react-flow__edge.is-dim { opacity: 0.4; }
+.tree-canvas .react-flow__minimap { overflow: hidden; border: 1px solid var(--border-default); border-radius: 10px; }
+.tree-canvas .react-flow__minimap-node.is-selected { stroke: var(--tree-lit); stroke-width: 8; }
+/* The cards take focus themselves, so React Flow's own wrapper draws nothing. */
+.tree-canvas .react-flow__node:focus, .tree-canvas .react-flow__node:focus-visible { outline: none; }

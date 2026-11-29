@@ -1,96 +1,77 @@
+import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { fetchPublicCampaign, fetchPublicStudio } from '@/lib/public';
+import { isMockMode } from '@/lib/mock/mockFetch';
+import { brandColor } from '@/lib/brand';
+import { getCampaign, getStudio, isLive } from './data';
 import { LeadForm } from './form';
+import { CampaignPageView } from './view';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-const noiseSvgDataUri =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.38'/%3E%3C/svg%3E";
+type Params = Promise<{ studioSlug: string; campaignSlug: string }>;
 
-export default async function CampaignFormPage({
-  params,
-}: {
-  params: Promise<{ studioSlug: string; campaignSlug: string }>;
-}) {
+const NOT_FOUND_TITLE = `Link not found · ${PRODUCT.name}`;
+
+/** The address this page is being read at: NEXT_PUBLIC_SITE_URL when set, else the request's own host. */
+async function siteOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '');
+  if (configured) return configured;
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3010';
+  const proto = h.get('x-forwarded-proto')?.split(',')[0] ?? (/^(localhost|127\.)/.test(host) ? 'http' : 'https');
+  return `${proto}://${host}`;
+}
+
+const absolute = (origin: string, url: string | undefined) => {
+  if (!url) return undefined;
+  try { return new URL(url, `${origin}/`).toString(); } catch { return undefined; }
+};
+
+// What a shared link shows: the offer, the business, and its photo or logo.
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { studioSlug, campaignSlug } = await params;
-  const [studio, campaign] = await Promise.all([
-    fetchPublicStudio(studioSlug),
-    fetchPublicCampaign(studioSlug, campaignSlug),
-  ]);
-  if (!studio || !campaign) notFound();
+  const [studio, campaign] = await Promise.all([getStudio(studioSlug), getCampaign(studioSlug, campaignSlug)]);
+  if (!studio || !isLive(campaign)) return { title: NOT_FOUND_TITLE, robots: { index: false, follow: false } };
 
-  // Per-studio branding: drive the gradient + accent colors from the studio's
-  // brand_color via inline style on the wrapper. Fully isolated to this route.
-  const brand = studio.brandColor;
+  const origin = await siteOrigin();
+  const title = `${campaign.name} · ${studio.name}`;
+  const description = (campaign.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 160).trim()
+    || `Leave your details and ${studio.name} will get back to you.`;
+  const url = `${origin}/l/${encodeURIComponent(studio.slug)}/${encodeURIComponent(campaign.slug)}`;
+  const image = absolute(origin, studio.bookingHeroImageUrl || studio.logoUrl);
+  const images = image ? [image] : [];
+  return {
+    title,
+    description,
+    openGraph: { type: 'website', title, description, url, images },
+    twitter: { card: image ? 'summary_large_image' : 'summary', title, description, images },
+  };
+}
+
+export default async function CampaignFormPage({ params, searchParams }: { params: Params; searchParams: Promise<{ demo?: string }> }) {
+  const { studioSlug, campaignSlug } = await params;
+  // Demo mode only: ?demo=error shows the error page; ?demo=pale tries a pale brand colour.
+  const demo = isMockMode() ? (await searchParams).demo : undefined;
+  if (demo === 'error') throw new Error('Demo: the API is down');
+
+  // Both at once. When only the campaign is missing, not-found.tsx can still name the business.
+  const [studio, campaign] = await Promise.all([getStudio(studioSlug), getCampaign(studioSlug, campaignSlug)]);
+  if (!studio || !isLive(campaign)) notFound();
+
+  const brand = demo === 'pale' ? '#F8E9AE' : brandColor(studio.brandColor);
+  // The API calls these `fitnessPlans` (and the pick `fitnessPlan`); to the page they are the form's options.
+  const options = campaign.fitnessPlans ?? [];
 
   return (
-    <main
-      className="relative min-h-screen overflow-hidden px-4 py-16 sm:px-6 lg:px-8"
-      style={{
-        backgroundImage: `radial-gradient(circle at 0% 0%, ${brand}18 0%, transparent 40%), radial-gradient(circle at 100% 100%, ${brand}18 0%, transparent 40%), linear-gradient(rgba(238, 240, 245, 0.55), rgba(238, 240, 245, 0.55)), url('/admin-bg-light.png')`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center top',
-        backgroundAttachment: 'fixed',
-        backgroundRepeat: 'no-repeat',
-      }}
-    >
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-60">
-        <div className="absolute -left-[10%] top-[18%] h-[42%] w-[42%] rounded-full blur-[120px]" style={{ background: brand, opacity: 0.1 }} />
-        <div className="absolute -right-[12%] bottom-[10%] h-[42%] w-[42%] rounded-full bg-sky-400/10 blur-[120px]" />
-        <div
-          className="absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage: `url("${noiseSvgDataUri}")`,
-            backgroundRepeat: 'repeat',
-            backgroundSize: '160px 160px',
-          }}
-        />
-      </div>
-      <div className="mx-auto max-w-xl animate-slide-up">
-        <div className="mb-12 text-center">
-          <div
-            className="mx-auto mb-6 grid h-20 w-20 place-items-center overflow-hidden rounded-3xl text-2xl font-black text-white shadow-2xl ring-8 ring-white dark:ring-slate-900"
-            style={{ background: brand }}
-          >
-            {studio.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={studio.logoUrl} alt={studio.name} className="h-20 w-20 object-cover" />
-            ) : (
-              studio.name.slice(0, 2).toUpperCase()
-            )}
-          </div>
-          <div className="inline-block rounded-full bg-slate-100 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-            {studio.name}
-          </div>
-          <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
-            {campaign.name}
-          </h1>
-          {campaign.description && (
-            <p className="mx-auto mt-4 max-w-md text-lg leading-relaxed text-slate-600 dark:text-slate-400">
-              {campaign.description}
-            </p>
-          )}
-        </div>
-
-        <Card 
-          title={<span className="text-lg font-bold">Registration</span>} 
-          subtitle="Complete the form below to get started."
-          elevated 
-          className="overflow-hidden border-none shadow-2xl shadow-slate-200/50 dark:shadow-none"
-        >
-          <LeadForm
-            studioSlug={studio.slug}
-            campaignSlug={campaign.slug}
-            fitnessPlans={campaign.fitnessPlans}
-            brandColor={brand}
-          />
-        </Card>
-
-        <div className="mt-8 flex items-center justify-center gap-2 text-xs font-medium text-slate-400">
-          <img src="/logo.png" alt="1herosocial.ai Logo" className="h-4 w-4 object-contain rounded-md" />
-          <span>Powered by 1herosocial.ai</span>
-        </div>
-      </div>
-    </main>
+    <CampaignPageView
+      brand={brand}
+      name={studio.name}
+      logoUrl={studio.logoUrl}
+      heroImageUrl={studio.bookingHeroImageUrl}
+      heroVideoUrl={studio.bookingHeroVideoUrl}
+      campaignName={campaign.name}
+      description={campaign.description}
+      form={<LeadForm studioSlug={studio.slug} campaignSlug={campaign.slug} options={options} brandColor={brand} businessName={studio.name} />}
+    />
   );
 }

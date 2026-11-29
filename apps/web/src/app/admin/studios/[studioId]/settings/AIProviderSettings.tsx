@@ -10,7 +10,7 @@ import { MistralMark } from '@/components/ai-provider-icons';
 import { getMistralKeyStatus, testMistralKey, type MistralKeyStatus } from './ai-actions';
 
 // Groq/Gemini/Claude (the chat-reply providers) moved to a centralized,
-// superadmin-only page — see admin/settings/AIProviderPlatformSettings.tsx.
+// superadmin-only page — see admin/settings/ai-providers/.
 // Mistral is the one AI provider still configured per-studio, since it's
 // only used for Knowledge Base image OCR, not the chat-reply waterfall.
 export function AIProviderSettings({ studioId }: { studioId: string }) {

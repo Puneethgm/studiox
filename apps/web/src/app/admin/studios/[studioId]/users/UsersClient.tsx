@@ -1,320 +1,171 @@
 'use client';
 
-import { useState } from 'react';
-import { Plus, Users as UsersIcon, UserX, Loader2, Power } from 'lucide-react';
+// A business's team in one table card: search (name, email, username) and a status filter on top, 25 per page below. The page holds the
+// whole team and filters in the browser; the filters and page live in the URL (?q=&status=&page=). Per teammate, the ⋯ menu turns sign-in
+// off or on (off asks first; on is immediate) and removes them (asks first). Every result is a toast; nothing uses alert or confirm.
+// The list comes from the server page and the writes are Server Actions that revalidate it, so what a write changes is what shows next.
+
+import { Plus, Power, Search, UserX, Users as UsersIcon } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { setParams, useSearchText } from '@/app/admin/campaigns/parts';
+import { HeaderActions } from '@/components/HeaderActions';
+import { SiteIcon } from '@/components/site/SiteIcon';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { Dialog, DialogHeader } from '@/components/ui/Dialog';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Input } from '@/components/ui/Input';
+import { TextField } from '@/components/ui/Field';
+import type { MenuItem } from '@/components/ui/Menu';
+import { Pagination } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
-import { Label, FieldError } from '@/components/ui/Label';
-import { Badge } from '@/components/ui/Badge';
-import { cn } from '@/lib/cn';
-import { formatDate } from '@/lib/datetime';
-import type { StudioRole, StudioUser } from '@/lib/types';
-import { createStudioUser, deactivateStudioUser, setUserActive } from './actions';
+import { Tooltip } from '@/components/ui/Tooltip';
+import { toast } from '@/components/ui/toast';
+import type { Permission, StudioRole, StudioUser } from '@/lib/types';
+import { deactivateStudioUser, setUserActive } from './actions';
+import { AddTeammateDialog } from './AddTeammateDialog';
+import {
+  PAGE_SIZE, STATUS_OPTIONS, applyFilters, callName, canRemove, canToggleSignIn, countLabel, lastPage, pageOf, parseFilters, parsePage, removeBlock, summarize, turnOffBlock,
+  type StatusFilter,
+} from './data';
+import { TeamHeader, TeamRow } from './TeamRows';
 
-const emptyForm = { username: '', firstName: '', lastName: '', email: '', roleId: '' };
+export function UsersClient({ studioId, users, roles, permissions, meId }: { studioId: string; users: StudioUser[]; roles: StudioRole[]; permissions: Permission[]; meId: string | null }) {
+  const sp = useSearchParams();
+  const f = useMemo(() => parseFilters((k) => sp.get(k)), [sp]);
+  const [text, setText] = useSearchText(f.q); // debounced → ?q=
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
 
-// Same look/behavior as admin/studios/StudioStatusToggle and the Roles
-// tab's RoleStatusToggle — a reversible switch, distinct from the
-// permanent "Deactivate" button below. An inactive user simply can't log
-// in (checked at login time) until switched back.
-function UserStatusToggle({
-  studioId,
-  userId,
-  userLabel,
-  initialActive,
-}: {
-  studioId: string;
-  userId: string;
-  userLabel: string;
-  initialActive: boolean;
-}) {
-  const [active, setActive] = useState(initialActive);
-  const [loading, setLoading] = useState(false);
+  const noRoles = roles.length === 0;
+  const sum = useMemo(() => summarize(users), [users]);
+  const filtered = useMemo(() => applyFilters(users, f), [users, f]);
+  const requested = parsePage(sp.get('page'));
+  const page = Math.min(requested, lastPage(filtered.length));
+  const rows = pageOf(filtered, page);
+  const filtering = f.status !== 'all' || f.q !== '';
+  const onlyYou = !!meId && users.length > 0 && users.every((u) => u.id === meId);
 
-  async function handleToggle() {
-    if (loading) return;
-    setLoading(true);
-    const next = !active;
-    const res = await setUserActive(studioId, userId, next);
-    setLoading(false);
-    if (!res.ok) {
-      alert(res.error);
-      return;
+  // An out-of-range page (a bad link, or the last row of the last page was just removed) goes to the last real one.
+  useEffect(() => { if (page !== requested) setParams({ page: page > 1 ? String(page) : null }, true); }, [page, requested]);
+
+  function clearFilters() { setText(''); setParams({ status: null, q: null }); }
+
+  /** Runs one write for one teammate: one at a time per teammate, a toast for the result, and never an unhandled failure. */
+  async function run(u: StudioUser, write: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string, failed: string) {
+    if (busy.has(u.id)) return;
+    setBusy((s) => new Set(s).add(u.id));
+    try {
+      const r = await write();
+      if (r.ok) toast(done); else toast(r.error, 'error');
+    } catch {
+      toast(failed, 'error');
+    } finally {
+      setBusy((s) => { const n = new Set(s); n.delete(u.id); return n; });
     }
-    setActive(next);
   }
 
-  return (
-    <button
-      type="button"
-      onClick={handleToggle}
-      disabled={loading}
-      className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-        active ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700',
-      )}
-      role="switch"
-      aria-checked={active}
-      title={active ? `Deactivate ${userLabel}` : `Activate ${userLabel}`}
-    >
-      <span
-        className={cn(
-          'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out',
-          active ? 'translate-x-5' : 'translate-x-0.5',
-        )}
-      >
-        {loading ? (
-          <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-        ) : (
-          <Power className={cn('h-2.5 w-2.5', active ? 'text-emerald-600' : 'text-zinc-400')} />
-        )}
-      </span>
-    </button>
+  async function turnOff(u: StudioUser) {
+    const name = callName(u);
+    if (!(await confirmDialog({
+      title: `Turn off sign-in for ${name}?`, message: 'They won’t be able to sign in until you turn it back on. Nothing is deleted.',
+      confirmLabel: 'Turn off sign-in', icon: Power,
+    }))) return;
+    await run(u, () => setUserActive(studioId, u.id, false), `Sign-in turned off for ${name}`, 'Couldn’t turn sign-in off. Try again.');
+  }
+  const turnOn = (u: StudioUser) => run(u, () => setUserActive(studioId, u.id, true), 'Sign-in turned on', 'Couldn’t turn sign-in on. Try again.');
+  async function remove(u: StudioUser) {
+    const name = callName(u);
+    if (!(await confirmDialog({
+      title: `Remove ${name} from the team?`, message: 'This can’t be undone. Their past activity stays.',
+      confirmLabel: 'Remove from team', tone: 'danger', destructive: true, icon: UserX,
+    }))) return;
+    await run(u, () => deactivateStudioUser(studioId, u.id), `${name} removed`, 'Couldn’t remove the teammate. Try again.');
+  }
+
+  /** The ⋯ menu for one row. Turning sign-in off is refused for yourself and for the last active admin; removing is hidden for admins. */
+  function menuFor(u: StudioUser): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (canToggleSignIn(u)) {
+      const block = u.active ? turnOffBlock(u, users, meId) : null;
+      items.push(u.active
+        ? { key: 'off', label: 'Turn off sign-in', icon: <Power />, disabled: !!block, title: block ?? undefined, onSelect: () => void turnOff(u) }
+        : { key: 'on', label: 'Turn on sign-in', icon: <Power />, onSelect: () => void turnOn(u) });
+    }
+    // Your own row shows "Remove from team" disabled (with the reason) even though it's an admin row; other admins' rows don't offer it.
+    const own = removeBlock(u, meId);
+    if (canRemove(u) || own) {
+      if (items.length) items.push({ key: 'sep', separator: true });
+      items.push({ key: 'remove', label: 'Remove from team', icon: <UserX />, tone: 'danger', disabled: !!own, title: own ?? undefined, onSelect: () => void remove(u) });
+    }
+    return items;
+  }
+
+  const add = (
+    <Button aria-label="Add teammate" disabled={noRoles} leftIcon={<Plus className="h-[18px] w-[18px]" />} className="px-2.5 sm:px-4" onClick={() => setAdding(true)}>
+      <span className="hidden sm:inline">Add teammate</span>
+    </Button>
   );
-}
-
-export function UsersClient({
-  studioId,
-  users,
-  roles,
-}: {
-  studioId: string;
-  users: StudioUser[];
-  roles: StudioRole[];
-}) {
-  const [creating, setCreating] = useState(false);
-  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-          {users.length} teammate{users.length === 1 ? '' : 's'}
-        </h2>
-        <Button
-          size="sm"
-          onClick={() => setCreating(true)}
-          leftIcon={<Plus className="h-4 w-4" />}
-          disabled={roles.length === 0}
-          title={roles.length === 0 ? 'Create a role first' : undefined}
-        >
-          Add teammate
-        </Button>
+    <div className="space-y-6 pb-4">
+      <HeaderActions>
+        {noRoles ? <Tooltip label="Create a role first"><span className="inline-flex">{add}</span></Tooltip> : add}
+      </HeaderActions>
+
+      <div className="space-y-1 px-2 pt-6">
+        <p className="text-[14px] leading-5 text-site-ink/60">Add teammates and give each one a role. They get a welcome email with a temporary password, then set their own the first time they sign in.</p>
+        {noRoles && (
+          <p className="text-[14px] leading-5">
+            <Link href={`/admin/studios/${studioId}/roles`} className="rounded text-site-ink/60 underline underline-offset-2 outline-none hover:text-site-ink2 focus-visible:ring-2 focus-visible:ring-site-ink/30">
+              Create a role first. Roles decide what a teammate can see.
+            </Link>
+          </p>
+        )}
+        {users.length > 0 && <p className="text-[15px] leading-6 text-site-ink/70">{countLabel(sum.total)} · {sum.active.toLocaleString('en-US')} active</p>}
       </div>
 
-      {roles.length === 0 && (
-        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
-          Create a role on the Roles tab before adding teammates.
-        </p>
-      )}
+      <Card noPadding>
+        {users.length === 0 ? (
+          <EmptyState
+            icon={<SiteIcon icon={UsersIcon} className="h-9 w-9 dark:text-zinc-100" />}
+            title="You’re the only one here."
+            description="Add a teammate to share the work."
+            action={noRoles ? undefined : <Button onClick={() => setAdding(true)} leftIcon={<Plus className="h-4 w-4" />}>Add teammate</Button>}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2.5 p-4">
+              <TextField
+                type="search" aria-label="Search teammates" placeholder="Search name, email or username" fieldSize="lg"
+                shellClassName="w-full text-[15px] sm:w-[320px]" prefix={<Search className="ml-3.5 h-4 w-4 shrink-0 text-site-ink/45" aria-hidden="true" />}
+                value={text} onChange={(e) => setText(e.target.value)}
+              />
+              <Select aria-label="Status" fieldSize="lg" className="w-auto min-w-[216px] text-[15px] font-medium max-sm:w-full" value={f.status} onChange={(e) => setParams({ status: e.target.value === 'all' ? null : (e.target.value as StatusFilter) })}>
+                {STATUS_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </Select>
+              {filtering && <Button variant="ghost" onClick={clearFilters}>Clear filters</Button>}
+            </div>
 
-      <Dialog open={creating} onClose={() => setCreating(false)} widthClassName="max-w-xl">
-        <DialogHeader icon={<UsersIcon className="h-5 w-5 text-brand-500" />} title="New teammate" onClose={() => setCreating(false)} />
-        <CreateUserForm studioId={studioId} roles={roles} onDone={() => setCreating(false)} />
-      </Dialog>
-
-      {users.length === 0 && !creating && (
-        <EmptyState
-          icon={<UsersIcon className="h-6 w-6" />}
-          title="No teammates yet"
-          description="Add a teammate to give them their own login, scoped to what their role allows."
-        />
-      )}
-
-      {users.length > 0 && (
-        <Card noPadding>
-          <div className="overflow-x-auto">
-            <table className="min-w-[720px] w-full text-sm">
-              <thead className="border-b border-zinc-200 text-left text-xs font-bold uppercase tracking-wide text-zinc-400 dark:border-zinc-800">
-                <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Added</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {u.firstName || u.lastName ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() : '—'}
-                      </div>
-                      {u.username && <div className="text-xs text-zinc-500 dark:text-zinc-400">@{u.username}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">{u.email}</td>
-                    <td className="px-4 py-3">
-                      {u.role === 'studio_admin' ? (
-                        <Badge tone="brand">Studio Admin</Badge>
-                      ) : (
-                        <Badge tone="neutral">{u.roleName ?? '—'}</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {!u.active ? (
-                        <Badge tone="neutral">Inactive</Badge>
-                      ) : u.mustResetPassword ? (
-                        <Badge tone="warning">Awaiting password reset</Badge>
-                      ) : (
-                        <Badge tone="success">Active</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{formatDate(u.createdAt)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-3">
-                        <UserStatusToggle
-                          studioId={studioId}
-                          userId={u.id}
-                          userLabel={u.email}
-                          initialActive={u.active}
-                        />
-                        {u.role !== 'studio_admin' && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={deactivatingId === u.id}
-                            leftIcon={<UserX className="h-3.5 w-3.5" />}
-                            onClick={async () => {
-                              if (!confirm(`Delete ${u.email}? This can't be undone.`)) return;
-                              setDeactivatingId(u.id);
-                              const res = await deactivateStudioUser(studioId, u.id);
-                              setDeactivatingId(null);
-                              if (!res.ok) alert(res.error);
-                            }}
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-function CreateUserForm({
-  studioId,
-  roles,
-  onDone,
-}: {
-  studioId: string;
-  roles: StudioRole[];
-  onDone: () => void;
-}) {
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setErrors({});
-    const errs: Record<string, string> = {};
-    if (!form.username.trim()) errs.username = 'required';
-    if (!form.firstName.trim()) errs.firstName = 'required';
-    if (!form.lastName.trim()) errs.lastName = 'required';
-    if (!form.email.trim()) errs.email = 'required';
-    if (!form.roleId) errs.roleId = 'required';
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      return;
-    }
-    setSaving(true);
-    try {
-      const res = await createStudioUser(studioId, form);
-      if (!res.ok) {
-        setErrors(res.details ?? { _: res.error });
-        return;
-      }
-      onDone();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const selectedRole = roles.find((r) => r.id === form.roleId) ?? null;
-
-  return (
-      <form onSubmit={onSubmit} className="max-h-[calc(92vh-64px)] space-y-4 overflow-y-auto px-5 py-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <Label>First name</Label>
-            <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} invalid={!!errors.firstName} />
-            <FieldError message={errors.firstName} />
-          </div>
-          <div>
-            <Label>Last name</Label>
-            <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} invalid={!!errors.lastName} />
-            <FieldError message={errors.lastName} />
-          </div>
-          <div>
-            <Label>Username</Label>
-            <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="e.g. jsmith" invalid={!!errors.username} />
-            <FieldError message={errors.username} />
-          </div>
-          <div>
-            <Label>Email</Label>
-            <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} invalid={!!errors.email} />
-            <FieldError message={errors.email} />
-          </div>
-          <div>
-            <Label>Role</Label>
-            <Select value={form.roleId} onChange={(e) => setForm((f) => ({ ...f, roleId: e.target.value }))} invalid={!!errors.roleId}>
-              <option value="">Select a role…</option>
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}{r.active ? '' : ' (inactive)'}</option>
-              ))}
-            </Select>
-            <FieldError message={errors.roleId} />
-          </div>
-        </div>
-
-        {selectedRole && (
-          <div>
-            <Label>Access this role grants</Label>
-            {!selectedRole.active && (
-              <p className="mb-1.5 text-xs text-amber-600 dark:text-amber-400">
-                This role is currently inactive — the teammate won&rsquo;t be able to log in until it&rsquo;s reactivated.
-              </p>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {selectedRole.permissionKeys.length === 0 ? (
-                <Badge tone="neutral">No access granted</Badge>
-              ) : (
-                selectedRole.permissionKeys.map((key) => (
-                  <Badge key={key} tone="brand">
-                    {key.split('-').map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ')}
-                  </Badge>
-                ))
+            <div role="table" aria-label="Team" aria-rowcount={filtered.length + 1} className="border-t border-[var(--border-default)]">
+              <TeamHeader />
+              <div role="rowgroup">
+                {rows.length === 0 ? (
+                  <EmptyState title="No teammates match these filters." description="Try a different search or status." action={<Button variant="secondary" onClick={clearFilters}>Clear filters</Button>} />
+                ) : rows.map((u) => <TeamRow key={u.id} u={u} isYou={!!meId && u.id === meId} items={menuFor(u)} busy={busy.has(u.id)} />)}
+              </div>
+              {onlyYou && !filtering && (
+                <p className="border-t border-[var(--border-default)] px-4 py-8 text-center text-[15px] text-site-ink/60">You’re the only one here. Add a teammate to share the work.</p>
               )}
             </div>
-          </div>
+
+            {rows.length > 0 && <div className="border-t border-[var(--border-default)] px-4 pb-4"><Pagination large total={filtered.length} pageSize={PAGE_SIZE} page={page} /></div>}
+          </>
         )}
+      </Card>
 
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          They&rsquo;ll be able to log in with this email and a default password, and will be asked to set
-          their own password immediately.
-        </p>
-
-        {errors._ && <FieldError message={errors._} />}
-
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
-          <Button type="submit" disabled={saving} suppressHydrationWarning>
-            {saving ? 'Adding…' : 'Add teammate'}
-          </Button>
-        </div>
-      </form>
+      {adding && <AddTeammateDialog studioId={studioId} roles={roles} permissions={permissions} onClose={() => setAdding(false)} />}
+    </div>
   );
 }

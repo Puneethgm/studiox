@@ -22,11 +22,12 @@ const (
 	KindTelegram        ChannelKind = "telegram"
 	KindTelegramMTProto ChannelKind = "telegram_mtproto" // QR-linked via tg-web/teleproto (no bot needed)
 	KindEmailSMTP       ChannelKind = "email_smtp"       // studio's own outbound-email account; outbound-only, no inbox
+	KindLine            ChannelKind = "line"
 )
 
 func (k ChannelKind) Valid() bool {
 	switch k {
-	case KindWhatsAppMeta, KindWhatsAppWeb, KindInstagramMeta, KindMessengerMeta, KindXDM, KindSMS, KindGoogleAds, KindTelegram, KindTelegramMTProto, KindEmailSMTP:
+	case KindWhatsAppMeta, KindWhatsAppWeb, KindInstagramMeta, KindMessengerMeta, KindXDM, KindSMS, KindGoogleAds, KindTelegram, KindTelegramMTProto, KindEmailSMTP, KindLine:
 		return true
 	}
 	return false
@@ -43,6 +44,7 @@ const (
 	IdentityFBPSID         IdentityKind = "fb_psid"
 	IdentityXID            IdentityKind = "x_id"
 	IdentityTelegramChatID IdentityKind = "telegram_chat_id"
+	IdentityLineUserID     IdentityKind = "line_user_id"
 )
 
 type ContactIdentity struct {
