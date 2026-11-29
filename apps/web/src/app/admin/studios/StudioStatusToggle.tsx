@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Power } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
@@ -65,30 +65,23 @@ export function StudioStatusToggle({
     }
   };
 
+  // Doubles as the status badge — no separate switch control, per the
+  // request to drop the extra toggle next to it; clicking the badge itself
+  // is the toggle.
   return (
     <button
       onClick={handleToggle}
       disabled={isLoading}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
-        active ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700"
+        'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+        active ? 'bg-emerald-500 text-white' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
       )}
       role="switch"
       aria-checked={active}
-      title={active ? "Deactivate Studio" : "Activate Studio"}
+      title={active ? 'Click to deactivate this studio' : 'Click to activate this studio'}
     >
-      <span
-        className={cn(
-          "pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out",
-          active ? "translate-x-5" : "translate-x-0.5"
-        )}
-      >
-        {isLoading ? (
-          <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-        ) : (
-          <Power className={cn("h-2.5 w-2.5", active ? "text-emerald-600" : "text-zinc-400")} />
-        )}
-      </span>
+      {isLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+      {active ? 'Active' : 'Inactive'}
     </button>
   );
 }

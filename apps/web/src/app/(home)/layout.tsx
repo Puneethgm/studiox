@@ -1,18 +1,19 @@
 import type { Metadata } from 'next';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
 export const metadata: Metadata = {
-  title: '1herosocial.ai — AI Marketing & Operations for Multi-Studio Gyms',
-  description: 'Centralize lead pipelines, automate cross-channel messaging, manage member billing, and deploy AI-powered replies across all your fitness studio locations from one dashboard.',
+  title: `${PRODUCT.name} — One inbox and AI agents for every customer conversation`,
+  description: 'Bring Instagram, WhatsApp, Facebook and TikTok into one inbox, with AI agents that reply in seconds, pipelines, campaigns and payments for any business that talks to customers.',
   keywords: [
-    'gym software',
-    'fitness studio management',
-    'multi-location gym software',
-    'AI lead management',
-    'gym CRM',
-    'WhatsApp auto-reply gym',
+    PRODUCT.name,
+    'unified inbox',
+    'AI customer messaging',
+    'WhatsApp business inbox',
     'Instagram DM management',
-    'lead pipeline fitness',
-    'gym marketing automation'
+    'AI agents for business',
+    'lead pipeline',
+    'social media management',
+    'multi-location business software',
   ],
   other: {
     'facebook-domain-verification': 'i6qlqq1nelqkbdu4y9udtaysxj29oc',

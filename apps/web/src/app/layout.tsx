@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import './globals.css';
+import { geist, newsreader } from '@/components/site/fonts';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
 export const metadata: Metadata = {
-  title: '1herosocial.ai — Multi-Studio Gym Marketing & AI Operations',
+  title: `${PRODUCT.name} — Multi-Studio Gym Marketing & AI Operations`,
   description: 'Automate lead streams, cross-channel messaging, member billing, and instant AI replies for fitness studios and gyms. Manage all your locations from a single dashboard.',
   keywords: [
-    '1herosocial',
-    '1herosocial.ai',
+    PRODUCT.name,
+    PRODUCT.domain,
     'studio operations',
     'fitness studio software',
     'gym marketing automation',
@@ -17,59 +19,36 @@ export const metadata: Metadata = {
     'gym owner CRM'
   ],
   icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/logo.png',
+    icon: PRODUCT.favicon,
+    shortcut: PRODUCT.favicon,
+    apple: PRODUCT.appleIcon,
   },
   openGraph: {
-    title: '1herosocial.ai — Multi-Studio Gym Marketing & AI Operations',
+    title: `${PRODUCT.name} — Multi-Studio Gym Marketing & AI Operations`,
     description: 'Automate lead streams, cross-channel messaging, member billing, and instant AI replies for fitness studios.',
-    url: 'https://1herosocial.ai',
-    siteName: '1herosocial.ai',
+    url: `https://${PRODUCT.domain}`,
+    siteName: PRODUCT.domain,
     locale: 'en_US',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: '1herosocial.ai — Gym Marketing & AI Operations',
+    title: `${PRODUCT.name} — Gym Marketing & AI Operations`,
     description: 'Automate lead streams, cross-channel messaging, member billing, and instant AI replies.',
   },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // The nonce src/middleware.ts put on every request (platform-
-  // security-hardening task 8.1) — this is the one inline script in
-  // the root layout, so it needs the nonce attribute now that
-  // script-src no longer carries 'unsafe-inline' in production.
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // Reading the request keeps every page rendered per request, so
+  // src/middleware.ts's per-request CSP nonce (platform-security-hardening
+  // task 8.1) stays available to any page that renders its own inline
+  // script. Nothing in this layout needs it directly anymore — the old
+  // dark/glass FOUC script is gone now that the app is white-only (ported
+  // design, see ThemeProvider.tsx) — but don't remove this line.
+  await headers();
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script
-          nonce={nonce}
-          // Browsers hide a script's `nonce` attribute from DOM reads once
-          // it's inserted (CSP spec — stops XSS from reading it back out),
-          // so React's hydration check sees nonce="" and falsely reports a
-          // mismatch against the real value that was actually rendered.
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html: `
-              try {
-                if (window.location.pathname.startsWith('/admin')) {
-                  if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                    document.documentElement.classList.add('dark');
-                  } else {
-                    document.documentElement.classList.remove('dark');
-                  }
-                } else {
-                  document.documentElement.classList.remove('dark');
-                }
-              } catch (_) {}
-            `,
-          }}
-        />
-      </head>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100" suppressHydrationWarning>
+    <html lang="en" className={`${geist.variable} ${newsreader.variable}`} suppressHydrationWarning>
+      <body className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] antialiased" suppressHydrationWarning>
         {children}
       </body>
     </html>

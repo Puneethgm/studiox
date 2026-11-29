@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 const (
@@ -36,19 +38,30 @@ const (
 // worker (worker.go) actually delivers, retries, and daily-limit-enforces
 // exactly as it already does for every other automation message.
 type BroadcastWorker struct {
-	svc  *Service
-	repo *Repo
-	log  *slog.Logger
+	svc     *Service
+	repo    *Repo
+	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func NewBroadcastWorker(svc *Service, repo *Repo, log *slog.Logger) *BroadcastWorker {
-	return &BroadcastWorker{svc: svc, repo: repo, log: log}
+func NewBroadcastWorker(svc *Service, repo *Repo, log *slog.Logger, elector *leaderlock.Elector) *BroadcastWorker {
+	return &BroadcastWorker{svc: svc, repo: repo, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances would each enqueue
+// the same broadcast recipients.
+func (w *BroadcastWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "broadcast_worker") {
+		w.tick(ctx)
+	}
 }
 
 func (w *BroadcastWorker) Run(ctx context.Context) {
 	w.log.Info("Broadcast worker started", "component", "broadcast_worker", "poll_interval", broadcastPollInterval)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(broadcastPollInterval)
 	defer t.Stop()
@@ -58,7 +71,7 @@ func (w *BroadcastWorker) Run(ctx context.Context) {
 			w.log.Info("Broadcast worker stopping", "component", "broadcast_worker")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
 	}
 }

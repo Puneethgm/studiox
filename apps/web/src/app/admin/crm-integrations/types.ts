@@ -40,13 +40,14 @@ export type OperationKey =
   | 'get_member'
   | 'list_bookings';
 
+// Display labels only: the keys are the API's and never change.
 export const OPERATION_CATALOG: { key: OperationKey; label: string; description: string }[] = [
-  { key: 'create_lead', label: 'Create lead', description: 'Register a new prospect in the CRM.' },
-  { key: 'register_user', label: 'Register user', description: 'Create a full member record with login credentials.' },
-  { key: 'purchase_membership', label: 'Purchase membership', description: 'Charge a member for a trial or membership plan.' },
-  { key: 'find_membership_plan', label: 'Find membership plan', description: 'Look up a plan by price.' },
-  { key: 'get_member', label: 'Get member', description: "Fetch one member's profile by CRM user id." },
-  { key: 'list_bookings', label: 'List bookings', description: 'Read a location’s class/session bookings.' },
+  { key: 'create_lead', label: 'Create lead', description: 'Register a new prospect' },
+  { key: 'register_user', label: 'Create customer account', description: 'Create a customer record with a login' },
+  { key: 'purchase_membership', label: 'Charge for a plan', description: 'Charge a customer for a plan' },
+  { key: 'find_membership_plan', label: 'Find a plan by price', description: 'Look up a plan by its price' },
+  { key: 'get_member', label: 'Get a customer', description: "Fetch one customer's profile" },
+  { key: 'list_bookings', label: 'List bookings', description: "Read a location's bookings" },
 ];
 
 export interface CrmOperation {
@@ -64,7 +65,7 @@ export interface CrmOperation {
 
 export interface CrmConnection {
   id: string;
-  studioId: string;
+  studioId: string; // the API still says "studio"; the UI says "business"
   crmProviderId: string;
   status: 'active' | 'disconnected';
   connectedAt: string;
@@ -88,3 +89,19 @@ export const LLM_MODELS: Record<LlmProviderName, string[]> = {
 };
 
 export const CRM_DOC_PARSING_PURPOSE = 'crm_doc_parsing';
+
+export const LLM_PROVIDER_LABELS: Record<LlmProviderName, string> = { claude: 'Claude', gemini: 'Gemini', groq: 'Groq' };
+
+export const AUTH_LABELS: Record<AuthType, string> = {
+  bearer: 'Bearer token',
+  api_key: 'API key',
+  basic: 'Username and password',
+  token_exchange: 'Login for a token',
+};
+
+/** What the connection check says about one business. `failed` is "couldn't check", never "not connected". */
+export type ConnState =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'none' }
+  | { kind: 'connected'; crmProviderId: string; connectedAt?: string };

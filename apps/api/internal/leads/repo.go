@@ -357,14 +357,14 @@ func (r *Repo) CreateLeadWithOutbox(ctx context.Context, l *Lead, destination st
 		INSERT INTO leads (studio_id, campaign_id, name, first_name, last_name, email, phone, fitness_plan,
 		                   goals, source, status, currency, notes, contact_made, hot_lead, trial_purchased, auto_contact_stage,
 		                   assigned_to, trial_attended, member_sold, monthly_fee, offer, further_notes, referrer, user_agent, ip_address,
-		                   glofox_member_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+		                   glofox_member_id, date_of_birth)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
 		RETURNING id, status, contact_attempts, last_contacted_at, contact_made, hot_lead, trial_purchased, auto_contact_stage,
 		          assigned_to, trial_attended, member_sold, monthly_fee, currency, offer, further_notes, created_at, updated_at
 	`, l.StudioID, l.CampaignID, l.Name, l.FirstName, l.LastName, l.Email, l.Phone, l.FitnessPlan,
 		l.Goals, l.Source, l.Status, l.Currency, l.Notes, l.ContactMade, l.HotLead, l.TrialPurchased, l.AutoContactStage,
 		l.AssignedTo, l.TrialAttended, l.MemberSold, l.MonthlyFee, l.Offer, l.FurtherNotes, l.Referrer, l.UserAgent, ipText(l.IPAddress),
-		l.GlofoxMemberID)
+		l.GlofoxMemberID, l.DateOfBirth)
 	if err := row.Scan(&l.ID, &l.Status, &l.ContactAttempts, &l.LastContactedAt, &l.ContactMade, &l.HotLead, &l.TrialPurchased, &l.AutoContactStage,
 		&l.AssignedTo, &l.TrialAttended, &l.MemberSold, &l.MonthlyFee, &l.Currency, &l.Offer, &l.FurtherNotes, &l.CreatedAt, &l.UpdatedAt); err != nil {
 		return fmt.Errorf("insert lead: %w", err)
@@ -839,6 +839,37 @@ func (r *Repo) SaveTrialCheckoutDetails(ctx context.Context, id uuid.UUID, fullN
 type LeadStats struct {
 	Total    int                `json:"total"`
 	ByStatus map[LeadStatus]int `json:"byStatus"`
+	Trend    LeadStatsTrend     `json:"trend"`
+}
+
+// LeadStatsTrend is a period-over-period comparison (last 30 days vs the
+// 30 days before that) backing the Business Overview stat cards' trend
+// badges — see AppShell... no, DashboardClient.tsx's StatCard `trend` prop.
+// Approximated from created_at (there's no lead-status-history table), so
+// "TrialBookings"/"ActiveMembers" really mean "leads created in that window
+// that are *currently* at that status", not "transitioned to that status
+// in that window" — close enough for a directional trend arrow, not exact.
+type LeadStatsTrend struct {
+	TotalLeads    TrendPoint `json:"totalLeads"`
+	NewLeads      TrendPoint `json:"newLeads"`
+	TrialBookings TrendPoint `json:"trialBookings"`
+	ActiveMembers TrendPoint `json:"activeMembers"`
+}
+
+type TrendPoint struct {
+	Current   int     `json:"current"`
+	Previous  int     `json:"previous"`
+	PctChange float64 `json:"pctChange"`
+}
+
+func newTrendPoint(current, previous int) TrendPoint {
+	pct := 0.0
+	if previous > 0 {
+		pct = (float64(current-previous) / float64(previous)) * 100
+	} else if current > 0 {
+		pct = 100
+	}
+	return TrendPoint{Current: current, Previous: previous, PctChange: pct}
 }
 
 func (r *Repo) Stats(ctx context.Context, studioID uuid.UUID) (*LeadStats, error) {
@@ -874,7 +905,66 @@ func (r *Repo) Stats(ctx context.Context, studioID uuid.UUID) (*LeadStats, error
 		out.ByStatus[LeadStatus(status)] = count
 		out.Total += count
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	trend, err := r.statsTrend(ctx, studioID)
+	if err != nil {
+		return nil, fmt.Errorf("stats trend: %w", err)
+	}
+	out.Trend = *trend
+	return out, nil
+}
+
+// statsTrend compares leads created in the last 30 days against the 30
+// days before that, for the four counts the Business Overview stat cards
+// show a trend badge for. One query per window (not a single GROUP BY, so
+// each window's missing statuses still come back as explicit zeros).
+func (r *Repo) statsTrend(ctx context.Context, studioID uuid.UUID) (*LeadStatsTrend, error) {
+	countIn := func(ctx context.Context, since, until time.Time, status *LeadStatus) (int, error) {
+		var count int
+		var err error
+		switch {
+		case studioID == uuid.Nil && status == nil:
+			err = r.readPool.QueryRow(ctx, `SELECT COUNT(*) FROM leads WHERE created_at >= $1 AND created_at < $2`, since, until).Scan(&count)
+		case studioID == uuid.Nil:
+			err = r.readPool.QueryRow(ctx, `SELECT COUNT(*) FROM leads WHERE created_at >= $1 AND created_at < $2 AND status = $3`, since, until, *status).Scan(&count)
+		case status == nil:
+			err = r.readPool.QueryRow(ctx, `SELECT COUNT(*) FROM leads WHERE studio_id = $1 AND created_at >= $2 AND created_at < $3`, studioID, since, until).Scan(&count)
+		default:
+			err = r.readPool.QueryRow(ctx, `SELECT COUNT(*) FROM leads WHERE studio_id = $1 AND created_at >= $2 AND created_at < $3 AND status = $4`, studioID, since, until, *status).Scan(&count)
+		}
+		return count, err
+	}
+
+	now := time.Now()
+	currentStart, prevStart, prevEnd := now.AddDate(0, 0, -30), now.AddDate(0, 0, -60), now.AddDate(0, 0, -30)
+
+	newStatus, trialStatus, memberStatus := StatusNew, StatusTrialBooked, StatusMember
+	trend := &LeadStatsTrend{}
+	specs := []struct {
+		status *LeadStatus
+		target *TrendPoint
+	}{
+		{nil, &trend.TotalLeads},
+		{&newStatus, &trend.NewLeads},
+		{&trialStatus, &trend.TrialBookings},
+		{&memberStatus, &trend.ActiveMembers},
+	}
+
+	for _, spec := range specs {
+		current, err := countIn(ctx, currentStart, now, spec.status)
+		if err != nil {
+			return nil, err
+		}
+		previous, err := countIn(ctx, prevStart, prevEnd, spec.status)
+		if err != nil {
+			return nil, err
+		}
+		*spec.target = newTrendPoint(current, previous)
+	}
+	return trend, nil
 }
 
 func (r *Repo) UpdateLead(ctx context.Context, studioID, id uuid.UUID, status LeadStatus, currency string, notes string, contactMade, hotLead, trialPurchased bool, firstName, lastName, fitnessPlan, assignedTo string, trialAttended, memberSold bool, monthlyFee float64, offer, furtherNotes string, tags []string, reminderAt *time.Time, reminderNote string, phone, email string) error {

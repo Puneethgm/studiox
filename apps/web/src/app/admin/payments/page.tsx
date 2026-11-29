@@ -1,19 +1,18 @@
-import PaymentsClient from '@/components/PaymentsClient';
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { requireSession } from '@/lib/auth';
+import PlatformPayments from './PlatformPayments';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-export const metadata = {
-  title: 'Platform Payments | 1herosocial.ai',
-};
+export const metadata = { title: `Payments · ${PRODUCT.name} admin` };
 
-export default function SuperAdminPaymentsPage() {
+// Platform billing "The ledger" (super admin only). A business user who types the URL lands on their own payments page.
+export default async function SuperAdminPaymentsPage() {
+  const me = await requireSession();
+  if (me.role !== 'super_admin') redirect(me.studioId ? `/admin/studios/${me.studioId}/payments` : '/admin');
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">Global Billing & Payments</h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-semibold mt-0.5">Aggregate invoice monitoring and gateway integrations for all platform studios</p>
-        </div>
-      </div>
-      <PaymentsClient studioId="global" />
-    </div>
+    <Suspense fallback={null}>
+      <PlatformPayments />
+    </Suspense>
   );
 }

@@ -334,6 +334,9 @@ func (h *Handler) SelfRoutes(r chi.Router) {
 	r.Get("/studios/{id}/trial-page-layout", h.getTrialPageLayout)
 	r.Put("/studios/{id}/trial-page-layout", h.putTrialPageLayout)
 
+	r.Get("/studios/{id}/birthday-template", h.getBirthdayTemplate)
+	r.Put("/studios/{id}/birthday-template", h.putBirthdayTemplate)
+
 	// Account deletion — request step only. The confirm and recover steps
 	// are reached via emailed links where the owner may not have an active
 	// browser session, so they're PUBLIC routes registered in PublicRoutes
@@ -2010,6 +2013,76 @@ func (h *Handler) putTrialPageLayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, json.RawMessage(combined))
+}
+
+// getBirthdayTemplate godoc
+//
+//	@Summary		Get the studio's lead-birthday message template
+//	@Description	Returns the studio's customizable WhatsApp message (and optional image) sent to a lead on their birthday, once an owner approves that day's batch. Empty fields mean the studio hasn't set one up yet.
+//	@Tags			Leads
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			id	path		string	true	"Studio ID"
+//	@Success		200	{object}	BirthdayTemplate
+//	@Failure		400	{object}	httpx.ErrorResponse	"invalid id"
+//	@Failure		500	{object}	httpx.ErrorResponse
+//	@Router			/api/v1/me/studios/{id}/birthday-template [get]
+func (h *Handler) getBirthdayTemplate(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_id", "invalid id")
+		return
+	}
+	t, err := h.svc.repo.GetBirthdayTemplate(r.Context(), id)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, t)
+}
+
+// putBirthdayTemplate godoc
+//
+//	@Summary		Save the studio's lead-birthday message template
+//	@Description	Saves the studio's customizable WhatsApp message (and optional image URL) sent to a lead on their birthday, plus the local time-of-day (sendHour/sendMinute, 24h) messaging.BirthdaySendWorker waits for before dispatching — evaluated in the studio's existing availability_timezone (read-only here; set it via the availability settings, not this endpoint). Supports {{lead_first_name}} and {{studio_name}} placeholders, substituted when the daily approval batch is created.
+//	@Tags			Leads
+//	@Accept			json
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			id		path		string				true	"Studio ID"
+//	@Param			body	body		BirthdayTemplate	true	"Message template, optional image URL, and sendHour/sendMinute"
+//	@Success		200		{object}	BirthdayTemplate
+//	@Failure		400		{object}	httpx.ErrorResponse	"invalid id, or sendHour/sendMinute out of range"
+//	@Failure		500		{object}	httpx.ErrorResponse
+//	@Router			/api/v1/me/studios/{id}/birthday-template [put]
+func (h *Handler) putBirthdayTemplate(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_id", "invalid id")
+		return
+	}
+	var req BirthdayTemplate
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.SendHour < 0 || req.SendHour > 23 {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_send_hour", "sendHour must be between 0 and 23")
+		return
+	}
+	if req.SendMinute < 0 || req.SendMinute > 59 {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_send_minute", "sendMinute must be between 0 and 59")
+		return
+	}
+	if err := h.svc.repo.SetBirthdayTemplate(r.Context(), id, req.MessageTemplate, req.ImageURL, req.SendHour, req.SendMinute); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+		return
+	}
+	t, err := h.svc.repo.GetBirthdayTemplate(r.Context(), id)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, t)
 }
 
 // GetInitialContactDelay / PutInitialContactDelay are exported (unlike most

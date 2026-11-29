@@ -24,13 +24,10 @@
 # Installed into crontab automatically by deploy/setup-ec2.sh (nightly,
 # 03:00 UTC); see deploy/README.md for the exact line and how to check it.
 #
-# Restore from a backup (see deploy/restore_test.sh for a scripted,
-# automated version of exactly this — task 6.3):
-#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
-#       -pass env:BACKUP_ENCRYPTION_KEY \
-#       -in deploy/backups/<file>.sql.gz.enc | gunzip -c | \
-#     docker compose -f deploy/docker-compose.yml exec -T postgres \
-#       psql -U "$POSTGRES_USER" "$POSTGRES_DB"
+# Restore from a backup: one command, deploy/restore_db.sh --yes-i-am-sure
+# (see deploy/README.md). Internally that's deploy/restore_test.sh's
+# automated quarterly drill, run on demand against the real
+# $POSTGRES_HOST instead of a scratch database.
 
 set -euo pipefail
 
@@ -53,6 +50,9 @@ if [ -z "${BACKUP_ENCRYPTION_KEY:-}" ]; then
   exit 1
 fi
 
+# shellcheck source=lib/crypto.sh
+. "${DEPLOY_DIR}/lib/crypto.sh"
+
 # alert_and_exit sends a best-effort failure alert (task 6.2) before
 # exiting non-zero. The alert itself is never allowed to be the reason
 # this script fails — curl failures here are swallowed so a flaky mail
@@ -73,26 +73,43 @@ TS=$(date -u +%Y%m%d_%H%M%SZ)
 PLAIN="backups/${TS}.sql.gz"
 OUT="${PLAIN}.enc"
 
-# Run pg_dump *inside* the container so we don't need a host-side psql.
-# The container env already has POSTGRES_USER / POSTGRES_DB, so we just
-# reference them.
-docker compose exec -T postgres sh -c \
-  'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+# Run pg_dump from a throwaway client container against $POSTGRES_HOST —
+# NOT `docker compose exec postgres`, which runs pg_dump inside the local
+# `postgres` service's own container. That container is an unused/empty
+# leftover on this box (0 tables) ever since production moved to the
+# separate database server at $POSTGRES_HOST (see deploy/.env); exec'ing
+# into it silently "succeeded" while backing up nothing. This matches
+# every other prod-DB script in this repo's established pattern: a
+# postgres:18-alpine client on the same network, never the local
+# `postgres` service.
+docker run --rm --network projectx_backend --env-file .env postgres:18-alpine \
+  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" "$POSTGRES_DB"' \
   | gzip > "${PLAIN}" || alert_and_exit "pg_dump/gzip failed"
 
 # Encrypt (task 6.1) — AES-256-CBC with a PBKDF2-derived key from
-# BACKUP_ENCRYPTION_KEY, matching this script's existing openssl-cli
-# style rather than reaching for the Go envelope-encryption helper,
-# which isn't callable from a bare shell script. The plaintext gzip is
+# BACKUP_ENCRYPTION_KEY, via lib/crypto.sh so every backup/restore
+# script shares one definition of the cipher. The plaintext gzip is
 # removed immediately after — only the .enc file is ever kept on disk
 # or copied offsite.
-openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
-  -pass env:BACKUP_ENCRYPTION_KEY \
-  -in "${PLAIN}" -out "${OUT}" || alert_and_exit "encryption failed"
+crypto_encrypt "${PLAIN}" "${OUT}" || alert_and_exit "encryption failed"
 rm -f "${PLAIN}"
 
-# Retention: 14 days
-find backups -type f -name '*.sql.gz.enc' -mtime +14 -delete
+# Retention: 14 days of every nightly backup, then a reduced one-per-
+# ISO-week tail for 12 more weeks instead of deleting everything past
+# 14 days (disaster-recovery-automation task 5.1) — see
+# docs/disaster-recovery.md and deploy/lib/retention.sh.
+# shellcheck source=lib/retention.sh
+. "${DEPLOY_DIR}/lib/retention.sh"
+shopt -s nullglob
+CANDIDATES=(backups/*.sql.gz.enc)
+shopt -u nullglob
+while IFS= read -r stale; do
+  [ -n "${stale}" ] || continue
+  rm -f "${stale}"
+  if [ -n "${S3_BUCKET:-}" ]; then
+    aws s3 rm "s3://${S3_BUCKET}/backups/db/$(basename "${stale}")" >/dev/null 2>&1 || true
+  fi
+done < <(retention_to_delete 14 12 "$(date -u +%s)" "${CANDIDATES[@]}")
 
 echo "[$(date -u +%FT%TZ)] encrypted backup written: ${OUT} ($(stat -c%s "${OUT}") bytes)"
 

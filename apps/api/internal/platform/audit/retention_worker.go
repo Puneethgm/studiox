@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 const (
@@ -23,18 +25,29 @@ const (
 // ticker-based Run(ctx)/tick(ctx) shape of
 // internal/messaging/broadcast_worker.go.
 type RetentionWorker struct {
-	pool *pgxpool.Pool
-	log  *slog.Logger
+	pool    *pgxpool.Pool
+	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func NewRetentionWorker(pool *pgxpool.Pool, log *slog.Logger) *RetentionWorker {
-	return &RetentionWorker{pool: pool, log: log}
+func NewRetentionWorker(pool *pgxpool.Pool, log *slog.Logger, elector *leaderlock.Elector) *RetentionWorker {
+	return &RetentionWorker{pool: pool, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — avoids N instances redundantly running the
+// same delete every day.
+func (w *RetentionWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "audit_retention") {
+		w.tick(ctx)
+	}
 }
 
 func (w *RetentionWorker) Run(ctx context.Context) {
 	w.log.Info("Audit retention worker started", "component", "audit_retention", "tick_interval", retentionTickInterval, "retention_window", retentionWindow)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(retentionTickInterval)
 	defer t.Stop()
@@ -44,7 +57,7 @@ func (w *RetentionWorker) Run(ctx context.Context) {
 			w.log.Info("Audit retention worker stopping", "component", "audit_retention")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
 	}
 }

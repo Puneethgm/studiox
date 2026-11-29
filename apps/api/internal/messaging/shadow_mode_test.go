@@ -138,7 +138,7 @@ func TestHandleMessage_ShadowMode_RunsPipelineButNeverSends(t *testing.T) {
 	gwRepo := llmgateway.NewRepo(pool)
 	gw := llmgateway.New(bf, llmRepo, studiosRepo, gwRepo, slog.Default())
 
-	worker := NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, gw, slog.Default())
+	worker := NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, gw, slog.Default(), nil)
 
 	if err := worker.handleMessage(ctx, studioID, msgID); err != nil {
 		t.Fatalf("handleMessage: %v", err)

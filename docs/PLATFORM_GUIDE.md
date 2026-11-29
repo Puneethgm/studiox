@@ -606,6 +606,47 @@ Auto-contact specifics: phone numbers are sanitised, and a bare 10-digit number 
 gets `91` prepended (India/Singapore assumption). Channel preference is WhatsApp Meta, WhatsApp Web, SMS.
 The default greeting is "Hi {{lead_first_name}}, we saw your interest in {{studio_name}}... 1. Interested 2. Not Interested".
 
+### Leader election for multi-instance safety
+
+(multi-instance-high-availability task 1.2) When more than one `api` instance runs at once,
+most of these tickers must still execute exactly once at a time — otherwise N instances mean
+N duplicate sends/imports/writes. `apps/api/internal/platform/leaderlock` provides this via a
+Postgres advisory lock per worker (`pg_try_advisory_lock`, keyed by a stable hash of the
+worker's name), acquired on a **dedicated, unpooled connection** — deliberately not the
+shared `pgxpool` — because advisory locks are tied to a specific backend session, and a
+connection pooler running in transaction-pooling mode could silently reassign that session
+between statements, "losing" the lock without anyone noticing.
+
+To use it for a new ticker-based worker: take a `*leaderlock.Elector` in the constructor
+(main.go constructs one shared `workerElector` and passes it to every worker), then wrap the
+tick call:
+
+```go
+func (w *MyWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "my_worker") {
+		w.tick(ctx)
+	}
+}
+```
+
+Call `leaderElectedTick` everywhere the old code called `tick` directly (both the
+immediate-on-startup call and the ticker-driven one). Whichever instance acquires a worker's
+lock first keeps running it; if that instance dies, Postgres releases the lock on connection
+close and another instance picks it up automatically on its next tick — this gets leader
+election and failover in one mechanism.
+
+**Not every worker needs this** — check what the tick body's query actually does before
+wrapping it, don't just pattern-match on "has a `time.NewTicker`":
+- A worker whose claim query already uses `FOR UPDATE SKIP LOCKED` (e.g. the Outbound worker,
+  Sheets-out, and Auto-contact — all three call the same `ClaimOutboxBatch`/outbox-claim path)
+  is already safe for N concurrent instances and should NOT be wrapped — doing so wouldn't be
+  incorrect, just an unnecessary throughput cap.
+- A worker managing subscriptions to `messaging.NewInProcBus()` (the AI worker's `Run()`
+  method, distinct from its separate `RunDebouncePoll()`) is in-process, per-instance state —
+  it must run on *every* instance unwrapped. Leader-electing it would mean a non-leader
+  instance never subscribes to its own local bus, silently dropping events for traffic that
+  instance itself handled.
+
 ---
 
 ## 11. Data model, configuration, deployment
@@ -658,8 +699,16 @@ super-admin seed -> `up -d`. Details and quirks:
   change belongs in.
 - The API image is **alpine** (not distroless as the deploy README says), non-root, bundling `server`, `seed`,
   `backfill-embeddings` and `goose`. The Glofox and `test-*` commands are dev-only.
-- Backups (`backup.sh`, nightly `pg_dump`, 14-day retention) cover the database only: **not** uploads,
-  the WhatsApp auth volume or secrets, and nothing is copied off the box.
+- Backups: `backup.sh` (nightly `pg_dump`) covers the database, `backup_volumes.sh` (nightly) covers
+  uploads + the WhatsApp auth volume — both 14-day retention, both AES-256 encrypted and copied offsite
+  to S3 (not local-disk only). Secrets/env are **not** backed up by design. See `docs/disaster-recovery.md`.
+- `GET /health` (multi-instance-high-availability task 2.1) is a **readiness** check, not just a liveness
+  ping — it actually pings Postgres (`pool.Ping`) and Redis (`redisClient.Ping`), bounded by a 3-second
+  timeout covering both. Returns `200 {"status":"ok"}` when both are reachable, or
+  `503 {"status":"unhealthy","error":"<the failing dependency's error>"}` the moment either isn't —
+  intended for a load balancer's health check, not just confirming the process is still running. The
+  actual ping-and-respond logic lives in `internal/platform/health.Check`, unit-tested independently of
+  any real Postgres/Redis connection via stub check functions.
 - Edit tracked files only in git. Environment-specific values belong in the gitignored `deploy/.env`;
   hand-editing tracked files on the server blocks `git pull`.
 - Check that backup copies of env files (`.env.backup`, `.env.bak`, `.env.domain.backup`, `.env.new-ec2`)
@@ -713,7 +762,7 @@ Ordered roughly by impact. None of these was changed while writing this guide.
 
 - Prod Redis has no volume (restart = everyone logged out). Rate limits and WhatsApp pacing are in memory.
 - The SSE bus is single-replica only; the decision-tree cache is per instance (3 minutes).
-- No CI/CD; no off-box backups; uploads, WhatsApp auth and secrets are not backed up.
+- No CI/CD. DB + uploads + WhatsApp auth are backed up off-box to S3 nightly (see `docs/disaster-recovery.md`); secrets are not backed up by design.
 - CORS allows GET, POST, PATCH, DELETE, OPTIONS only (no PUT); fine behind the same-origin proxy.
 - `docs/AI_CHATBOT.md` and `docs/AI_RESPONSE_GUIDE.md` are out of date (see [section 14](#14-related-docs)).
 

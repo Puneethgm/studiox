@@ -1,8 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Check, Sparkles, ArrowRight, Star } from 'lucide-react';
-import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import {
+  AudioLines, BarChart3, Check, ChevronDown, CreditCard, Crown, Database, Facebook, Headset,
+  MapPin, Megaphone, MessageCircle, Palette, Plug, RefreshCw, ScrollText, ShieldCheck, Sparkles, Bot, BookOpen, Building2, Share2, ChartNoAxesCombined, Sprout, TrendingUp,
+} from 'lucide-react';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { SiteFooter } from '@/components/site/SiteFooter';
+import { ClosingCta } from '@/components/site/ClosingCta';
+import { siteFontClass } from '@/components/site/fonts';
+import { Tabs } from '@/components/ui/Tabs';
+import { SUPPORT_EMAIL } from '@/lib/siteConfig';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
 type Tier = {
   name: string;
@@ -13,311 +22,369 @@ type Tier = {
   highlight?: boolean;
 };
 
+// Shown only if /api/v1/public/platform/plans is unavailable.
 const FALLBACK_TIERS: Tier[] = [
   {
     name: 'Starter',
     price: 49,
     cycle: 'monthly',
-    description: 'Perfect for single-location studios getting started with automated leads.',
-    features: [
-      '1 Connected Location',
-      'AI Lead Response Assistant',
-      'Basic FAQ Knowledge Base',
-      'WhatsApp & Instagram DMs',
-      'Email Support'
-    ]
+    description: 'For a single location getting started with an AI-powered inbox.',
+    features: ['1 connected location', 'AI reply assistant', 'Basic FAQ knowledge base', 'WhatsApp & Instagram DMs', 'Email support'],
   },
   {
     name: 'Grow',
     price: 99,
     cycle: 'monthly',
-    description: 'Designed for expanding studios seeking full automation pipelines.',
-    features: [
-      'Up to 3 Connected Locations',
-      'Advanced RAG AI Conversations',
-      'Unlimited FAQ Uploads',
-      'Stripe Billing Integration',
-      'WhatsApp, Instagram, & FB DMs'
-    ],
-    highlight: true
+    description: 'For growing teams that want full automation and payments.',
+    features: ['Up to 3 connected locations', 'Advanced AI conversations', 'Unlimited FAQ uploads', 'Stripe payments', 'WhatsApp, Instagram & Facebook DMs'],
+    highlight: true,
   },
   {
     name: 'Scale',
     price: 199,
     cycle: 'monthly',
-    description: 'Comprehensive features for multi-studio chains and gym groups.',
-    features: [
-      'Unlimited Studio Locations',
-      'Custom Voice AI Tuning',
-      'Multi-agent Broadcasts',
-      'Performance Dashboards',
-      'Direct CRM Sync & Exports'
-    ]
+    description: 'For multi-location brands running every branch from one place.',
+    features: ['Unlimited locations', 'Custom AI voice tuning', 'Multi-agent broadcasts', 'Performance dashboards', 'CRM sync & exports'],
   },
   {
     name: 'Enterprise',
     price: 399,
     cycle: 'monthly',
-    description: 'Bespoke solutions and dedicated hosting for large fitness franchises.',
-    features: [
-      'Custom SLA Agreements',
-      'Dedicated Database Instance',
-      'Custom Integration Development',
-      'Whitelabel Dashboard Option',
-      '24/7 Dedicated Phone Support'
-    ]
-  }
+    description: 'Bespoke setup, dedicated hosting and support for large organisations.',
+    features: ['Custom SLA agreements', 'Dedicated database instance', 'Custom integration development', 'White-label dashboard option', '24/7 dedicated phone support'],
+  },
 ];
+
+const PROMISES: [React.ElementType, string, string][] = [
+  [RefreshCw, 'Flexible', 'Upgrade, downgrade or cancel any time. No lock-in.'],
+  [CreditCard, 'Secure payments', 'Checkout and billing are handled securely by Stripe.'],
+  [Sparkles, 'Fast set-up', 'Upload your FAQs and your AI agents can use them straight away.'],
+];
+
+// Compare-plans matrix, built from each plan's feature list (plans are cumulative: "Everything in X, plus").
+// Shown only while the live plans are exactly these four, so it can't drift from what the API sells.
+const COMPARE_PLANS = ['Starter', 'Grow', 'Scale', 'Enterprise'];
+const PLAN_ICON: Record<string, React.ElementType> = { Starter: Sprout, Grow: TrendingUp, Scale: Building2, Enterprise: Crown };
+type Cell = string | boolean;
+type Row = { icon: React.ElementType; label: string; hint: string; cells: [Cell, Cell, Cell, Cell] };
+const COMPARE: { group: string; icon: React.ElementType; rows: Row[] }[] = [
+  { group: 'Channels & locations', icon: Share2, rows: [
+    { icon: MapPin, label: 'Connected locations', hint: 'Store, branch or office locations', cells: ['1', 'Up to 3', 'Unlimited', 'Unlimited'] },
+    { icon: MessageCircle, label: 'WhatsApp & Instagram DMs', hint: 'Automate and manage conversations', cells: [true, true, true, true] },
+    { icon: Facebook, label: 'Facebook DMs', hint: 'Bring all your messages together', cells: [false, true, true, true] },
+  ] },
+  { group: 'AI agents', icon: Sparkles, rows: [
+    { icon: Bot, label: 'AI replies', hint: 'Smart, on-brand responses', cells: ['Assistant', 'Advanced', 'Advanced', 'Advanced'] },
+    { icon: BookOpen, label: 'FAQ knowledge base', hint: 'Train with your business data', cells: ['Basic', 'Unlimited', 'Unlimited', 'Unlimited'] },
+    { icon: AudioLines, label: 'Custom AI voice tuning', hint: 'Your brand, your voice', cells: [false, false, true, true] },
+  ] },
+  { group: 'Growth tools', icon: ChartNoAxesCombined, rows: [
+    { icon: CreditCard, label: 'Stripe payments', hint: 'Take deposits and payments in chat', cells: [false, true, true, true] },
+    { icon: Megaphone, label: 'Multi-agent broadcasts', hint: 'Message whole segments at once', cells: [false, false, true, true] },
+    { icon: BarChart3, label: 'Performance dashboards', hint: 'Replies, bookings and revenue at a glance', cells: [false, false, true, true] },
+    { icon: RefreshCw, label: 'CRM sync & exports', hint: 'Keep your CRM up to date', cells: [false, false, true, true] },
+  ] },
+  { group: 'Support & security', icon: ShieldCheck, rows: [
+    { icon: Headset, label: 'Support', hint: 'How you reach our team', cells: ['Email', 'Email', 'Email', '24/7 phone'] },
+    { icon: ScrollText, label: 'Custom SLA agreements', hint: 'Agreed response and uptime terms', cells: [false, false, false, true] },
+    { icon: Database, label: 'Dedicated database instance', hint: 'Your data on its own instance', cells: [false, false, false, true] },
+    { icon: Plug, label: 'Custom integration development', hint: 'Connected to your own systems', cells: [false, false, false, true] },
+    { icon: Palette, label: 'White-label dashboard option', hint: 'Your brand on the dashboard', cells: [false, false, false, true] },
+  ] },
+];
+
+const FAQS = [
+  { q: 'Can I change or cancel my plan later?', a: 'Yes. Upgrade, downgrade or cancel any time. Your conversations and contacts stay with you when you switch.' },
+  { q: 'Which channels can I connect?', a: 'WhatsApp, Instagram and Facebook Messenger, depending on your plan. Each plan above lists the channels it includes.' },
+  { q: 'How quickly can my AI agent start replying?', a: 'As soon as you upload your FAQs. They’re ready for your agents instantly, so you can go live the same day.' },
+  { q: 'How are payments handled?', a: 'Checkout and billing are processed securely by Stripe. We never see or store your card details.' },
+  { q: 'Not sure which plan fits?', a: `Tell us how many locations and channels you run and we’ll recommend the right setup. Email ${SUPPORT_EMAIL}.` },
+];
+
+/** One plan's value for one row of the plan comparison: a tick, a dash or a few words. */
+function CompareValue({ value }: { value: Cell }) {
+  if (value === true) return <Check className="mx-auto h-4 w-4 text-emerald-600" strokeWidth={2.2} aria-label="Included" />;
+  if (value === false) return <span className="text-[14px] text-[var(--text-secondary)]/50" aria-label="Not included">—</span>;
+  return <>{value}</>;
+}
+
+// Bold the value that makes a line an upgrade ("Up to 3", "Unlimited", "24/7", "Advanced"…).
+const KEY = /^(Up to \d[\d,]*|Unlimited|24\/7|\d[\d,]*|Advanced|Custom|Dedicated|Multi-agent|White-label)\b/;
+
+function Feature({ text, dark }: { text: string; dark?: boolean }) {
+  const m = text.match(KEY);
+  return (
+    <li className={`flex items-start gap-2 text-[13.5px] leading-[1.4] ${dark ? 'text-white/75' : 'text-[var(--text-secondary)]'}`}>
+      <Check className={`mt-[3px] h-[14px] w-[14px] shrink-0 ${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'}`} strokeWidth={2} />
+      <span>{m ? <><b className={`font-semibold ${dark ? 'text-white' : 'text-[var(--text-primary)]'}`}>{m[0]}</b>{text.slice(m[0].length)}</> : text}</span>
+    </li>
+  );
+}
 
 export default function PricingPage() {
   const [loadingTier, setLoadingTier] = useState<string | null>(null);
   const [tiers, setTiers] = useState<Tier[]>(FALLBACK_TIERS);
-  const [loadingPlans, setLoadingPlans] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [compared, setCompared] = useState<string | null>(null); // the plan the phone comparison shows
 
   useEffect(() => {
+    // Non-OK responses (e.g. the API being down returns plain-text "Internal Server Error")
+    // must not be parsed as JSON; the built-in FALLBACK_TIERS stay on screen instead.
     fetch('/api/v1/public/platform/plans')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`plans request failed: HTTP ${res.status}`))))
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setTiers(data);
-        }
+        if (Array.isArray(data) && data.length > 0) setTiers(data);
       })
-      .catch((err) => console.error('Failed to fetch pricing tiers:', err))
-      .finally(() => setLoadingPlans(false));
+      .catch((err) => console.warn('Using built-in pricing plans:', err));
   }, []);
 
   const handleSelectPlan = async (tierName: string) => {
     setLoadingTier(tierName);
+    setError(null);
     try {
       const res = await fetch('/api/v1/public/platform/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tier: tierName }),
       });
-      if (!res.ok) {
-        throw new Error('Failed to create checkout session');
-      }
+      if (!res.ok) throw new Error('Failed to create checkout session');
       const data = await res.json();
-      if (data.url) {
-        window.location.href = data.url;
-      }
+      if (data.url) window.location.href = data.url;
     } catch (e) {
       console.error(e);
-      alert('Failed to initiate checkout. Please try again.');
+      setError('We couldn’t start checkout. Please try again, or contact us if it keeps happening.');
     } finally {
       setLoadingTier(null);
     }
   };
 
+  const per = (t: Tier) => (t.cycle?.toLowerCase() === 'one-time' ? 'one-time' : '/mo');
+  const prevOf = (t: Tier) => tiers[tiers.indexOf(t) - 1];
+
+  const choose = (t: Tier, dark?: boolean) => (
+    <button
+      onClick={() => handleSelectPlan(t.name)}
+      disabled={loadingTier !== null}
+      className={`inline-flex h-10 w-full items-center justify-center rounded-full px-6 text-[14px] font-medium disabled:opacity-50 ${
+        dark ? 'bg-white text-[var(--text-primary)]' : 'bg-[var(--text-primary)] text-white'
+      }`}
+    >
+      {loadingTier === t.name ? 'Opening checkout…' : 'Get started'}
+    </button>
+  );
+
+  // Below 1024px the comparison shows one plan at a time: the highlighted one until another is picked.
+  const shown = tiers.find((t) => t.name === compared) ?? tiers.find((t) => t.highlight) ?? tiers[0]!;
+  const shownIndex = tiers.indexOf(shown);
+
+  const Plan = ({ t, dark }: { t: Tier; dark?: boolean }) => (
+    <div className="flex h-full flex-col">
+      <span className="text-[13px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">{t.name}</span>
+      <div className="mt-2 flex items-baseline gap-1">
+        <span className="font-display text-[40px] leading-[1.1] tracking-[-0.03em]">${t.price}</span>
+        <span className={`text-[15px] ${dark ? 'text-white/50' : 'text-[var(--text-secondary)]'}`}>{per(t)}</span>
+      </div>
+      <p className={`mt-2 min-h-[40px] text-[13px] leading-[1.4] ${dark ? 'text-white/65' : 'text-[var(--text-secondary)]'}`}>{t.description}</p>
+      <div className="mt-5">{choose(t, dark)}</div>
+      <ul className="mt-5 flex flex-col gap-2">
+        {prevOf(t) && (
+          <li className={`text-[13.5px] leading-[1.4] ${dark ? 'text-white/75' : 'text-[var(--text-secondary)]'}`}>
+            <b className={`font-semibold ${dark ? 'text-white' : 'text-[var(--text-primary)]'}`}>Everything in {prevOf(t)!.name}</b>, plus:
+          </li>
+        )}
+        {t.features.map((f) => <Feature key={f} text={f} dark={dark} />)}
+      </ul>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-[#FAF9F6] font-sans text-slate-800 selection:bg-violet-600/10 selection:text-violet-900 overflow-x-hidden">
+    <div className={`${siteFontClass} min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]`}>
+      <SiteHeader />
 
-      {/* Background Soft Glows */}
-      <div className="absolute top-0 right-0 -z-10 h-[600px] w-[600px] rounded-full bg-violet-100/50 blur-[130px] pointer-events-none" />
-      <div className="absolute top-[400px] left-0 -z-10 h-[700px] w-[700px] rounded-full bg-indigo-100/40 blur-[120px] pointer-events-none" />
-
-      {/* ── Navigation (Full Width) ─────────────────── */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-200/50 bg-[#FAF9F6]/75 backdrop-blur-md">
-        <div className="mx-auto flex h-18 w-full max-w-[1600px] items-center justify-between px-6 md:px-12 py-4">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-3">
-              <img src="/logo.png" alt="1herosocial.ai Logo" className="h-10 w-10 object-contain rounded-xl shadow-lg shadow-violet-600/10" />
-              <span className="text-xl font-black tracking-tight text-slate-900">1herosocial.ai</span>
-            </Link>
-          </div>
-
-          <nav className="hidden lg:flex items-center gap-10">
-            <Link href="/#simulator" className="text-sm font-semibold text-slate-600 hover:text-violet-600 transition-colors">Lead Stream</Link>
-            <Link href="/#calculator" className="text-sm font-semibold text-slate-600 hover:text-violet-600 transition-colors">ROI Calculator</Link>
-            <Link href="/#features" className="text-sm font-semibold text-slate-600 hover:text-violet-600 transition-colors">Platform Features</Link>
-            <Link href="/pricing" className="text-sm font-semibold text-slate-600 hover:text-violet-600 transition-colors">Pricing Plans</Link>
-          </nav>
-
-          <div className="flex items-center gap-6">
-            <Link href="/login" className="text-sm font-semibold text-slate-600 hover:text-violet-600 transition-colors">
-              Log in
-            </Link>
-          </div>
+      <section className="px-4 pt-28 sm:px-8 sm:pt-36">
+        <div className="mx-auto max-w-[1180px] text-center">
+          <h1 className="font-display text-[40px] leading-[1.05] tracking-[-0.03em] sm:text-[64px]">
+            Pick the plan that <em className="italic">fits</em> your business
+          </h1>
+          <p className="mx-auto mt-4 max-w-[52ch] text-[16px] text-[var(--text-secondary)] sm:text-[18px]">
+            Every plan includes the unified inbox and AI agents. Billed monthly, cancel any time.
+          </p>
         </div>
-      </header>
 
-      {/* ── Pricing Hero Split Layout (Wide Viewport) ── */}
-      <section className="relative pt-6 pb-6 md:pt-10 md:pb-10 px-4 md:px-12 max-w-[1600px] mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+        {error && <p role="alert" className="mx-auto mt-6 max-w-[640px] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] px-5 py-3 text-center text-[13px] text-rose-700">{error}</p>}
 
-          {/* Left Text Column */}
-          <div className="lg:col-span-7 space-y-6 text-left">
-            <div className="inline-flex items-center gap-2 bg-violet-600/5 border border-violet-600/10 text-violet-700 text-xs font-bold px-4 py-1.5 rounded-full backdrop-blur-sm">
-              <Star className="h-3.5 w-3.5 fill-violet-600 text-violet-600" />
-              Flexible Subscription Plans
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight text-slate-900 leading-[1.1] lg:leading-[1.05]">
-              Transparent Pricing.
-              <span className="block mt-1 md:mt-2 text-transparent bg-clip-text bg-gradient-to-r from-violet-600 via-fuchsia-600 to-indigo-600">
-                Built to Scale Networks.
-              </span>
-            </h1>
-
-            <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
-              No hidden fees. Scale operations across physical studios while utilizing custom RAG knowledge bases, Stripe integrations, and visual messaging pipelines.
-            </p>
-          </div>
-
-          {/* Right Column Badge Grid */}
-          <div className="lg:col-span-5 relative grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm text-left">
-              <div className="h-10 w-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold mb-4">L</div>
-              <h3 className="font-bold text-slate-900 text-sm">Flexible Billing</h3>
-              <p className="text-xs text-slate-500 mt-1">Upgrade, downgrade, or cancel your subscription plan at any time.</p>
-            </div>
-            <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm text-left">
-              <div className="h-10 w-10 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center font-bold mb-4">V</div>
-              <h3 className="font-bold text-slate-900 text-sm">Vector Processing</h3>
-              <p className="text-xs text-slate-500 mt-1">Included FAQ uploads are embedded instantly to power your studio agents.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Pricing Cards Grid (Single Row, Full Width) ── */}
-      <section className="px-4 md:px-12 pb-20 md:pb-28 max-w-[1600px] mx-auto">
-        <div className={`grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch ${tiers.length === 4 ? 'xl:grid-cols-4' :
-            tiers.length === 3 ? 'lg:grid-cols-3' :
-              'lg:grid-cols-2'
-          }`}>
-          {tiers.map((tier, idx) => (
+        {/* Flat, even row of plan cards */}
+        <div className="mx-auto mt-10 grid max-w-[1180px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {tiers.map((t) => (
             <div
-              key={tier.name}
-              className={`rounded-[32px] p-5 sm:p-8 flex flex-col justify-between transition-all duration-300 relative text-left ${tier.highlight
-                  ? 'bg-white border-2 border-violet-500 shadow-xl shadow-violet-900/[0.04] lg:scale-105 z-10'
-                  : 'bg-white border border-slate-200 hover:border-violet-300 hover:shadow-lg'
-                }`}
+              key={t.name}
+              className={`relative rounded-[20px] border p-5 shadow-card ${
+                t.highlight ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-white' : 'border-[var(--border-default)] bg-[var(--bg-card)]'
+              }`}
             >
-              {tier.highlight && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-violet-600 text-white text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-widest shadow-md">
-                  Most Popular
-                </div>
-              )}
+              {t.highlight && <span className="absolute -top-3 left-5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]">Most popular</span>}
+              <Plan t={t} dark={t.highlight} />
+            </div>
+          ))}
+        </div>
 
-              <div>
-                <div className={`mb-6 h-12 w-12 flex items-center justify-center rounded-2xl ${tier.highlight ? 'bg-violet-100 text-violet-600' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                  <Sparkles className="w-6 h-6" />
-                </div>
-
-                <h3 className="text-2xl font-black text-slate-900 mb-2">{tier.name}</h3>
-                <p className="text-sm text-slate-500 min-h-[40px] mb-6 font-medium">
-                  {tier.description}
-                </p>
-
-                <div className="mb-8">
-                  <span className="text-5xl font-black tracking-tight text-slate-900">
-                    ${tier.price}
-                  </span>
-                  <span className="text-sm font-bold text-slate-400 ml-2">
-                    {tier.cycle?.toLowerCase() === 'one-time' ? '/one-time' : '/month'}
-                  </span>
-                </div>
-
-                <div className="border-t border-slate-100 pt-6">
-                  <p className="text-xs font-extrabold text-slate-950 uppercase tracking-wider mb-4">
-                    Key Features Included:
-                  </p>
-                  <ul className="space-y-3.5">
-                    {tier.features.map((feature) => (
-                      <li key={feature} className="flex gap-x-3 text-sm text-slate-600">
-                        <Check className={`h-5 w-5 flex-none ${tier.highlight ? 'text-violet-600' : 'text-slate-700'}`} aria-hidden="true" />
-                        <span className="leading-relaxed font-semibold">{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              <div className="mt-10">
-                <button
-                  onClick={() => handleSelectPlan(tier.name)}
-                  disabled={loadingTier !== null}
-                  className={`w-full py-4 rounded-xl text-base font-bold transition-all ${tier.highlight
-                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-700 hover:to-indigo-700 shadow-lg shadow-violet-600/20 hover:shadow-violet-600/30'
-                      : 'bg-slate-50 text-slate-800 border border-slate-200 hover:border-violet-300 hover:bg-violet-50'
-                    }`}
-                >
-                  {loadingTier === tier.name ? 'Processing...' : `Get Started with ${tier.name}`}
-                </button>
-              </div>
+        {/* Promises — same compact grid-of-rows pattern as the homepage's capability strip */}
+        <div className="mx-auto mt-10 grid max-w-[1180px] grid-cols-1 gap-px overflow-hidden rounded-[20px] border border-[var(--border-default)] bg-[var(--border-default)] sm:grid-cols-3">
+          {PROMISES.map(([Icon, title, text]) => (
+            <div key={title} className="flex gap-3 bg-[var(--bg-card)] p-5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--bg-page)]"><Icon className="h-4.5 w-4.5" strokeWidth={1.8} /></span>
+              <div><div className="text-[14.5px] font-medium">{title}</div><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{text}</p></div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* ── Footer ──────────────────────────────────── */}
-      <footer className="bg-slate-50 text-slate-500 border-t border-slate-200/80">
-        <div className="mx-auto max-w-[1600px] px-6 md:px-12 py-16">
-          <div className="flex flex-col lg:flex-row justify-between gap-12 mb-12">
-            {/* Brand */}
-            <div className="max-w-xs text-left">
-              <div className="flex items-center gap-2.5 mb-6">
-                <img src="/logo.png" alt="1herosocial.ai Logo" className="h-10 w-10 object-contain rounded-xl shadow-md" />
-                <span className="text-xl font-black tracking-tight text-slate-900">1herosocial.ai</span>
-              </div>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                The modern, central workspace built for multi-location fitness and wellness studios to optimize lead conversions.
-              </p>
-              <div className="mt-5 space-y-2 text-sm text-slate-500">
-                <a href="tel:+6582274100" className="flex items-center gap-2 hover:text-violet-600 transition-colors whitespace-nowrap">
-                  <span>📞</span> +65 8227 4100
-                </a>
-                <a href="mailto:1herosocialai@gmail.com" className="flex items-center gap-2 hover:text-violet-600 transition-colors whitespace-nowrap">
-                  <span>✉</span> 1herosocialai@gmail.com
-                </a>
-                <a href="https://maps.google.com/?q=461+Ang+Mo+Kio+Avenue+2,+Singapore+567886" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-violet-600 transition-colors whitespace-nowrap">
-                  <span>📍</span> 461 Ang Mo Kio Ave 2, Singapore 567886
-                </a>
-              </div>
-            </div>
-
-            {/* Sitemap */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 text-sm text-left">
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Product</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/#features" className="hover:text-violet-600 transition-colors">Features</Link></li>
-                  <li><Link href="/pricing" className="hover:text-violet-600 transition-colors">Pricing</Link></li>
-                  <li><Link href="/#simulator" className="hover:text-violet-600 transition-colors">Lead Stream</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Account</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/about" className="hover:text-violet-600 transition-colors">About Us</Link></li>
-                  <li><Link href="/login" className="hover:text-violet-600 transition-colors">Log In</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-800 mb-4">Legal</h4>
-                <ul className="space-y-3 text-slate-500">
-                  <li><Link href="/privacy" className="hover:text-violet-600 transition-colors">Privacy Policy</Link></li>
-                  <li><Link href="/terms" className="hover:text-violet-600 transition-colors">Terms of Service</Link></li>
-                </ul>
-              </div>
-            </div>
+      {/* Compare plans */}
+      {tiers.map((t) => t.name).join() === COMPARE_PLANS.join() && (
+        <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
+          <div className="text-center">
+            <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Compare</span>
+            <h2 className="mt-3 font-display text-[28px] tracking-[-0.02em] sm:text-[34px]">What each plan includes</h2>
           </div>
 
-          <div className="border-t border-slate-200 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <p>© 2026 1herosocial.ai. All rights reserved.</p>
-            <p className="flex items-center gap-1.5">
-              <img src="/web-app-manifest-192x192.png" alt="" className="h-4 w-4 rounded-sm" />
-              Powered by{' '}
-              <a href="https://infaira.ai/" target="_blank" rel="noopener noreferrer" className="hover:underline">
-                Inf<span className="text-brand-500">AI</span>ra
-              </a>
-            </p>
-            <p>Built for fitness & wellness studios worldwide 🌏</p>
+          <div className="mt-10 hidden overflow-x-auto rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] lg:block">
+            <table className="w-full min-w-[800px] table-fixed border-collapse text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[var(--border-default)]">
+                  <th className="w-[30%] px-5 py-4 text-left align-bottom font-normal text-[var(--text-secondary)]">Feature</th>
+                  {tiers.map((t) => {
+                    const Icon = PLAN_ICON[t.name] ?? Sprout;
+                    return (
+                      <th key={t.name} className="relative w-[17.5%] border-l border-[var(--border-default)] px-4 py-4 text-left align-bottom font-normal">
+                        {t.highlight && <span className="absolute -top-2.5 right-3 rounded-full bg-[var(--text-primary)] px-2 py-0.5 text-[10px] font-semibold text-white">Popular</span>}
+                        <Icon className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.8} />
+                        <div className="mt-1.5 text-[14px] font-medium">{t.name}</div>
+                        <div className="text-[12px] text-[var(--text-secondary)]">${t.price}/mo</div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              {COMPARE.map((g) => (
+                <tbody key={g.group}>
+                  <tr>
+                    <td colSpan={5} className="bg-[var(--bg-page)] px-5 py-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
+                      <span className="flex items-center gap-2"><g.icon className="h-3.5 w-3.5" />{g.group}</span>
+                    </td>
+                  </tr>
+                  {g.rows.map((r) => (
+                    <tr key={r.label} className="border-b border-[var(--border-default)] last:border-b-0">
+                      <td className="px-5 py-3.5 text-left">
+                        <div className="text-[13.5px] font-medium">{r.label}</div>
+                        <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{r.hint}</div>
+                      </td>
+                      {r.cells.map((c, i) => (
+                        <td key={i} className="border-l border-[var(--border-default)] px-4 py-3.5 text-center">
+                          <CompareValue value={c} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+
+          {/* Below 1024px: one plan's values beside each feature, with a sticky plan switcher at the bottom. */}
+          <div className="mx-auto mt-8 max-w-[640px] lg:hidden">
+            <div className="rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-1">
+              {COMPARE.map((g) => (
+                <div key={g.group}>
+                  <div className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--bg-page)] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
+                    <g.icon className="h-3.5 w-3.5" />{g.group}
+                  </div>
+                  <ul>
+                    {g.rows.map((r) => (
+                      <li key={r.label} className="flex items-center gap-3 border-b border-[var(--border-default)] px-1 py-3 last:border-b-0">
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13.5px] font-medium">{r.label}</span>
+                          <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">{r.hint}</span>
+                        </span>
+                        <span className="min-w-6 shrink-0 text-center text-[13.5px]"><CompareValue value={r.cells[shownIndex]!} /></span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 mt-3 rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] p-2 shadow-card">
+              <Tabs<string> label="Plan to compare" size="lg" className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1" value={shown.name} onChange={setCompared} items={tiers.map((t) => ({ key: t.name, label: t.name }))} />
+              {error && <p role="alert" className="mt-2 rounded-2xl border border-[var(--border-default)] px-4 py-2 text-[12.5px] text-rose-700">{error}</p>}
+              <button
+                type="button" onClick={() => handleSelectPlan(shown.name)} disabled={loadingTier !== null}
+                className="mt-2 flex h-11 w-full items-center justify-between gap-3 rounded-full bg-[var(--text-primary)] px-5 text-[14px] font-medium text-white disabled:opacity-50"
+              >
+                <span>{loadingTier === shown.name ? 'Opening checkout…' : 'Get started'}</span>
+                <span className="text-[13px] tabular-nums text-white/70">${shown.price}{per(shown)}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* One place, not six tools */}
+      <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
+        <div className="rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 sm:p-10">
+          <div className="grid grid-cols-1 items-center gap-8 sm:grid-cols-2">
+            <div>
+              <h2 className="font-display text-[28px] leading-[1.1] tracking-[-0.02em] sm:text-[34px]">One place,<br />not six tools.</h2>
+              <p className="mt-3 max-w-[40ch] text-[14px] text-[var(--text-secondary)]">Chat, calendar, contacts, broadcasts, payments and analytics, all filed into one {PRODUCT.name} inbox.</p>
+            </div>
+            <div className="flex items-center justify-around gap-6 text-center">
+              <div>
+                <div className="text-[12.5px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">With {PRODUCT.name}</div>
+                <div className="mt-2 font-display text-[40px] tracking-[-0.03em]">${(tiers.find((t) => t.highlight) ?? tiers[0])!.price}<span className="text-[16px] text-[var(--text-secondary)]">/mo</span></div>
+              </div>
+              <div>
+                <div className="text-[12.5px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">Instead of</div>
+                <div className="mt-2 font-display text-[40px] tracking-[-0.02em] text-[var(--text-secondary)] line-through">6 tools</div>
+              </div>
+            </div>
           </div>
         </div>
-      </footer>
+      </section>
+
+      {/* FAQ */}
+      <section className="mx-auto mt-24 max-w-[760px] px-4 sm:px-8">
+        <h2 className="text-center font-display text-[28px] tracking-[-0.02em] sm:text-[34px]">Questions people ask</h2>
+        <div className="mt-8 rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+          {FAQS.map((f, i) => {
+            const open = openFaq === i;
+            return (
+              <div key={f.q} className="border-b border-[var(--border-default)] px-5 last:border-b-0">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`faq-${i}`}
+                  onClick={() => setOpenFaq(open ? null : i)}
+                  className="flex w-full items-center justify-between gap-4 py-4 text-left text-[14.5px] font-medium"
+                >
+                  {f.q}
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-300 ${open ? 'rotate-180' : ''}`} strokeWidth={1.8} />
+                </button>
+                <div id={`faq-${i}`} role="region" inert={!open} className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+                  <div className="overflow-hidden">
+                    <p className="pb-4 pr-8 text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">{f.a}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <ClosingCta
+        title={<>Your customers are already talking. <em className="italic">Answer</em> them.</>}
+        primary={{ href: '#top', label: 'Choose a plan' }}
+      />
+
+      <SiteFooter />
     </div>
   );
 }

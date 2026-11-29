@@ -58,6 +58,9 @@ func (h *Handler) AdminRoutes(r chi.Router) {
 	r.Post("/leads/auto-contact/enable", h.enableAutoContactForStatus)
 	r.Get("/leads/sources", h.listUniqueSources)
 	r.Get("/leads/tags", h.listUniqueTags)
+	r.Get("/leads/birthdays-calendar", h.listLeadBirthdaysCalendar)
+	r.Get("/birthday-approvals", h.listBirthdayApprovals)
+	r.Patch("/birthday-approvals/{id}", h.patchBirthdayApproval)
 	r.Post("/leads", h.createLead)
 	r.Get("/leads/{id}", h.getLead)
 	r.Patch("/leads/{id}", h.patchLead)
@@ -2035,4 +2038,113 @@ func (h *Handler) listUniqueTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, tags)
+}
+
+// listLeadBirthdaysCalendar godoc
+//
+//	@Summary		List every lead birthday for the calendar view
+//	@Description	Returns every lead in this studio that has a date_of_birth set (month/day only, recurring yearly) — the full year-round picture for the Birthdays page's calendar view, as opposed to /birthday-approvals which only covers the next day's approval queue.
+//	@Tags			Leads
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			studioId	path		string	true	"Studio ID"
+//	@Success		200			{array}		LeadBirthday
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/leads/birthdays-calendar [get]
+func (h *Handler) listLeadBirthdaysCalendar(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	birthdays, err := h.svc.ListLeadBirthdays(r.Context(), studioID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, birthdays)
+}
+
+// listBirthdayApprovals godoc
+//
+//	@Summary		List the lead-birthday approval queue
+//	@Description	Lists this studio's birthday-message approvals created by BirthdayApprovalWorker, optionally filtered by status (pending/approved/rejected/sent/expired). No status filter returns every row, newest scheduled date first.
+//	@Tags			Leads
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			studioId	path		string	true	"Studio ID"
+//	@Param			status		query		string	false	"Filter by status"
+//	@Success		200			{array}		BirthdayApproval
+//	@Failure		400			{object}	httpx.ErrorResponse	"invalid status"
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/birthday-approvals [get]
+func (h *Handler) listBirthdayApprovals(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	status := BirthdayApprovalStatus(r.URL.Query().Get("status"))
+	approvals, err := h.svc.ListBirthdayApprovals(r.Context(), studioID, status)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, approvals)
+}
+
+type patchBirthdayApprovalReq struct {
+	MessageBody *string                 `json:"messageBody"`
+	ImageURL    *string                 `json:"imageUrl"`
+	Status      *BirthdayApprovalStatus `json:"status"`
+}
+
+// patchBirthdayApproval godoc
+//
+//	@Summary		Edit or decide a pending birthday approval
+//	@Description	Edits a pending approval's message/image, and/or sets status to "approved" or "rejected". Only a currently-pending row can be decided — one already sent/expired/decided is refused.
+//	@Tags			Leads
+//	@Accept			json
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			studioId	path		string						true	"Studio ID"
+//	@Param			id			path		string						true	"Birthday approval ID"
+//	@Param			body		body		patchBirthdayApprovalReq	true	"Fields to update"
+//	@Success		200			{object}	BirthdayApproval
+//	@Failure		400			{object}	httpx.ErrorResponse	"validation failed or invalid transition"
+//	@Failure		404			{object}	httpx.ErrorResponse	"approval not found"
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/birthday-approvals/{id} [patch]
+func (h *Handler) patchBirthdayApproval(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_id", "invalid id")
+		return
+	}
+	var req patchBirthdayApprovalReq
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	c := identity.MustClaims(r.Context())
+	approval, err := h.svc.UpdateBirthdayApproval(r.Context(), studioID, id, UpdateBirthdayApprovalInput{
+		MessageBody: req.MessageBody,
+		ImageURL:    req.ImageURL,
+		Status:      req.Status,
+		DecidedBy:   c.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, ErrBirthdayApprovalNotFound) {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "birthday approval not found")
+			return
+		}
+		if errors.Is(err, ErrBirthdayApprovalInvalidTransition) {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_transition", err.Error())
+			return
+		}
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, approval)
 }

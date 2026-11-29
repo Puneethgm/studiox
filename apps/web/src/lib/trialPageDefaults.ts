@@ -1,4 +1,5 @@
-import type { PageBlock, PageBackground } from './types';
+import { brandColor } from './brand';
+import { FONT_FAMILY_STACKS, type PageBlock, type PageBackground, type PageFontFamily } from './types';
 
 // Used both by the admin builder (starting point when a studio has never
 // customized the page) and the public trial payment page (fallback render
@@ -8,49 +9,42 @@ export const CANVAS_WIDTH = 390;
 export const CANVAS_MIN_HEIGHT = 600;
 
 export function defaultTrialPageBackground(): PageBackground {
-  return { color: '#f9fafb' };
+  return { color: '#f8f5f1' };
 }
 
-export function defaultTrialPageBlocks(): PageBlock[] {
+const INK = '#030302';
+const GREY = '#6b6862';
+const FIELD = { backgroundColor: '#ffffff', textColor: INK, labelColor: '#4a4742' };
+
+/** `brandColor` is the business's colour for the Pay button (ink when missing or unreadable). */
+export function defaultTrialPageBlocks(brand?: string): PageBlock[] {
+  const at = (id: string, type: PageBlock['type'], y: number, height: number, content: PageBlock['content']): PageBlock =>
+    ({ id, type, x: 20, y, width: 350, height, zIndex: 1, content });
   return [
-    {
-      id: 'default-heading', type: 'text', x: 20, y: 20, width: 350, height: 40, zIndex: 1,
-      content: { text: 'Almost there! 🎉', fontSize: 22, color: '#111827', weight: 'bold', fontFamily: 'system' },
-    },
-    {
-      id: 'default-subheading', type: 'text', x: 20, y: 66, width: 350, height: 50, zIndex: 1,
-      content: { text: 'A few quick details, then straight to secure payment.', fontSize: 13, color: '#6b7280', weight: 'normal', fontFamily: 'system' },
-    },
-    {
-      id: 'default-name', type: 'name_field', x: 20, y: 128, width: 350, height: 58, zIndex: 1,
-      content: { label: 'Full Name' },
-    },
-    {
-      id: 'default-email', type: 'email_field', x: 20, y: 196, width: 350, height: 58, zIndex: 1,
-      content: { label: 'Email' },
-    },
-    {
-      id: 'default-gender', type: 'gender_field', x: 20, y: 264, width: 350, height: 58, zIndex: 1,
-      content: { label: 'Gender (optional)' },
-    },
-    {
-      id: 'default-dob', type: 'dob_field', x: 20, y: 332, width: 350, height: 58, zIndex: 1,
-      content: { label: 'Date of Birth (optional)' },
-    },
-    {
-      id: 'default-amount', type: 'amount_display', x: 20, y: 400, width: 350, height: 36, zIndex: 1,
-      content: { label: 'Total due today' },
-    },
-    {
-      id: 'default-card', type: 'card_fields', x: 20, y: 448, width: 350, height: 130, zIndex: 1,
-      content: {},
-    },
-    {
-      id: 'default-pay', type: 'pay_button', x: 20, y: 590, width: 350, height: 50, zIndex: 1,
-      content: { label: 'Continue to Payment', color: '#7c3aed' },
-    },
+    at('default-heading', 'text', 20, 34, { text: 'Almost there', fontSize: 26, color: INK, weight: 'normal', fontFamily: 'serif' }),
+    at('default-subheading', 'text', 60, 22, { text: 'A few quick details, then secure payment.', fontSize: 14, color: GREY, weight: 'normal', fontFamily: 'system' }),
+    at('default-name', 'name_field', 98, 62, { label: 'Full name', ...FIELD }),
+    at('default-email', 'email_field', 172, 62, { label: 'Email', ...FIELD }),
+    at('default-gender', 'gender_field', 246, 62, { label: 'Gender (optional)', ...FIELD }),
+    at('default-dob', 'dob_field', 320, 62, { label: 'Date of birth (optional)', ...FIELD }),
+    at('default-amount', 'amount_display', 398, 44, { label: 'Total due today', backgroundColor: '#ffffff', textColor: INK, labelColor: GREY }),
+    at('default-card', 'card_fields', 458, 88, {}),
+    at('default-pay', 'pay_button', 566, 44, { label: 'Pay {amount}', color: brandColor(brand) }),
   ];
 }
+
+/** "Pay {amount}" -> "Pay $25.00". Without an amount the placeholder just goes. */
+export const payLabel = (label: string, amount: string | null | undefined): string =>
+  label.replace(/\{amount\}/g, amount ?? '').replace(/\s{2,}/g, ' ').trim() || 'Pay';
+
+/**
+ * A text block's font. The default page's heading is the site's serif (Newsreader); every
+ * other text, including a "Serif" block a business adds, keeps the builder's font stack.
+ */
+export const textFont = (blockId: string, family: PageFontFamily): string =>
+  blockId === 'default-heading' && family === 'serif'
+    ? 'var(--font-serif), Georgia, serif'
+    : FONT_FAMILY_STACKS[family] ?? FONT_FAMILY_STACKS.system;
 
 /** Grows the canvas as blocks are placed further down — never clips content, always scrollable. */
 export function computeCanvasHeight(blocks: PageBlock[]): number {

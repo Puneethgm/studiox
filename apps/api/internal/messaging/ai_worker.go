@@ -21,6 +21,7 @@ import (
 	"github.com/projectx/api/internal/integrations/llmgateway"
 	"github.com/projectx/api/internal/leads"
 	"github.com/projectx/api/internal/messaging/prompts"
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/studios"
 )
 
@@ -58,6 +59,15 @@ type AIWorker struct {
 	// them, not one per message) is durable since task 5.2 — see
 	// debounceInboundMessage/RunDebouncePoll and the pending_ai_replies
 	// table; no in-memory state is kept on this struct for it anymore.
+
+	// elector guards ONLY RunDebouncePoll (multi-instance-high-
+	// availability task 1.2) — Run()'s own ticker manages subscriptions to
+	// the in-process event bus and must NOT be leader-elected: it has to
+	// run on every instance so each instance reacts to the events it
+	// itself generates. RunDebouncePoll, by contrast, claims rows from
+	// pending_ai_replies without SKIP LOCKED (confirmed unsafe empirically
+	// — see design.md), so it does need this.
+	elector *leaderlock.Elector
 }
 
 // inboundDebounceWindow is how long AIWorker waits after an inbound message
@@ -69,7 +79,7 @@ type AIWorker struct {
 // delayed.
 const inboundDebounceWindow = 6 * time.Second
 
-func NewAIWorker(bus Bus, msgRepo *Repo, msgSvc *Service, studiosRepo *studios.Repo, leadsRepo *leads.Repo, dtSvc *decisiontree.Service, bifrostClient *bifrost.Client, embClient *embeddings.Client, llmRepo *llm.Repo, llmGateway *llmgateway.Client, log *slog.Logger) *AIWorker {
+func NewAIWorker(bus Bus, msgRepo *Repo, msgSvc *Service, studiosRepo *studios.Repo, leadsRepo *leads.Repo, dtSvc *decisiontree.Service, bifrostClient *bifrost.Client, embClient *embeddings.Client, llmRepo *llm.Repo, llmGateway *llmgateway.Client, log *slog.Logger, elector *leaderlock.Elector) *AIWorker {
 	transport := &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 100,
@@ -93,6 +103,7 @@ func NewAIWorker(bus Bus, msgRepo *Repo, msgSvc *Service, studiosRepo *studios.R
 		log:           log,
 		subs:          make(map[uuid.UUID]func()),
 		httpClient:    client,
+		elector:       elector,
 	}
 }
 
@@ -247,7 +258,14 @@ func (w *AIWorker) RunDebouncePoll(ctx context.Context) {
 			w.log.Info("ai debounce poll worker stopping")
 			return
 		case <-t.C:
-			w.fireDuePendingReplies(ctx)
+			// Leader-elected (multi-instance-high-availability task 1.2) —
+			// ClaimDuePendingAIReplies' UPDATE ... WHERE id IN (SELECT ...)
+			// snapshots its subquery once per statement, so concurrent
+			// instances would each claim and fire the same pending replies
+			// (confirmed empirically — see design.md).
+			if w.elector.Elected(ctx, "ai_debounce_poll") {
+				w.fireDuePendingReplies(ctx)
+			}
 		}
 	}
 }

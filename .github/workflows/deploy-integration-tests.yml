@@ -1,0 +1,397 @@
+name: Deploy integration tests
+
+# disaster-recovery-automation task 1.2 — the home for every Docker-backed
+# integration test the change adds (restore_db.sh, restore_volumes.sh,
+# restore_test.sh's volume coverage, backup_heartbeat_check.sh,
+# secondary_backup_sync.sh). One job per check, matching security.yml's
+# existing one-job-per-check style. Kept in its own workflow file (not
+# appended to security.yml) because these jobs pull/run real containers
+# and are slower and more flake-prone than security.yml's fast
+# static/unit checks — see design.md's testing-strategy decision.
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+jobs:
+  restore-db:
+    name: restore_db.sh round-trip (task 2.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up source + target Postgres containers
+        run: |
+          docker network create projectx_backend
+          docker run -d --name pg-source --network projectx_backend \
+            -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=testdb -e POSTGRES_USER=testuser postgres:18-alpine
+          docker run -d --name pg-target --network projectx_backend \
+            -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=testdb -e POSTGRES_USER=testuser postgres:18-alpine
+          for i in $(seq 1 30); do
+            docker exec pg-source pg_isready -U testuser >/dev/null 2>&1 && \
+            docker exec pg-target pg_isready -U testuser >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+      - name: Seed source with fixture rows
+        run: |
+          docker exec pg-source psql -U testuser -d testdb -c \
+            "CREATE TABLE fixture (id serial primary key, name text);"
+          docker exec pg-source psql -U testuser -d testdb -c \
+            "INSERT INTO fixture (name) VALUES ('alpha'), ('beta'), ('gamma');"
+
+      - name: Dump + encrypt source (same convention as backup.sh)
+        env:
+          BACKUP_ENCRYPTION_KEY: integration-test-key
+        run: |
+          cd deploy
+          cat > .env.ci-target <<EOF
+          POSTGRES_HOST=pg-target
+          POSTGRES_PORT=5432
+          POSTGRES_USER=testuser
+          POSTGRES_PASSWORD=testpass
+          POSTGRES_DB=testdb
+          EOF
+          mkdir -p backups
+          docker run --rm --network projectx_backend postgres:18-alpine \
+            sh -c 'PGPASSWORD=testpass pg_dump -h pg-source -p 5432 -U testuser testdb' \
+            | gzip > backups/ci_fixture.sql.gz
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+            -pass env:BACKUP_ENCRYPTION_KEY \
+            -in backups/ci_fixture.sql.gz -out backups/ci_fixture.sql.gz.enc
+          rm -f backups/ci_fixture.sql.gz
+
+      - name: Restore into target via restore_db.sh
+        env:
+          BACKUP_ENCRYPTION_KEY: integration-test-key
+        run: |
+          cd deploy
+          cp .env.ci-target .env
+          ./restore_db.sh --yes-i-am-sure backups/ci_fixture.sql.gz.enc
+
+      - name: Assert target row count matches source
+        run: |
+          SOURCE_COUNT=$(docker exec pg-source psql -U testuser -d testdb -t -c "SELECT count(*) FROM fixture;" | tr -d '[:space:]')
+          TARGET_COUNT=$(docker exec pg-target psql -U testuser -d testdb -t -c "SELECT count(*) FROM fixture;" | tr -d '[:space:]')
+          echo "source=${SOURCE_COUNT} target=${TARGET_COUNT}"
+          [ "${SOURCE_COUNT}" = "${TARGET_COUNT}" ] && [ "${SOURCE_COUNT}" = "3" ]
+
+  restore-volumes:
+    name: restore_volumes.sh round-trip (task 3.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create scratch volumes with known fixture files
+        run: |
+          docker volume create test_src_vol
+          docker volume create projectx_uploads_data
+          docker run --rm -v test_src_vol:/data alpine:3.19 sh -c \
+            "echo hello > /data/a.txt && mkdir -p /data/sub && echo world > /data/sub/b.txt"
+
+      - name: Capture source volume (same convention as backup_volumes.sh)
+        env:
+          BACKUP_ENCRYPTION_KEY: integration-test-key
+        run: |
+          cd deploy
+          mkdir -p backups
+          docker run --rm -v test_src_vol:/data:ro alpine:3.19 sh -c 'cd /data && tar czf - .' \
+            > backups/uploads_ci_fixture.tar.gz
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+            -pass env:BACKUP_ENCRYPTION_KEY \
+            -in backups/uploads_ci_fixture.tar.gz -out backups/uploads_ci_fixture.tar.gz.enc
+          rm -f backups/uploads_ci_fixture.tar.gz
+
+      - name: Restore into the real uploads_data volume name via restore_volumes.sh
+        env:
+          BACKUP_ENCRYPTION_KEY: integration-test-key
+        run: |
+          cd deploy
+          ./restore_volumes.sh uploads --yes-i-am-sure "$(pwd)/backups/uploads_ci_fixture.tar.gz.enc"
+
+      - name: Diff restored contents against the fixtures
+        run: |
+          docker run --rm -v projectx_uploads_data:/data alpine:3.19 sh -c \
+            'test "$(cat /data/a.txt)" = "hello" && test "$(cat /data/sub/b.txt)" = "world"'
+
+  backup-heartbeat-check:
+    name: backup_heartbeat_check.sh against a mock S3 (task 6.5)
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://localhost:9090
+      S3_BUCKET: test-backups
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a mock S3 server (adobe/s3mock) — minio/minio is no
+          longer pullable from Docker Hub, s3mock is a reliable S3-API
+          stand-in for this one check
+        run: |
+          docker run -d --name s3mock --network host adobe/s3mock:latest
+          sleep 5
+          aws s3 mb s3://test-backups
+
+      - name: Fresh case — db and uploads have a current object, wa_auth has none
+        run: |
+          echo fresh > /tmp/fresh.txt
+          aws s3 cp /tmp/fresh.txt s3://test-backups/backups/db/fresh.sql.gz.enc
+          aws s3 cp /tmp/fresh.txt s3://test-backups/backups/uploads/fresh.tar.gz.enc
+          # wa_auth intentionally left empty — this is the "missing" case
+
+      - name: Missing case — exits non-zero, alerts only for wa_auth
+        run: |
+          set +e
+          OUTPUT=$(./deploy/backup_heartbeat_check.sh 2>&1)
+          STATUS=$?
+          echo "${OUTPUT}"
+          set -e
+          [ "${STATUS}" -ne 0 ]
+          echo "${OUTPUT}" | grep -q "wa_auth (missing)"
+          echo "${OUTPUT}" | grep -q "db: OK"
+          echo "${OUTPUT}" | grep -q "uploads: OK"
+
+      - name: Stale case — with a near-zero threshold override, a present object still alerts
+        run: |
+          aws s3 cp /tmp/fresh.txt s3://test-backups/backups/wa_auth/fresh.tar.gz.enc
+          set +e
+          OUTPUT=$(BACKUP_HEARTBEAT_THRESHOLD_HOURS=0 ./deploy/backup_heartbeat_check.sh 2>&1)
+          STATUS=$?
+          echo "${OUTPUT}"
+          set -e
+          [ "${STATUS}" -ne 0 ]
+          echo "${OUTPUT}" | grep -q "db (stale"
+          echo "${OUTPUT}" | grep -q "uploads (stale"
+          echo "${OUTPUT}" | grep -q "wa_auth (stale"
+
+      - name: Fresh case — with the real default threshold, all three pass and nothing alerts
+        run: |
+          OUTPUT=$(./deploy/backup_heartbeat_check.sh 2>&1)
+          echo "${OUTPUT}"
+          echo "${OUTPUT}" | grep -q "all backup classes are fresh"
+
+  restore-test-drill:
+    name: restore_test.sh full drill, pass + fail cases (task 4.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write a minimal CI .env (dummy values for every required var)
+        run: |
+          cd deploy
+          cat > .env <<'EOF'
+          POSTGRES_HOST=pg-prod-source
+          POSTGRES_PORT=5432
+          POSTGRES_USER=testuser
+          POSTGRES_PASSWORD=testpass
+          POSTGRES_DB=testdb
+          POSTGRES_REPLICATION_PASSWORD=ci-dummy-replication-pass
+          REDIS_PASSWORD=ci-dummy-redis-pass
+          WA_WEB_INTERNAL_KEY=ci-dummy-wa-key
+          WA_WEB_SESSION_ENCRYPTION_KEY=ci-dummy-wa-session-key
+          TG_WEB_INTERNAL_KEY=ci-dummy-tg-key
+          TELEGRAM_API_ID=0
+          TELEGRAM_API_HASH=ci-dummy-telegram-hash
+          GRAFANA_ADMIN_PASSWORD=ci-dummy-grafana-pass
+          BACKUP_ENCRYPTION_KEY=integration-test-key
+          EOF
+
+      - name: Bring up the local scratch postgres service (restore_test.sh's target)
+        run: |
+          cd deploy
+          docker compose -f docker-compose.yml up -d postgres
+          for i in $(seq 1 30); do
+            docker compose -f docker-compose.yml exec -T postgres pg_isready -U testuser >/dev/null 2>&1 && break
+            sleep 2
+          done
+
+      - name: Start a standalone "production" source on the same network, with minimal fixture tables
+        run: |
+          docker run -d --name pg-prod-source --network projectx_backend \
+            -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=testdb -e POSTGRES_USER=testuser postgres:18-alpine
+          for i in $(seq 1 30); do
+            docker exec pg-prod-source pg_isready -U testuser >/dev/null 2>&1 && break
+            sleep 1
+          done
+          # restore_test.sh's row-count check only cares that `studios`
+          # and `users` exist with matching counts — a minimal schema is
+          # enough to exercise that logic meaningfully, without needing
+          # the full Go migration suite for a shell-script integration test.
+          docker exec pg-prod-source psql -U testuser -d testdb -c "CREATE TABLE studios (id serial primary key);"
+          docker exec pg-prod-source psql -U testuser -d testdb -c "CREATE TABLE users (id serial primary key);"
+          docker exec pg-prod-source psql -U testuser -d testdb -c "INSERT INTO studios DEFAULT VALUES; INSERT INTO studios DEFAULT VALUES;"
+          docker exec pg-prod-source psql -U testuser -d testdb -c "INSERT INTO users DEFAULT VALUES;"
+
+      - name: Generate valid db + uploads + wa_auth fixture backups
+        env:
+          BACKUP_ENCRYPTION_KEY: integration-test-key
+        run: |
+          cd deploy
+          mkdir -p backups
+          docker run --rm --network projectx_backend postgres:18-alpine \
+            sh -c 'PGPASSWORD=testpass pg_dump -h pg-prod-source -p 5432 -U testuser testdb' \
+            | gzip | openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+              -pass env:BACKUP_ENCRYPTION_KEY -out backups/db_fixture.sql.gz.enc
+
+          for label in uploads wa_auth; do
+            mkdir -p "/tmp/${label}_fixture" && echo "fixture-${label}" > "/tmp/${label}_fixture/f.txt"
+            tar czf - -C "/tmp/${label}_fixture" . \
+              | openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+                -pass env:BACKUP_ENCRYPTION_KEY -out "backups/${label}_fixture.tar.gz.enc"
+          done
+
+      - name: Pass case — restore_test.sh exits 0 against valid fixtures
+        run: |
+          cd deploy
+          ./restore_test.sh backups/db_fixture.sql.gz.enc
+
+      - name: Corrupt the wa_auth fixture
+        run: |
+          cd deploy
+          head -c 200 /dev/urandom > backups/wa_auth_fixture.tar.gz.enc
+
+      - name: Fail case — restore_test.sh exits non-zero, naming wa_auth distinctly
+        run: |
+          cd deploy
+          set +e
+          OUTPUT=$(./restore_test.sh backups/db_fixture.sql.gz.enc 2>&1)
+          STATUS=$?
+          echo "${OUTPUT}"
+          set -e
+          [ "${STATUS}" -ne 0 ]
+          echo "${OUTPUT}" | grep -q "FAILED: wa_auth"
+          echo "${OUTPUT}" | grep -q "PASSED: uploads"
+
+  secondary-backup-sync-s3:
+    name: secondary_backup_sync.sh — s3 path (task 7.6)
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://localhost:9090
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a mock S3 server acting as the secondary bucket
+        run: |
+          docker run -d --name s3mock --network host adobe/s3mock:latest
+          sleep 5
+          aws s3 mb s3://test-secondary
+
+      - name: Seed fixture primary backups and run the sync
+        run: |
+          cd deploy
+          mkdir -p backups
+          echo fixture-db > backups/20261117_030000Z.sql.gz.enc
+          echo fixture-uploads > backups/uploads_20261117_030000Z.tar.gz.enc
+          echo fixture-wa-auth > backups/wa_auth_20261117_030000Z.tar.gz.enc
+          SECONDARY_BACKUP_TARGET_TYPE=s3 \
+            SECONDARY_S3_BUCKET=test-secondary \
+            SECONDARY_BACKUP_RETENTION_COUNT=30 \
+            ./secondary_backup_sync.sh
+
+      - name: Assert each fixture landed at the secondary bucket
+        run: |
+          aws s3 ls s3://test-secondary/backups/db/ | grep -q 20261117_030000Z.sql.gz.enc
+          aws s3 ls s3://test-secondary/backups/uploads/ | grep -q uploads_20261117_030000Z.tar.gz.enc
+          aws s3 ls s3://test-secondary/backups/wa_auth/ | grep -q wa_auth_20261117_030000Z.tar.gz.enc
+
+      - name: Seed 5 more db fixtures and re-run with RETENTION_COUNT=3
+        run: |
+          cd deploy
+          for i in 1 2 3 4 5; do
+            echo "extra-${i}" > "backups/20261117_03000${i}Z.sql.gz.enc"
+          done
+          SECONDARY_BACKUP_TARGET_TYPE=s3 \
+            SECONDARY_S3_BUCKET=test-secondary \
+            SECONDARY_BACKUP_RETENTION_COUNT=3 \
+            ./secondary_backup_sync.sh
+
+      - name: Assert exactly the 3 newest db backups survive at the secondary
+        run: |
+          COUNT=$(aws s3 ls s3://test-secondary/backups/db/ | wc -l)
+          [ "${COUNT}" -eq 3 ]
+          aws s3 ls s3://test-secondary/backups/db/ | grep -q 20261117_030003Z.sql.gz.enc
+          aws s3 ls s3://test-secondary/backups/db/ | grep -q 20261117_030004Z.sql.gz.enc
+          aws s3 ls s3://test-secondary/backups/db/ | grep -q 20261117_030005Z.sql.gz.enc
+
+  secondary-backup-sync-ssh:
+    name: secondary_backup_sync.sh — ssh path (task 7.6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate a test SSH keypair
+        run: |
+          mkdir -p /tmp/ssh_keys
+          ssh-keygen -t ed25519 -f /tmp/ssh_keys/test_key -N "" -q
+          chmod 600 /tmp/ssh_keys/test_key
+
+      - name: Start a local SSH server acting as the secondary host
+        run: |
+          docker run -d --name ssh-secondary -p 12222:2222 \
+            -e PUBLIC_KEY="$(cat /tmp/ssh_keys/test_key.pub)" \
+            -e USER_NAME=testuser \
+            -e PASSWORD_ACCESS=false \
+            linuxserver/openssh-server:latest
+          sleep 8
+          ssh -p 12222 -i /tmp/ssh_keys/test_key -o StrictHostKeyChecking=accept-new \
+            testuser@localhost "echo connected"
+
+      - name: Seed fixture primary backups and run the sync
+        # secondary_backup_sync.sh always uses the default SSH port (22);
+        # the local test server listens on a mapped port instead, so this
+        # patches the ssh/scp invocations to add -p/-P 12222 for this job
+        # only — production has no such override since it always uses 22.
+        run: |
+          cd deploy
+          mkdir -p backups
+          echo fixture-db > backups/20261117_030000Z.sql.gz.enc
+          echo fixture-uploads > backups/uploads_20261117_030000Z.tar.gz.enc
+          echo fixture-wa-auth > backups/wa_auth_20261117_030000Z.tar.gz.enc
+          sed -e 's/^  ssh -i/  ssh -p 12222 -i/' \
+              -e 's/^    ssh -i/    ssh -p 12222 -i/' \
+              -e 's/^    scp -i/    scp -P 12222 -i/' \
+              secondary_backup_sync.sh > secondary_backup_sync_ci.sh
+          SECONDARY_BACKUP_TARGET_TYPE=ssh \
+            SECONDARY_SSH_HOST=localhost \
+            SECONDARY_SSH_USER=testuser \
+            SECONDARY_SSH_KEY_PATH=/tmp/ssh_keys/test_key \
+            SECONDARY_SSH_REMOTE_DIR=/config/backups \
+            SECONDARY_BACKUP_RETENTION_COUNT=30 \
+            bash secondary_backup_sync_ci.sh
+
+      - name: Assert each fixture landed at the secondary host
+        run: |
+          ssh -p 12222 -i /tmp/ssh_keys/test_key -o StrictHostKeyChecking=accept-new testuser@localhost \
+            "test -f /config/backups/db/20261117_030000Z.sql.gz.enc && \
+             test -f /config/backups/uploads/uploads_20261117_030000Z.tar.gz.enc && \
+             test -f /config/backups/wa_auth/wa_auth_20261117_030000Z.tar.gz.enc"
+
+      - name: Seed 5 more db fixtures and re-run with RETENTION_COUNT=3
+        run: |
+          cd deploy
+          for i in 1 2 3 4 5; do
+            echo "extra-${i}" > "backups/20261117_03000${i}Z.sql.gz.enc"
+            sleep 1
+          done
+          SECONDARY_BACKUP_TARGET_TYPE=ssh \
+            SECONDARY_SSH_HOST=localhost \
+            SECONDARY_SSH_USER=testuser \
+            SECONDARY_SSH_KEY_PATH=/tmp/ssh_keys/test_key \
+            SECONDARY_SSH_REMOTE_DIR=/config/backups \
+            SECONDARY_BACKUP_RETENTION_COUNT=3 \
+            bash secondary_backup_sync_ci.sh
+
+      - name: Assert exactly the 3 newest db backups survive at the secondary
+        run: |
+          COUNT=$(ssh -p 12222 -i /tmp/ssh_keys/test_key -o StrictHostKeyChecking=accept-new \
+            testuser@localhost "ls /config/backups/db/ | wc -l")
+          [ "${COUNT}" -eq 3 ]
+          ssh -p 12222 -i /tmp/ssh_keys/test_key -o StrictHostKeyChecking=accept-new testuser@localhost \
+            "test -f /config/backups/db/20261117_030003Z.sql.gz.enc && \
+             test -f /config/backups/db/20261117_030004Z.sql.gz.enc && \
+             test -f /config/backups/db/20261117_030005Z.sql.gz.enc"

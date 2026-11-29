@@ -9,6 +9,30 @@ import (
 	"github.com/projectx/api/internal/platform/httpx"
 )
 
+// parseStatsRange reads optional `from`/`to` query params (YYYY-MM-DD,
+// inclusive on both ends) and returns the [since, until) window to query
+// with. Defaults to the last 30 days when either is missing or invalid,
+// matching this endpoint's previous hardcoded behavior.
+func parseStatsRange(r *http.Request) (since, until time.Time) {
+	now := time.Now()
+	since = now.AddDate(0, 0, -30)
+	until = now
+
+	if from := r.URL.Query().Get("from"); from != "" {
+		if t, err := time.Parse("2006-01-02", from); err == nil {
+			since = t
+		}
+	}
+	if to := r.URL.Query().Get("to"); to != "" {
+		if t, err := time.Parse("2006-01-02", to); err == nil {
+			// `to` is inclusive of that whole day, so query up to its
+			// start-of-next-day.
+			until = t.AddDate(0, 0, 1)
+		}
+	}
+	return since, until
+}
+
 // LLMStat is one row of the aggregated LLM usage report.
 type LLMStat struct {
 	Provider     string  `json:"provider"`
@@ -39,15 +63,17 @@ type LLMStudioStat struct {
 // GetLLMStats godoc
 //
 //	@Summary		Get platform-wide LLM usage stats
-//	@Description	Returns per-day, per-provider/model usage aggregates (request count, success count, average latency, token totals) for the last 30 days, as well as per-studio usage aggregations. Super-admin only, global platform-level view (no studio scope).
+//	@Description	Returns per-day, per-provider/model usage aggregates (request count, success count, average latency, token totals) for the given date range, as well as per-studio usage aggregations. Defaults to the last 30 days when `from`/`to` (YYYY-MM-DD) are omitted. Super-admin only, global platform-level view (no studio scope).
 //	@Tags			Platform Stats
 //	@Security		CookieAuth
 //	@Produce		json
+//	@Param			from	query	string	false	"Start date, inclusive (YYYY-MM-DD)"
+//	@Param			to		query	string	false	"End date, inclusive (YYYY-MM-DD)"
 //	@Success		200	{object}	map[string]interface{}
 //	@Failure		500	{object}	httpx.ErrorResponse
 //	@Router			/api/v1/admin/llm-stats [get]
 func (h *Handler) GetLLMStats(w http.ResponseWriter, r *http.Request) {
-	since := time.Now().AddDate(0, 0, -30)
+	since, until := parseStatsRange(r)
 
 	rows, err := h.svc.repo.pool.Query(r.Context(), `
 		SELECT
@@ -61,10 +87,10 @@ func (h *Handler) GetLLMStats(w http.ResponseWriter, r *http.Request) {
 			COALESCE(SUM(cost_usd), 0)                          AS cost_usd,
 			DATE(created_at)                                    AS date
 		FROM llm_usage_logs
-		WHERE created_at >= $1
+		WHERE created_at >= $1 AND created_at < $2
 		GROUP BY provider, model, DATE(created_at)
 		ORDER BY date DESC, count DESC
-	`, since)
+	`, since, until)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to query LLM stats")
 		return
@@ -101,10 +127,10 @@ func (h *Handler) GetLLMStats(w http.ResponseWriter, r *http.Request) {
 			COALESCE(SUM(l.cost_usd), 0)                         AS cost_usd
 		FROM llm_usage_logs l
 		LEFT JOIN studios s ON s.id = l.studio_id
-		WHERE l.created_at >= $1
+		WHERE l.created_at >= $1 AND l.created_at < $2
 		GROUP BY l.studio_id, s.name, l.provider, l.model
 		ORDER BY count DESC
-	`, since)
+	`, since, until)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to query LLM studio stats")
 		return

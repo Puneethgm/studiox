@@ -1,104 +1,78 @@
-import { headers } from 'next/headers';
-import Script from 'next/script';
-import { Card } from '@/components/ui/Card';
-import { fetchPublicStudio } from '@/lib/public';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, Check, Clock, MessageCircle } from 'lucide-react';
+import { BRAND_INK, brandColor, readableOn } from '@/lib/brand';
+import { isMockMode } from '@/lib/mock/mockFetch';
+import { getCampaign, getStudio, isLive } from '../data';
+import { LogoTile, PublicFrame } from '../frame';
+import { ThanksGate } from './ThanksGate';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-const noiseSvgDataUri =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.38'/%3E%3C/svg%3E";
+type Params = Promise<{ studioSlug: string; campaignSlug: string }>;
 
-// Ad-tracking GTM container for FS8 Tanjong Pagar only (studio request) —
-// this page is a shared template every studio's thank-you link resolves
-// to, so this must stay gated on studioSlug rather than added to the root
-// layout, which would fire it for every other studio's thank-you page too.
-const FS8_STUDIO_SLUG = 'fs8-tanjong-pagar';
-const FS8_GTM_ID = 'GTM-MFMVVD3D';
-
-function Fs8GoogleTagManager({ nonce }: { nonce?: string }) {
-  return (
-    <>
-      {/* suppressHydrationWarning: browsers hide a script's nonce attribute
-          from DOM reads after insertion, so React's hydration check falsely
-          flags a mismatch against the real server-rendered value. */}
-      <Script id="fs8-gtm" strategy="afterInteractive" nonce={nonce} suppressHydrationWarning>
-        {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${FS8_GTM_ID}');`}
-      </Script>
-      <noscript>
-        <iframe
-          src={`https://www.googletagmanager.com/ns.html?id=${FS8_GTM_ID}`}
-          height="0"
-          width="0"
-          style={{ display: 'none', visibility: 'hidden' }}
-        />
-      </noscript>
-    </>
-  );
+// A thank-you page is only for the person who just sent the form: never indexed.
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { studioSlug, campaignSlug } = await params;
+  const [studio, campaign] = await Promise.all([getStudio(studioSlug), getCampaign(studioSlug, campaignSlug)]);
+  return {
+    title: studio && isLive(campaign) ? `Thanks · ${studio.name}` : `Link not found · ${PRODUCT.name}`,
+    robots: { index: false, follow: false },
+  };
 }
 
-export default async function ThankYouPage({
-  params,
-}: {
-  params: Promise<{ studioSlug: string; campaignSlug: string }>;
-}) {
-  const { studioSlug } = await params;
-  const studio = await fetchPublicStudio(studioSlug);
-  const brand = studio?.brandColor ?? '#7c3aed';
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+export default async function ThankYouPage({ params, searchParams }: { params: Params; searchParams: Promise<{ demo?: string }> }) {
+  const { studioSlug, campaignSlug } = await params;
+  // Demo mode only: ?demo=pale tries a pale brand colour, as on the campaign page.
+  const demo = isMockMode() ? (await searchParams).demo : undefined;
+
+  // Both at once, as on the campaign page: an unknown business or offer gets its not-found page.
+  const [studio, campaign] = await Promise.all([getStudio(studioSlug), getCampaign(studioSlug, campaignSlug)]);
+  if (!studio || !isLive(campaign)) notFound();
+
+  const brand = demo === 'pale' ? '#F8E9AE' : brandColor(studio.brandColor);
+  // The tick sits on the white card. A colour that wouldn't carry white text is too pale to be the tick there: ink.
+  const tick = readableOn(brand) === '#ffffff' ? brand : BRAND_INK;
+  const campaignHref = `/l/${encodeURIComponent(studio.slug)}/${encodeURIComponent(campaign.slug)}`;
 
   return (
-    <main
-      className="relative grid min-h-screen place-items-center overflow-hidden px-4"
-      style={{
-        backgroundImage: `radial-gradient(circle at 0% 0%, ${brand}18 0%, transparent 40%), radial-gradient(circle at 100% 100%, ${brand}18 0%, transparent 40%), linear-gradient(rgba(238, 240, 245, 0.55), rgba(238, 240, 245, 0.55)), url('/admin-bg-light.png')`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center top',
-        backgroundAttachment: 'fixed',
-        backgroundRepeat: 'no-repeat',
-      }}
-    >
-      {studioSlug === FS8_STUDIO_SLUG && <Fs8GoogleTagManager nonce={nonce} />}
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-60">
-        <div className="absolute -left-[12%] top-[22%] h-[46%] w-[46%] rounded-full blur-[120px]" style={{ background: brand, opacity: 0.1 }} />
-        <div className="absolute -right-[10%] bottom-[8%] h-[46%] w-[46%] rounded-full bg-sky-400/10 blur-[120px]" />
-        <div
-          className="absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage: `url("${noiseSvgDataUri}")`,
-            backgroundRepeat: 'repeat',
-            backgroundSize: '160px 160px',
-          }}
-        />
-      </div>
-      <div className="w-full max-w-md">
-        <Card elevated>
-          <div className="py-8 text-center">
-            <div
-              className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full text-white shadow-md"
-              style={{ background: brand }}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-7 w-7"
-              >
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
+    <PublicFrame brand={brand} center>
+      <div className="mx-auto w-full max-w-[472px] px-4 py-10">
+        <ThanksGate studioSlug={studio.slug} campaignSlug={campaign.slug}>
+          <section className="rounded-[16px] border border-[#ECE8E2] bg-white p-5 text-center shadow-[0_1px_2px_rgba(3,3,2,.04),0_16px_40px_-16px_rgba(3,3,2,.14)] sm:rounded-[20px] sm:p-7">
+            <div className="flex items-center justify-center gap-3">
+              <LogoTile brand={brand} name={studio.name} logoUrl={studio.logoUrl} />
+              <p className="min-w-0 text-left text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">{studio.name}</p>
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Thanks!</h1>
-            <p className="mt-2 text-slate-600">
-              {studio?.name ?? 'The studio'} has received your details and will reach out shortly.
+
+            <span aria-hidden="true" className="mx-auto mt-6 grid h-12 w-12 place-items-center rounded-full" style={{ background: `color-mix(in srgb, ${brand} 12%, transparent)`, color: tick }}>
+              <Check className="h-6 w-6" />
+            </span>
+
+            <h1 className="mt-4 font-display text-[32px] font-normal leading-[1.15] tracking-[-0.02em] [text-wrap:balance]">Thanks, we’ve got your details</h1>
+            <p className="mt-3 text-[16px] leading-relaxed text-[#6B6862] [overflow-wrap:anywhere] [text-wrap:balance]">
+              {studio.name} will be in touch soon about <strong className="font-semibold text-site-ink2">{campaign.name}</strong>.
             </p>
-          </div>
-        </Card>
+
+            {/* What happens next. The public business record has no response-time setting, so no time is promised. */}
+            <ul className="mt-6 space-y-3 rounded-[12px] bg-site-sand p-4 text-left text-[14px] leading-5">
+              <li className="flex gap-3">
+                <MessageCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>They’ll message or call you soon.</span>
+              </li>
+              <li className="flex gap-3">
+                <Clock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Keep an eye on your phone and inbox.</span>
+              </li>
+            </ul>
+
+            <Link href={campaignHref} className="mt-6 inline-flex items-start gap-2 rounded-md text-[14px] font-medium leading-5 text-site-ink2 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-site-ink2">
+              <ArrowLeft aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="min-w-0 text-left [overflow-wrap:anywhere]">Back to {campaign.name}</span>
+            </Link>
+          </section>
+        </ThanksGate>
       </div>
-    </main>
+    </PublicFrame>
   );
 }

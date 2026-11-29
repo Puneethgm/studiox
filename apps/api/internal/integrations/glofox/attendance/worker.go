@@ -11,6 +11,7 @@ import (
 
 	"github.com/projectx/api/internal/integrations/crm"
 	"github.com/projectx/api/internal/integrations/glofox"
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 const pollInterval = 15 * time.Minute
@@ -32,17 +33,18 @@ type Worker struct {
 	crmRepo *crm.Repo
 	repo    *Repo
 	log     *slog.Logger
+	elector *leaderlock.Elector
 }
 
-func New(crmRepo *crm.Repo, repo *Repo, log *slog.Logger) *Worker {
-	return &Worker{crmRepo: crmRepo, repo: repo, log: log}
+func New(crmRepo *crm.Repo, repo *Repo, log *slog.Logger, elector *leaderlock.Elector) *Worker {
+	return &Worker{crmRepo: crmRepo, repo: repo, log: log, elector: elector}
 }
 
 func (w *Worker) Run(ctx context.Context) {
 	w.log.Info("Glofox | Attendance worker started", "component", "glofox_attendance", "poll_interval", pollInterval)
 
 	// Fire immediately on startup so the page isn't empty until the first tick.
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(pollInterval)
 	defer t.Stop()
@@ -52,8 +54,21 @@ func (w *Worker) Run(ctx context.Context) {
 			w.log.Info("Glofox | Attendance worker stopping", "component", "glofox_attendance")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
+	}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances would each poll
+// every connected studio's Glofox account N times per cycle. TickStudio
+// (called on-demand when a studio connects Glofox) is deliberately NOT
+// gated by this — it's a one-off, event-triggered action, not a
+// recurring poll, so there's nothing to deduplicate across instances.
+func (w *Worker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "glofox_attendance") {
+		w.tick(ctx)
 	}
 }
 

@@ -11,14 +11,15 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
       {icon && (
+        // Bare SiteIcon style: 36px ink line icon, no tile, whatever size/tint the caller passed.
         <div
-          className="mb-4 grid h-12 w-12 place-items-center rounded-full"
-          style={{ background: 'var(--brand-soft, rgba(124,58,237,0.08))', color: 'var(--brand, #7c3aed)' }}
+          aria-hidden="true"
+          className="mb-4 flex text-site-ink2 dark:text-zinc-100 [&>svg]:h-9 [&>svg]:w-9 [&>svg]:text-site-ink2 dark:[&>svg]:text-zinc-100 [&>svg]:[filter:url(#site-rough)]"
         >
           {icon}
         </div>
       )}
-      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
+      <h3 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
       {description && (
         <p className="mt-1.5 max-w-sm text-sm text-slate-500 dark:text-slate-400">{description}</p>
       )}

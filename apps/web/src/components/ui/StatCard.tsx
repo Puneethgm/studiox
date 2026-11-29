@@ -1,146 +1,100 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpRight } from 'lucide-react';
+import type { ElementType, ReactNode } from 'react';
+import { SiteIcon } from '@/components/site/SiteIcon';
 import { cn } from '@/lib/cn';
 
-export type StatCardColor = 'sky' | 'violet' | 'emerald' | 'amber' | 'rose' | 'default';
-
 export interface StatCardProps {
-  label: string;
-  value: ReactNode;
-  icon?: ReactNode;
-  href?: string;
+  /** lucide icon, drawn as the website's bare SiteIcon (28px, ink, stroke 1.6, rough edge). No tile. */
+  icon?: ElementType;
+  title: ReactNode;
+  /** The headline number (or short text). Serif 34px, like the website's display figures. */
+  value?: ReactNode;
+  /** Shown after the value as "/ of" (e.g. 7 / 10). */
+  of?: ReactNode;
+  /** One short grey line under the value. */
   hint?: ReactNode;
-  color?: StatCardColor;
+  /** Only pass a real period-over-period change; never a placeholder. */
+  trend?: { value: number; direction: 'up' | 'down' };
+  /** Makes the whole card a link (hover lift + corner arrow). */
+  href?: string;
+  /** Makes the whole card a button instead (a card that filters the page). `actionLabel` is its accessible name. */
+  onClick?: () => void;
+  actionLabel?: string;
+  /** With `onClick`: this card's filter is on (ink outline, aria-pressed). */
+  pressed?: boolean;
+  /** The number in the data face (Geist semibold, tabular) with `of` read as "11 of 16"; the admin overviews' tiles. */
+  plainValue?: boolean;
+  /** Panel pastel class for the card background, e.g. `bg-site-blush`. Default: white card. */
+  tint?: string;
+  /** Right-hand slot, e.g. a progress ring. */
+  side?: ReactNode;
+  /** Extra content under the value (chips, bars). */
+  children?: ReactNode;
+  /** Full-width content at the bottom. */
+  foot?: ReactNode;
   className?: string;
 }
 
-const colorConfig: Record<StatCardColor, {
-  bg: string;
-  border: string;
-  iconBg: string;
-  iconText: string;
-  glow: string;
-  valueText: string;
-  hoverBg: string;
-  shadow: string;
-}> = {
-  sky: {
-    bg: 'bg-sky-50/40 dark:bg-sky-950/20',
-    border: 'border-sky-200/50 dark:border-sky-500/15',
-    iconBg: 'bg-sky-100/70 dark:bg-sky-500/15',
-    iconText: 'text-sky-600 dark:text-sky-400',
-    glow: 'from-sky-400/20 to-blue-400/10',
-    valueText: 'text-sky-900 dark:text-sky-100',
-    hoverBg: 'hover:bg-sky-50/60 dark:hover:bg-sky-950/30',
-    shadow: '0 4px 20px rgba(14,165,233,0.10), inset 0 0 0 1px rgba(186,230,253,0.4)',
-  },
-  violet: {
-    bg: 'bg-violet-50/40 dark:bg-violet-950/20',
-    border: 'border-violet-200/50 dark:border-violet-500/15',
-    iconBg: 'bg-violet-100/70 dark:bg-violet-500/15',
-    iconText: 'text-violet-600 dark:text-violet-400',
-    glow: 'from-violet-400/20 to-purple-400/10',
-    valueText: 'text-violet-900 dark:text-violet-100',
-    hoverBg: 'hover:bg-violet-50/60 dark:hover:bg-violet-950/30',
-    shadow: '0 4px 20px rgba(139,92,246,0.10), inset 0 0 0 1px rgba(221,214,254,0.4)',
-  },
-  emerald: {
-    bg: 'bg-emerald-50/40 dark:bg-emerald-950/20',
-    border: 'border-emerald-200/50 dark:border-emerald-500/15',
-    iconBg: 'bg-emerald-100/70 dark:bg-emerald-500/15',
-    iconText: 'text-emerald-600 dark:text-emerald-400',
-    glow: 'from-emerald-400/20 to-teal-400/10',
-    valueText: 'text-emerald-900 dark:text-emerald-100',
-    hoverBg: 'hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30',
-    shadow: '0 4px 20px rgba(16,185,129,0.10), inset 0 0 0 1px rgba(167,243,208,0.4)',
-  },
-  amber: {
-    bg: 'bg-amber-50/40 dark:bg-amber-950/20',
-    border: 'border-amber-200/50 dark:border-amber-500/15',
-    iconBg: 'bg-amber-100/70 dark:bg-amber-500/15',
-    iconText: 'text-amber-600 dark:text-amber-400',
-    glow: 'from-amber-400/20 to-orange-400/10',
-    valueText: 'text-amber-900 dark:text-amber-100',
-    hoverBg: 'hover:bg-amber-50/60 dark:hover:bg-amber-950/30',
-    shadow: '0 4px 20px rgba(245,158,11,0.10), inset 0 0 0 1px rgba(253,230,138,0.4)',
-  },
-  rose: {
-    bg: 'bg-rose-50/40 dark:bg-rose-950/20',
-    border: 'border-rose-200/50 dark:border-rose-500/15',
-    iconBg: 'bg-rose-100/70 dark:bg-rose-500/15',
-    iconText: 'text-rose-600 dark:text-rose-400',
-    glow: 'from-rose-400/20 to-pink-400/10',
-    valueText: 'text-rose-900 dark:text-rose-100',
-    hoverBg: 'hover:bg-rose-50/60 dark:hover:bg-rose-950/30',
-    shadow: '0 4px 20px rgba(244,63,94,0.10), inset 0 0 0 1px rgba(254,205,211,0.4)',
-  },
-  default: {
-    bg: 'bg-white/30 dark:bg-neutral-900/30',
-    border: 'border-white/30 dark:border-white/5',
-    iconBg: 'bg-white/50 dark:bg-white/10',
-    iconText: 'text-zinc-600 dark:text-zinc-300',
-    glow: 'from-white/20 to-white/10',
-    valueText: 'text-zinc-900 dark:text-white',
-    hoverBg: 'hover:bg-white/40 dark:hover:bg-neutral-800/40',
-    shadow: '0 4px 16px rgba(0,0,0,0.05), inset 0 0 0 1px rgba(255,255,255,0.15)',
-  },
-};
-
-export function StatCard({ label, value, icon, href, hint, color = 'default', className }: StatCardProps) {
-  const c = colorConfig[color];
-
+/**
+ * The one stat card used across the admin app (Businesses, business dashboard, analytics, payments, LLM monitor,
+ * attendance, campaigns, eval report). Layout from the Businesses overview: bare icon on the left, 15px title,
+ * serif value, optional hint / slots. Tint is optional; colour never encodes the metric.
+ */
+export function StatCard({ icon, title, value, of, hint, trend, href, onClick, actionLabel, pressed, plainValue, tint, side, children, foot, className }: StatCardProps) {
   const inner = (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-[22px] border p-5 backdrop-blur-2xl transition-all duration-500',
-        c.bg, c.border,
-        href && `${c.hoverBg} hover:-translate-y-1 hover:scale-[1.015]`,
+        'site-shadow-block group relative h-full rounded-[22px] px-4 py-3.5 transition-transform duration-200',
+        tint ?? 'bg-[var(--bg-card)] ring-1 ring-[var(--border-default)]',
+        (href || onClick) && 'hover:-translate-y-0.5',
+        pressed && '!ring-2 !ring-site-ink2',
         className,
       )}
-      style={{ boxShadow: c.shadow }}
     >
-      {/* Subtle glow blob top-right */}
-      <div className={cn('pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br blur-2xl opacity-60', c.glow)} />
-
-      <div className="relative flex items-start justify-between gap-3">
-        {/* Icon */}
-        {icon && (
-          <span className={cn(
-            'mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl backdrop-blur-sm transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6',
-            c.iconBg, c.iconText,
-          )}>
-            {icon}
-          </span>
-        )}
-
-        {/* Text */}
+      <div className="flex items-start gap-3.5">
+        {/* Bare 28px SiteIcon, centred on the 20px title line. */}
+        {icon && <SiteIcon icon={icon} className="-mt-1 h-7 w-7 dark:text-zinc-100" />}
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
-            {label}
+          <div className="flex items-start justify-between gap-2">
+            <div className="truncate text-[15px] font-medium leading-5 text-site-ink2 dark:text-zinc-100">{title}</div>
+            {trend && Number.isFinite(trend.value) ? (
+              <span className={cn('inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[12px] font-medium tabular-nums',
+                trend.direction === 'up' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400')}>
+                {trend.direction === 'up' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+                {Math.abs(trend.value)}%
+              </span>
+            ) : href ? (
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-site-ink2/50 opacity-0 transition-opacity group-hover:opacity-100" />
+            ) : null}
           </div>
-          <div className={cn('mt-1.5 text-3xl font-black tracking-tight', c.valueText)}>
-            {value}
-          </div>
-          {hint && (
-            <div className="mt-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">{hint}</div>
+          {value !== undefined && (
+            <div className={cn('mt-1 truncate text-site-ink2 tabular-nums dark:text-white', plainValue ? 'text-[26px] font-semibold leading-8 min-[1440px]:text-[30px]' : 'font-display text-[30px] leading-none tracking-[-0.02em]')}>
+              {value}{of !== undefined && (plainValue
+                ? <span className="ml-2 text-[15px] font-normal text-site-ink/60">of {of}</span>
+                : <span className="text-[20px] text-site-ink/50 dark:text-zinc-400"> / {of}</span>)}
+            </div>
           )}
+          {hint && <div className="mt-1.5 truncate text-[14px] text-[var(--text-secondary)]">{hint}</div>}
+          {children}
         </div>
-
-        {/* Arrow on hover */}
-        {href && (
-          <div className={cn(
-            'mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl opacity-0 transition-all duration-500 group-hover:opacity-100',
-            c.iconBg, c.iconText,
-          )}>
-            <ArrowUpRight className="h-4 w-4" />
-          </div>
-        )}
+        {side}
       </div>
+      {foot}
     </div>
   );
 
-  return href
-    ? <Link href={href} className={cn('block outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 rounded-[22px]')}>{inner}</Link>
-    : inner;
+  if (onClick) return (
+    // The button lies over the card, so the card's own markup stays valid inside it.
+    <div className="relative h-full">
+      {inner}
+      <button type="button" onClick={onClick} aria-label={actionLabel} aria-pressed={pressed} className="absolute inset-0 rounded-[22px] outline-none focus-visible:ring-2 focus-visible:ring-site-ink2/30 focus-visible:ring-offset-2" />
+    </div>
+  );
+
+  return href ? (
+    <Link href={href} className="block h-full rounded-[22px] outline-none focus-visible:ring-2 focus-visible:ring-site-ink2/30 focus-visible:ring-offset-2">
+      {inner}
+    </Link>
+  ) : inner;
 }

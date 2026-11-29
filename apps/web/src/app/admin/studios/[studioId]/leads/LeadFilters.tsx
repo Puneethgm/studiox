@@ -4,8 +4,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { Select } from '@/components/ui/Select';
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, Campaign } from '@/lib/types';
-import { Search, X, Calendar, SlidersHorizontal } from 'lucide-react';
+import { Search, X, Calendar, SlidersHorizontal, CheckSquare } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLeadSelection } from './LeadSelectionContext';
 
 export function LeadFilters({
   status,
@@ -19,6 +20,7 @@ export function LeadFilters({
   tags = [],
   campaigns = [],
   campaignId,
+  leadIds = [],
 }: {
   status?: string;
   search?: string;
@@ -31,8 +33,22 @@ export function LeadFilters({
   tags?: string[];
   campaigns?: Campaign[];
   campaignId?: string;
+  // Ids of the leads currently showing (this page/filter), for the Select
+  // All control that appears next to Filters once selection starts.
+  leadIds?: string[];
 }) {
   const router = useRouter();
+  const { selected, toggle, clear } = useLeadSelection();
+  const allSelected = leadIds.length > 0 && leadIds.every((id) => selected.has(id));
+  function toggleSelectAll() {
+    if (allSelected) {
+      clear();
+    } else {
+      leadIds.forEach((id) => {
+        if (!selected.has(id)) toggle(id);
+      });
+    }
+  }
   const searchParams = useSearchParams();
   const [searchValue, setSearchValue] = useState(search ?? '');
   const [localStartDate, setLocalStartDate] = useState(startDate ?? '');
@@ -215,148 +231,48 @@ export function LeadFilters({
           )}
         </div>
 
-        {/* Mobile: single button opens a filter sheet instead of 4 stacked selects */}
-        <button
-          type="button"
-          onClick={openMobileFilters}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200/50 bg-white/50 px-4 py-2.5 text-xs font-bold text-zinc-700 dark:border-zinc-800/50 dark:bg-zinc-950/50 dark:text-zinc-200 sm:hidden"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Filters
-          {activeFilterCount > 0 && (
-            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-black text-white">
-              {activeFilterCount}
-            </span>
+        <div className="flex items-center gap-2">
+          {/* Select All — only appears once at least one row is checked, so
+              it doesn't sit there unused on every page load. */}
+          {selected.size > 0 && (
+            <button
+              type="button"
+              onClick={toggleSelectAll}
+              className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200/50 bg-white/50 px-4 py-2.5 text-xs font-bold text-zinc-700 dark:border-zinc-800/50 dark:bg-zinc-950/50 dark:text-zinc-200"
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              {allSelected ? 'Deselect All' : 'Select All'}
+            </button>
           )}
-        </button>
 
-        {/* Dropdown Filters (sm and up) */}
-        <div className="hidden flex-wrap items-center gap-4 sm:flex">
-          {/* Campaign Filter */}
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-400">Campaign:</span>
-            <Select
-              className="w-36 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
-              value={campaignId ?? ''}
-              onChange={(e) => setCampaign(e.target.value)}
-            >
-              <option value="">All Campaigns</option>
-              {(campaigns || []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {/* Duration Filter */}
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" />
-              Period:
-            </span>
-            <Select
-              className="w-32 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
-              value={duration ?? ''}
-              onChange={(e) => setDuration(e.target.value)}
-            >
-              <option value="">All Time</option>
-              <option value="1d">Today</option>
-              <option value="7d">1 Week</option>
-              <option value="15d">15 Days</option>
-              <option value="30d">1 Month</option>
-              <option value="custom">Custom Date</option>
-            </Select>
-          </div>
-
-          {/* Source Filter */}
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-400">Source:</span>
-            <Select
-              className="w-32 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
-              value={source ?? ''}
-              onChange={(e) => setSource(e.target.value)}
-            >
-              <option value="">All Sources</option>
-              {(sources || []).map((src) => (
-                <option key={src} value={src}>
-                  {src}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {/* Tag Filter */}
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-400">Tag:</span>
-            <Select
-              className="w-32 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
-              value={tag ?? ''}
-              onChange={(e) => setTag(e.target.value)}
-            >
-              <option value="">All Tags</option>
-              {(tags || []).map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {/* Status Filter */}
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-400">Status:</span>
-            <Select
-              className="w-32 rounded-2xl border border-zinc-200/50 bg-white/50 py-2 focus:border-brand-500 focus:outline-none dark:border-zinc-800/50 dark:bg-zinc-950/50 text-xs font-bold"
-              value={status ?? ''}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">All Statuses</option>
-              {LEAD_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {LEAD_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          </div>
+          {/* Single "Filters" button opens a sheet with all filters, applied
+              together on "Apply" — instead of five separate selects each
+              navigating immediately. */}
+          <button
+            type="button"
+            onClick={openMobileFilters}
+            className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-200/50 bg-white/50 px-4 py-2.5 text-xs font-bold text-zinc-700 dark:border-zinc-800/50 dark:bg-zinc-950/50 dark:text-zinc-200"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-black text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Custom Date Picker Inputs (sm and up — mobile uses the filter sheet's own date pickers) */}
-      {duration === 'custom' && (
-        <div className="hidden flex-wrap items-center gap-4 pt-3 border-t border-zinc-200/20 dark:border-zinc-800/25 animate-in fade-in slide-in-from-top-2 duration-300 sm:flex">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-zinc-400">From:</span>
-            <input
-              type="date"
-              value={localStartDate}
-              onChange={(e) => {
-                setLocalStartDate(e.target.value);
-                handleCustomDateChange(e.target.value, localEndDate);
-              }}
-              className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 shadow-sm focus:border-brand-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-zinc-400">To:</span>
-            <input
-              type="date"
-              value={localEndDate}
-              onChange={(e) => {
-                setLocalEndDate(e.target.value);
-                handleCustomDateChange(localStartDate, e.target.value);
-              }}
-              className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 shadow-sm focus:border-brand-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Mobile filter sheet — portaled to document.body so `position: fixed`
+      {/* Filter sheet — portaled to document.body so `position: fixed`
           is relative to the real viewport, not this card's backdrop-blur
           parent (backdrop-filter establishes its own containing block). */}
       {mounted && mobileFilterOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-neutral-950 sm:hidden">
+        <div className="fixed inset-0 z-50 flex flex-col items-end bg-zinc-950/40 backdrop-blur-sm sm:items-center sm:justify-center" onClick={() => setMobileFilterOpen(false)}>
+        <div
+          className="flex h-full w-full max-w-sm flex-col bg-white dark:bg-neutral-950 sm:h-auto sm:max-h-[85vh] sm:rounded-3xl sm:shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-5 dark:border-white/5">
             <h2 className="text-sm font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
               Filters
@@ -487,6 +403,7 @@ export function LeadFilters({
               Apply
             </button>
           </div>
+        </div>
         </div>,
         document.body
       )}

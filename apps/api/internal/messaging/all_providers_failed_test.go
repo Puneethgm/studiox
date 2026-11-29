@@ -128,7 +128,7 @@ func TestHandleMessage_AllProvidersFail_EscalatesWithHandoff(t *testing.T) {
 	// bifrostClient and llmGateway: both nil — llmGateway.Complete's
 	// nil-receiver guard makes every call a guaranteed no-op, i.e. a
 	// deterministic "all providers failed" run with no network calls.
-	worker := NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, nil, slog.Default())
+	worker := NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, nil, slog.Default(), nil)
 
 	if err := worker.handleMessage(ctx, studioID, msgID); err != nil {
 		t.Fatalf("handleMessage: %v", err)

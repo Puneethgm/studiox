@@ -38,6 +38,7 @@ type OutboundWorker struct {
 	x         channels.Sender
 	telegram  channels.Sender
 	email     channels.Sender
+	line      channels.Sender
 	log       *slog.Logger
 
 	waPaceMu   sync.Mutex
@@ -74,7 +75,7 @@ const (
 	defaultWhatsAppSendSpacing = 20 * time.Second
 )
 
-func NewOutboundWorker(repo *Repo, bus Bus, whatsapp, messenger, instagram, twilio, x, telegram, email channels.Sender, log *slog.Logger) *OutboundWorker {
+func NewOutboundWorker(repo *Repo, bus Bus, whatsapp, messenger, instagram, twilio, x, telegram, email, line channels.Sender, log *slog.Logger) *OutboundWorker {
 	w := &OutboundWorker{
 		repo:       repo,
 		bus:        bus,
@@ -85,6 +86,7 @@ func NewOutboundWorker(repo *Repo, bus Bus, whatsapp, messenger, instagram, twil
 		x:          x,
 		telegram:   telegram,
 		email:      email,
+		line:       line,
 		log:        log,
 		waLastSent: make(map[uuid.UUID]time.Time),
 		busy:       make(map[uuid.UUID]struct{}),
@@ -411,6 +413,8 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 		sender = &tgWebSender{studioID: j.StudioID}
 	case KindEmailSMTP:
 		sender = w.email
+	case KindLine:
+		sender = w.line
 	default:
 		w.failJob(ctx, j, "no sender for channel kind: "+string(channel.Kind), true)
 		return
@@ -468,7 +472,13 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 		SentAt:         time.Now().UTC(),
 	})
 	if err != nil {
-		w.failJob(ctx, j, "insert message: "+err.Error(), false)
+		// The WhatsApp send above already succeeded by this point — this is a
+		// local persistence failure after the fact, not a reason to resend.
+		// It used to hardcode dead=false, which let a DB-side failure (e.g.
+		// the invalid-UTF8 preview-truncation bug, now fixed) retry forever
+		// instead of ever reaching maxAttempts like every other failure path
+		// here does.
+		w.failJob(ctx, j, "insert message: "+err.Error(), j.Attempts+1 >= maxAttempts)
 		return
 	}
 	if msg == nil {

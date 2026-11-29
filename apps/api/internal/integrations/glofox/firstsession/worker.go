@@ -22,6 +22,7 @@ import (
 	"github.com/projectx/api/internal/integrations/glofox"
 	"github.com/projectx/api/internal/leads"
 	"github.com/projectx/api/internal/messaging"
+	"github.com/projectx/api/internal/platform/leaderlock"
 )
 
 const (
@@ -68,6 +69,7 @@ type Worker struct {
 	studioID  uuid.UUID
 	branchID  string // Glofox branch ID — part of the log table primary key
 	log       *slog.Logger
+	elector   *leaderlock.Elector
 }
 
 func New(
@@ -79,6 +81,7 @@ func New(
 	studioID uuid.UUID,
 	branchID string,
 	log *slog.Logger,
+	elector *leaderlock.Elector,
 ) *Worker {
 	return &Worker{
 		gf:        gf,
@@ -89,6 +92,7 @@ func New(
 		studioID:  studioID,
 		branchID:  branchID,
 		log:       log,
+		elector:   elector,
 	}
 }
 
@@ -110,7 +114,7 @@ func (w *Worker) Run(ctx context.Context) {
 	)
 
 	// Fire immediately on startup so admins don't wait 30 min.
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(pollInterval)
 	defer t.Stop()
@@ -120,8 +124,18 @@ func (w *Worker) Run(ctx context.Context) {
 			w.log.Info("Glofox | First-session worker stopping", "component", "glofox_first_session")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
+	}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances would each send
+// the same first-session WhatsApp message.
+func (w *Worker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "glofox_first_session") {
+		w.tick(ctx)
 	}
 }
 

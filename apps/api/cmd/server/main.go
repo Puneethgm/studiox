@@ -27,7 +27,6 @@ import (
 	"github.com/projectx/api/internal/decisiontree"
 	"github.com/projectx/api/internal/identity"
 	"github.com/projectx/api/internal/integrations/bifrost"
-	"github.com/projectx/api/internal/integrations/llmgateway"
 	"github.com/projectx/api/internal/integrations/crm"
 	"github.com/projectx/api/internal/integrations/embeddings"
 	"github.com/projectx/api/internal/integrations/glofox"
@@ -35,21 +34,24 @@ import (
 	"github.com/projectx/api/internal/integrations/glofox/firstsession"
 	"github.com/projectx/api/internal/integrations/google"
 	"github.com/projectx/api/internal/integrations/llm"
+	"github.com/projectx/api/internal/integrations/llmgateway"
 	"github.com/projectx/api/internal/integrations/sheets"
 	"github.com/projectx/api/internal/integrations/sheets/inbound"
 	"github.com/projectx/api/internal/leads"
 	"github.com/projectx/api/internal/messaging"
 	"github.com/projectx/api/internal/messaging/channels"
 	"github.com/projectx/api/internal/platform/audit"
-	"github.com/projectx/api/internal/platform/malwarescan"
-	"github.com/projectx/api/internal/platform/secaudit"
 	"github.com/projectx/api/internal/platform/config"
 	"github.com/projectx/api/internal/platform/db"
+	"github.com/projectx/api/internal/platform/health"
 	"github.com/projectx/api/internal/platform/httpx"
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/platform/logger"
 	"github.com/projectx/api/internal/platform/mail"
+	"github.com/projectx/api/internal/platform/malwarescan"
 	"github.com/projectx/api/internal/platform/rediscache"
 	s3pkg "github.com/projectx/api/internal/platform/s3"
+	"github.com/projectx/api/internal/platform/secaudit"
 	"github.com/projectx/api/internal/platform/secrets"
 	"github.com/projectx/api/internal/platform/tracing"
 	"github.com/projectx/api/internal/reviews"
@@ -119,6 +121,15 @@ func main() {
 	}
 	defer pool.Close()
 
+	// workerElector gives every leader-elected background worker (multi-
+	// instance-high-availability task 1.2) one shared Postgres-advisory-
+	// lock elector — each worker's own dedicated connection (not pooled,
+	// not routed through this process's own pgxpool) is opened lazily on
+	// first use. Shared across workers in this one process; each worker
+	// picks its own lock key by name.
+	workerElector := leaderlock.NewElector(cfg.DB.DSN(), log.With("component", "leaderlock"))
+	defer workerElector.Close(rootCtx)
+
 	// readPool serves read-heavy queries that can tolerate replica lag
 	// (init.md §4.5's "production DB has a read replica"). Defaults to the
 	// primary pool itself when POSTGRES_READ_HOST isn't configured, so
@@ -161,7 +172,7 @@ func main() {
 	if cfg.Redis.Password == "" {
 		log.Warn("REDIS_PASSWORD is not set — connecting to Redis without auth")
 	}
-	redisClient := rediscache.New(cfg.Redis.Addr(), cfg.Redis.Password, cfg.Redis.DB)
+	redisClient := rediscache.New(cfg.Redis.Addr(), cfg.Redis.Password, cfg.Redis.DB, cfg.Redis.UseTLS)
 	sessions := identity.NewSessionStore(redisClient, cfg.Session.IdleTimeout)
 
 	// --- repos / services / handlers ---
@@ -306,7 +317,7 @@ func main() {
 	// External leads sheet worker: polls each studio's configured, read-only
 	// third-party company Google Sheet for new rows and imports them as
 	// leads, which automatically enqueues the WhatsApp autocontact automation.
-	externalLeadsWorker := inbound.New(sheetsClient, leadsRepo, log.With("component", "external_leads_sheet"))
+	externalLeadsWorker := inbound.New(sheetsClient, leadsRepo, log.With("component", "external_leads_sheet"), workerElector)
 	go externalLeadsWorker.Run(rootCtx)
 
 	// --- messaging (channels + inbox) ---
@@ -325,17 +336,18 @@ func main() {
 	xClient := channels.NewXSender()
 	telegramClient := channels.NewTelegramSender()
 	emailClient := &channels.SMTPSender{}
-	msgWorker := messaging.NewOutboundWorker(msgRepo, msgBus, whatsappClient, messengerClient, instagramClient, twilioClient, xClient, telegramClient, emailClient,
+	lineClient := channels.NewLineSender()
+	msgWorker := messaging.NewOutboundWorker(msgRepo, msgBus, whatsappClient, messengerClient, instagramClient, twilioClient, xClient, telegramClient, emailClient, lineClient,
 		log.With("component", "messaging_worker"))
 	go msgWorker.Run(rootCtx)
 
-	coldLeadScanner := messaging.NewColdLeadScanner(msgRepo, log.With("component", "cold_lead_scanner"))
+	coldLeadScanner := messaging.NewColdLeadScanner(msgRepo, log.With("component", "cold_lead_scanner"), workerElector)
 	go coldLeadScanner.Run(rootCtx)
 
 	// Broadcast worker: Manual Actions bulk-send — tops up each scheduled
 	// campaign's enqueued recipients every minute, respecting the studio's
 	// daily WhatsApp limit (resumes automatically once the limit resets).
-	broadcastWorker := messaging.NewBroadcastWorker(msgSvc, msgRepo, log.With("component", "broadcast_worker"))
+	broadcastWorker := messaging.NewBroadcastWorker(msgSvc, msgRepo, log.With("component", "broadcast_worker"), workerElector)
 	go broadcastWorker.Run(rootCtx)
 
 	// Auto-contact worker: picks up lead_autocontact outbox items
@@ -362,7 +374,7 @@ func main() {
 		}
 	}
 	firstSessionWorker := firstsession.New(glofoxClient, pool, leadsRepo, msgSvc, msgRepo,
-		glofoxStudioID, cfg.Glofox.BranchID, log.With("component", "glofox_first_session"))
+		glofoxStudioID, cfg.Glofox.BranchID, log.With("component", "glofox_first_session"), workerElector)
 	go firstSessionWorker.Run(rootCtx)
 
 	// Glofox attendance worker: per-studio, driven by crm_connections (not
@@ -372,7 +384,7 @@ func main() {
 	// attended-class count for the Attendance page. Read-only — never
 	// sends anything.
 	attendanceRepo := attendance.NewRepo(pool)
-	attendanceWorker := attendance.New(crmRepo, attendanceRepo, log.With("component", "glofox_attendance"))
+	attendanceWorker := attendance.New(crmRepo, attendanceRepo, log.With("component", "glofox_attendance"), workerElector)
 	go attendanceWorker.Run(rootCtx)
 	attendanceHandler := attendance.NewHandler(attendanceRepo)
 
@@ -388,7 +400,7 @@ func main() {
 	// decision recorded in that change's proposal.md).
 	msgHandler := messaging.NewHandler(msgSvc, msgBus, studiosRepo, llmRepo, bifrostClient, llmGateway).
 		WithMalwareScanner(malwarescan.NewNoOpClamAVScanner())
-	aiWorker := messaging.NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, dtSvc, bifrostClient, embeddingsClient, llmRepo, llmGateway, log.With("component", "ai_worker")).
+	aiWorker := messaging.NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, dtSvc, bifrostClient, embeddingsClient, llmRepo, llmGateway, log.With("component", "ai_worker"), workerElector).
 		WithGlofoxClient(glofoxClient)
 	go aiWorker.Run(rootCtx)
 	// Durable debounce poll loop (ai-reply-flow-llm-design task 5.2) —
@@ -422,24 +434,36 @@ func main() {
 	// Style worker: periodically distills each studio's own staff-authored
 	// replies into a short "communication style" writeup, shown/editable on
 	// the Knowledge Base page and injected into the AI prompt.
-	styleWorker := messaging.NewStyleWorker(studiosRepo, msgRepo, bifrostClient, embeddingsClient, llmRepo, llmGateway, log.With("component", "style_worker"))
+	styleWorker := messaging.NewStyleWorker(studiosRepo, msgRepo, bifrostClient, embeddingsClient, llmRepo, llmGateway, log.With("component", "style_worker"), workerElector)
 	go styleWorker.Run(rootCtx)
 	go styleWorker.ListenForNewReplies(rootCtx, msgBus)
 
 	// Social Publisher worker
-	socialWorker := studios.NewSocialWorker(pool, cfg.TokenEncryptionKey, log.With("component", "social_worker"))
+	socialWorker := studios.NewSocialWorker(pool, cfg.TokenEncryptionKey, log.With("component", "social_worker"), workerElector)
 	go socialWorker.Run(rootCtx)
 
 	// Audit-log retention: enforces the 90-day minimum/maximum retention
 	// window on audit_logs (init.md §4.5) — runs once/day.
-	auditRetentionWorker := audit.NewRetentionWorker(pool, log.With("component", "audit_retention"))
+	auditRetentionWorker := audit.NewRetentionWorker(pool, log.With("component", "audit_retention"), workerElector)
 	go auditRetentionWorker.Run(rootCtx)
 
 	// Follow-up reminder digest: emails each studio once/day with the leads
 	// whose manual follow-up reminder is now due (same list the Dashboard's
 	// Reminders card and the Leads tab's reminderDue filter show in-app).
-	followupDigestWorker := leads.NewFollowupDigestWorker(leadsRepo, studiosRepo, mailer, frontendURL, log.With("component", "followup_digest"))
+	followupDigestWorker := leads.NewFollowupDigestWorker(leadsRepo, studiosRepo, mailer, frontendURL, log.With("component", "followup_digest"), workerElector)
 	go followupDigestWorker.Run(rootCtx)
+
+	// Lead birthday reminders: one worker emails each studio a review
+	// digest the day before a lead's birthday (requires SMTP, same gate as
+	// followupDigestWorker); a separate worker (needs messaging's
+	// conversation/outbound machinery, so it lives in that package)
+	// dispatches whatever the owner has approved. Neither ever auto-sends
+	// an un-approved message.
+	birthdayApprovalWorker := leads.NewBirthdayApprovalWorker(leadsRepo, studiosRepo, mailer, frontendURL, log.With("component", "birthday_approval"), workerElector)
+	go birthdayApprovalWorker.Run(rootCtx)
+
+	birthdaySendWorker := messaging.NewBirthdaySendWorker(leadsRepo, msgRepo, msgSvc, log.With("component", "birthday_send"), workerElector)
+	go birthdaySendWorker.Run(rootCtx)
 
 	metaWebhook := messaging.NewMetaWebhookHandler(msgSvc,
 		cfg.Meta.WebhookVerifyToken, cfg.Meta.AppSecret,
@@ -448,6 +472,7 @@ func main() {
 	twilioWebhook := messaging.NewTwilioWebhookHandler(msgSvc, cfg.PublicAPIBaseURL, log.With("component", "twilio_webhook"))
 	xWebhook := messaging.NewTwitterWebhookHandler(msgSvc, log.With("component", "x_webhook"))
 	telegramWebhook := messaging.NewTelegramWebhookHandler(msgSvc, log.With("component", "telegram_webhook"))
+	lineWebhook := messaging.NewLineWebhookHandler(msgSvc, log.With("component", "line_webhook"))
 
 	googleOAuth := google.NewOAuthHandler(studiosSvc, msgRepo, cfg.PublicFormBaseURL)
 
@@ -477,7 +502,18 @@ func main() {
 		MaxAge:           300,
 	}))
 
+	// Readiness check (multi-instance-high-availability task 2.1) — pings
+	// Postgres and Redis, not just "is this process still running", since
+	// a load balancer target group needs to know when an instance can't
+	// reach its dependencies (e.g. mid-failover) and should stop receiving
+	// traffic, not just that the process itself is alive.
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if err := health.Check(ctx, pool.Ping, redisClient.Ping); err != nil {
+			httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unhealthy", "error": err.Error()})
+			return
+		}
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
@@ -530,6 +566,7 @@ func main() {
 		r.Get("/webhooks/x", xWebhook.HandleInbound)
 		r.Post("/webhooks/x", xWebhook.HandleInbound)
 		r.Post("/webhooks/telegram/{botID}", telegramWebhook.HandleInbound)
+		r.Post("/webhooks/line", lineWebhook.HandleInbound)
 
 		stripeWebhook := studios.NewStripeWebhookHandler(studiosSvc, os.Getenv("STRIPE_WEBHOOK_SECRET"))
 		r.Post("/webhooks/stripe", stripeWebhook.HandleInbound)

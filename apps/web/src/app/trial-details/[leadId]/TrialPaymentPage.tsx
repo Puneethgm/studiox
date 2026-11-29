@@ -1,540 +1,370 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import Script from 'next/script';
+// The public payment page (screen 47). One component; each route picks its mode. The URLs can't change: the backend sends them.
+//
+//   Route                                    Mode      Notes
+//   /trial-details/[leadId]?studio=          trial     with ?planId= → plan
+//   /plan-details/[leadId]?studio=&planId=   plan      without planId → trial
+//   /trial-details/studio/[studioSlug]       signup    creates the lead on pay
+//   /trial-details/preview?studio=           preview   payments off
+//
+// The business's canvas is theirs (./_payment/Canvas). The platform owns the frame around it, the safety net, the states
+// and what happens after paying.
+import { CardNumberElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
-import { Elements, CardNumberElement, CardExpiryElement, CardCvcElement, useStripe, useElements } from '@stripe/react-stripe-js';
-import { CheckCircle2, AlertCircle, Loader2, Eye } from 'lucide-react';
-import type {
-  PageBlock, PageBackground, TextBlockContent, ImageBlockContent, VideoBlockContent, FieldBlockContent,
-  AmountBlockContent, PayButtonBlockContent,
-} from '@/lib/types';
-import { FONT_FAMILY_STACKS } from '@/lib/types';
-import { defaultTrialPageBlocks, defaultTrialPageBackground, computeCanvasHeight, CANVAS_WIDTH } from '@/lib/trialPageDefaults';
+import { AlertCircle, Eye, Lock } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { brandColor, readableOn } from '@/lib/brand';
+import { brandInitials } from '@/lib/color';
+import { formatMinor } from '@/lib/money';
+import type { PublicPlan, PublicStudio } from '@/lib/public';
+import { loadTagManager, trackingFor } from '@/lib/publicTracking';
+import { defaultTrialPageBackground, defaultTrialPageBlocks } from '@/lib/trialPageDefaults';
+import type { PageBackground, PageBlock, TrialPageLayout } from '@/lib/types';
+import { PublicFrame } from '@/app/l/[studioSlug]/[campaignSlug]/frame';
+import { zoneOrUndefined } from '@/app/admin/social-planner/zone';
+import { Canvas, type Details } from '../_payment/Canvas';
+import { PaidCard, SkeletonCard, StateCard } from '../_payment/Cards';
+import { detailErrors, httpsUrl, MESSAGES, trialAmount, withSafetyNet, type DetailErrors, type LeadInfo, type PayMode } from '../_payment/logic';
+import { PhoneDialog } from '../_payment/PhoneDialog';
+import { normalizeSlots, slotDays } from '../_payment/slots';
 
-interface LeadInfo { leadName: string; studioName: string; alreadyPurchased: boolean; }
-interface StudioInfo { name: string; brandColor: string; logoUrl: string; trialAmountSgd?: number; currency?: string; stripePublishableKey?: string; }
+const DEMO = process.env.NEXT_PUBLIC_MOCK_MODE === '1';
+/** Geist inside Stripe's card boxes, which are in Stripe's own frames. */
+const STRIPE_FONTS = { fonts: [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Geist&display=swap' }] };
 
-const STRIPE_STYLE = {
-  style: {
-    base: { fontSize: '14px', color: '#1a1a1a', fontFamily: 'system-ui, sans-serif', '::placeholder': { color: '#9ca3af' } },
-    invalid: { color: '#e53e3e' },
-  },
-};
+export interface PaymentPageProps {
+  mode: PayMode;
+  /** trial and plan */
+  leadId?: string;
+  /** From ?studio= (or the signup link's path). */
+  studioSlug?: string;
+  /** plan */
+  planId?: string;
+}
 
-const fieldCls = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
+interface Ready {
+  at: 'ready';
+  slug: string;
+  studio: PublicStudio;
+  lead: LeadInfo | null;
+  plan?: PublicPlan;
+  blocks: PageBlock[];
+  background: PageBackground;
+}
+type Load = { at: 'loading' } | { at: 'link'; business?: string; studio?: PublicStudio } | { at: 'failed'; error: Error } | Ready;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const enc = encodeURIComponent;
 
-// Ad-tracking GTM container for FS8 Tanjong Pagar only (studio request) —
-// this page is a shared template every studio's trial link resolves to, so
-// this must stay gated on studioSlug rather than added to the root layout,
-// which would fire it for every other studio's trial page too.
-const FS8_STUDIO_SLUG = 'fs8-tanjong-pagar';
-const FS8_GTM_ID = 'GTM-MFMVVD3D';
+async function load({ mode, leadId, studioSlug, planId }: PaymentPageProps): Promise<Load> {
+  // Demo mode answers these calls in the browser. Loaded only then, so the demo data stays out of the real page.
+  if (DEMO) await import('@/lib/mock/installMockFetch');
 
-function Fs8GoogleTagManager({ nonce }: { nonce?: string }) {
+  let lead: LeadInfo | null = null;
+  if (mode === 'trial' || mode === 'plan') {
+    const res = await fetch(`/api/v1/public/leads/${enc(leadId ?? '')}/trial-checkout${mode === 'plan' ? '?mode=plan' : ''}`).catch(() => null);
+    lead = res?.ok ? ((await res.json().catch(() => null)) as LeadInfo | null) : null;
+    if (!lead) return { at: 'link' };
+  }
+
+  // The lead answer isn't documented to name the business's slug. If it does, a link without ?studio= works.
+  const slug = studioSlug || lead?.studioSlug || '';
+  if (!slug) return { at: 'link', business: lead?.studioName };
+
+  const base = `/api/v1/public/studios/${enc(slug)}`;
+  const [studioRes, layoutRes] = await Promise.all([fetch(base), fetch(`${base}/trial-page-layout`).catch(() => null)]);
+  if (studioRes.status === 404) return { at: 'link', business: lead?.studioName };
+  if (!studioRes.ok) throw new Error(`API ${studioRes.status}`);
+  const studio = (await studioRes.json()) as PublicStudio;
+  if (!studio?.name) return { at: 'link', business: lead?.studioName };
+
+  let plan: PublicPlan | undefined;
+  if (mode === 'plan') {
+    const res = await fetch(`${base}/plans`);
+    if (!res.ok) throw new Error(`API ${res.status}`);
+    plan = ((await res.json()) as { plans?: PublicPlan[] }).plans?.find((p) => p.id === planId);
+    if (!plan) return { at: 'link', business: studio.name, studio };
+  }
+
+  // A business that never saved a page (or a failed read) gets the default one.
+  const saved = layoutRes?.ok ? ((await layoutRes.json().catch(() => null)) as TrialPageLayout | null) : null;
+  return {
+    at: 'ready', slug, studio, lead, plan,
+    blocks: saved?.blocks?.length ? saved.blocks : defaultTrialPageBlocks(studio.brandColor),
+    background: saved?.background ?? defaultTrialPageBackground(),
+  };
+}
+
+/** The frame around whatever is on the page: paper with the business's colour, its logo and name, and the footer. */
+function Frame({ studio, preview, children }: { studio?: PublicStudio; preview: boolean; children: ReactNode }) {
+  const brand = studio ? brandColor(studio.brandColor) : undefined;
+  return (
+    <PublicFrame brand={brand}>
+      <div className="mx-auto w-full px-4 pt-5 min-[480px]:max-w-[470px] min-[480px]:pt-8">
+        {preview && (
+          <p className="mb-4 flex items-start gap-2.5 rounded-[12px] bg-site-butter px-3.5 py-3 text-[14px] leading-5">
+            <Eye aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            Preview. This is how your page looks to customers. Payments are turned off here.
+          </p>
+        )}
+        {studio && brand && (
+          <div className="mb-4 flex items-center justify-center gap-2.5">
+            <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[8px] text-[13px] font-medium leading-none" style={{ background: brand, color: readableOn(brand) }}>
+              {studio.logoUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={studio.logoUrl} alt="" className="h-full w-full object-cover" />
+                : brandInitials(studio.name)}
+            </span>
+            <p className="min-w-0 text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">{studio.name}</p>
+          </div>
+        )}
+        {children}
+      </div>
+    </PublicFrame>
+  );
+}
+
+class PayError extends Error {}
+
+const post = (url: string, body?: unknown) =>
+  fetch(url, { method: 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+const answer = async <T,>(res: Response) => (await res.json().catch(() => null)) as T | null;
+const serverSaid = async (res: Response, otherwise: string) => (await answer<{ error?: string }>(res))?.error || otherwise;
+
+interface Paid { leadId: string; paymentIntentId?: string }
+
+/** The canvas and the payment. Lives inside Stripe's <Elements>. */
+function Checkout({ mode, leadId, planId, page, onPaid }: PaymentPageProps & { page: Ready; onPaid: (paid: Paid) => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const { slug, studio, lead, plan } = page;
+  const brand = brandColor(studio.brandColor);
+  const amount = formatMinor(plan ? plan.priceSgd : trialAmount(studio.trialAmountSgd), studio.currency);
+
+  const net = useMemo(() => withSafetyNet(page.blocks, mode, brand), [page.blocks, mode, brand]);
+  useEffect(() => {
+    if (net.added.length && process.env.NODE_ENV !== 'production') {
+      console.warn(`Payment page for “${slug}”: the saved layout has no ${net.added.join(', ')}. Added after the last block.`);
+    }
+  }, [net, slug]);
+
+  const [values, setValues] = useState<Details>({ name: mode === 'preview' ? 'Preview User' : lead?.leadName ?? '', email: '', gender: '', dateOfBirth: '' });
+  const [errors, setErrors] = useState<DetailErrors>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [askPhone, setAskPhone] = useState(false);
+  const phone = useRef('');
+  const paying = useRef(false); // a second click lands before `busy` has re-rendered
+  const signedUp = useRef<{ details: string; leadId: string } | null>(null);
+  const fields = useRef<{ name?: HTMLInputElement | null; email?: HTMLInputElement | null }>({});
+
+  function change(key: keyof Details, value: string) {
+    const next = { ...values, [key]: value };
+    setValues(next);
+    // A message goes as soon as its field becomes valid.
+    if ((key === 'name' || key === 'email') && errors[key] && !detailErrors(next.name, next.email)[key]) setErrors((x) => ({ ...x, [key]: undefined }));
+  }
+
+  function onPay() {
+    if (paying.current) return;
+    setError('');
+    if (mode === 'preview') return setError(MESSAGES.preview);
+    const wrong = detailErrors(values.name, values.email);
+    setErrors(wrong);
+    const first = wrong.name ? 'name' : wrong.email ? 'email' : null;
+    if (first) return fields.current[first]?.focus();
+    if (mode === 'signup') return setAskPhone(true);
+    void pay();
+  }
+
+  /** Saves the details, starts the payment and confirms the card. Throws a PayError with the message to show. */
+  async function charge(): Promise<Paid> {
+    const details = { fullName: values.name.trim(), email: values.email.trim(), gender: values.gender, dateOfBirth: values.dateOfBirth };
+    let id = leadId ?? '';
+    if (mode === 'signup') {
+      const signup = { ...details, phone: phone.current };
+      const key = JSON.stringify(signup);
+      // Trying again after a refused card, with nothing changed, must not create a second lead.
+      if (signedUp.current?.details === key) {
+        id = signedUp.current.leadId;
+      } else {
+        const res = await post(`/api/v1/public/studios/${enc(slug)}/trial-signup`, signup);
+        if (!res.ok) throw new PayError(await serverSaid(res, MESSAGES.details));
+        id = (await answer<{ leadId?: string }>(res))?.leadId ?? '';
+        if (!id) throw new PayError(MESSAGES.details);
+        signedUp.current = { details: key, leadId: id };
+      }
+    } else {
+      const res = await post(`/api/v1/public/leads/${enc(id)}/trial-checkout`, details);
+      if (!res.ok) throw new PayError(MESSAGES.details); // the business must have these before any money moves
+    }
+
+    const intent = mode === 'plan'
+      ? await post(`/api/v1/public/leads/${enc(id)}/plan-payment-intent`, { planId })
+      : await post(`/api/v1/public/leads/${enc(id)}/trial-payment-intent`);
+    if (!intent.ok) throw new PayError(await serverSaid(intent, MESSAGES.intent));
+    const clientSecret = (await answer<{ clientSecret?: string }>(intent))?.clientSecret;
+    if (!clientSecret) throw new PayError(MESSAGES.intent);
+
+    if (DEMO) {
+      // Demo mode only: no card is charged. An email containing "decline" is refused.
+      await new Promise((r) => setTimeout(r, 800));
+      if (/decline/i.test(details.email)) throw new PayError('Your card was declined.');
+      return { leadId: id, paymentIntentId: clientSecret.split('_secret_')[0] };
+    }
+    const card = elements?.getElement(CardNumberElement);
+    if (!stripe || !card) throw new PayError(MESSAGES.notReady);
+    const result = await stripe.confirmCardPayment(clientSecret, { payment_method: { card, billing_details: { name: details.fullName, email: details.email } } });
+    if (result.error) throw new PayError(result.error.message || MESSAGES.declined);
+    return { leadId: id, paymentIntentId: result.paymentIntent?.id };
+  }
+
+  async function pay() {
+    if (paying.current) return;
+    if (!DEMO && (!stripe || !elements)) return setError(MESSAGES.notReady);
+    paying.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      onPaid(await charge());
+    } catch (e) {
+      setError(e instanceof PayError ? e.message : MESSAGES.network);
+      paying.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
     <>
-      {/* suppressHydrationWarning: browsers hide a script's nonce attribute
-          from DOM reads after insertion, so React's hydration check falsely
-          flags a mismatch against the real server-rendered value. */}
-      <Script id="fs8-gtm" strategy="afterInteractive" nonce={nonce} suppressHydrationWarning>
-        {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${FS8_GTM_ID}');`}
-      </Script>
-      <noscript>
-        <iframe
-          src={`https://www.googletagmanager.com/ns.html?id=${FS8_GTM_ID}`}
-          height="0"
-          width="0"
-          style={{ display: 'none', visibility: 'hidden' }}
+      <div className="min-[480px]:rounded-[24px] min-[480px]:bg-white min-[480px]:p-6 min-[480px]:shadow-[0_1px_2px_rgba(3,3,2,.04),0_20px_48px_-20px_rgba(3,3,2,.18)]">
+        <Canvas
+          blocks={net.blocks}
+          background={page.background}
+          brand={brand}
+          amount={amount}
+          amountLabel={plan?.planName}
+          values={values}
+          onChange={change}
+          errors={errors}
+          fieldRef={(key, el) => { fields.current[key] = el; }}
+          busy={busy}
+          onPay={onPay}
         />
-      </noscript>
+      </div>
+      {error && (
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[14px] leading-5 text-rose-800">
+          <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
+      <p className="mt-4 flex items-center justify-center gap-1.5 text-[12px] leading-4 text-[#6B6862]">
+        <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+        Secure payment by Stripe
+      </p>
+      {askPhone && (
+        <PhoneDialog
+          business={studio.name}
+          brand={brand}
+          initial={phone.current}
+          onCancel={() => setAskPhone(false)}
+          onContinue={(value) => { phone.current = value; setAskPhone(false); void pay(); }}
+        />
+      )}
     </>
   );
 }
 
-function FieldInput({ label, value, onChange, type = 'text', required, content }: {
-  label: string; value: string; onChange: (v: string) => void; type?: string; required?: boolean; content: FieldBlockContent;
-}) {
-  return (
-    <div className="flex h-full flex-col justify-center gap-1">
-      <label className="text-[10px] font-bold uppercase tracking-wide" style={{ color: content.labelColor ?? '#9ca3af' }}>{label}</label>
-      <input
-        type={type}
-        required={required}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={fieldCls}
-        style={{ backgroundColor: content.backgroundColor ?? '#ffffff', color: content.textColor ?? '#1f2937' }}
-      />
-    </div>
-  );
-}
-
-function GenderInput({ label, value, onChange, content }: { label: string; value: string; onChange: (v: string) => void; content: FieldBlockContent }) {
-  return (
-    <div className="flex h-full flex-col justify-center gap-1">
-      <label className="text-[10px] font-bold uppercase tracking-wide" style={{ color: content.labelColor ?? '#9ca3af' }}>{label}</label>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={fieldCls}
-        style={{ backgroundColor: content.backgroundColor ?? '#ffffff', color: content.textColor ?? '#1f2937' }}
-      >
-        <option value="">Prefer not to say</option>
-        <option value="female">Female</option>
-        <option value="male">Male</option>
-        <option value="other">Other</option>
-      </select>
-    </div>
-  );
-}
-
-/** Scales the fixed-width design canvas down to fit any viewport narrower
- * than it (phones under ~390px, or a desktop window resized small) — the
- * canvas is designed at one fixed coordinate system (CANVAS_WIDTH) so every
- * block's x/y/width/height stays proportionally correct at any screen size,
- * rather than trying to reflow individual absolutely-positioned blocks. */
-function useResponsiveScale(designWidth: number) {
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    function update() {
-      const available = window.innerWidth - 32; // page padding
-      setScale(Math.min(1, available / designWidth));
-    }
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [designWidth]);
-  return scale;
-}
-
-function CanvasForm({ blocks, background, leadInfo, amount, leadId, studioSlug, preview, standalone, planId, amountLabelOverride, currency, onSuccess }: {
-  blocks: PageBlock[]; background: PageBackground; leadInfo: LeadInfo; amount: number | null; leadId?: string; studioSlug?: string; preview?: boolean; standalone?: boolean; planId?: string; amountLabelOverride?: string; currency?: string; onSuccess: () => void;
-}) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const scale = useResponsiveScale(CANVAS_WIDTH);
-  const [fullName, setFullName] = useState(leadInfo.leadName || '');
-  const [email, setEmail] = useState('');
-  const [gender, setGender] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [phone, setPhone] = useState('');
-  const [showPhoneModal, setShowPhoneModal] = useState(false);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function onPayClick() {
-    if (submitting) return;
-    if (preview) {
-      setError('This is a preview — payments are disabled here. Open the real link from a WhatsApp message to pay.');
-      return;
-    }
-    if (!fullName.trim()) {
-      setError('Please enter your full name.');
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (!standalone && !leadId) {
-      setError('This is a preview — payments are disabled here. Open the real link from a WhatsApp message to pay.');
-      return;
-    }
-    // Static/no-lead links don't collect a phone number up front — ask for
-    // it right after "Confirm" is clicked, then proceed to payment.
-    if (standalone) {
-      setError(null);
-      setShowPhoneModal(true);
-      return;
-    }
-    handlePay();
-  }
-
-  function confirmPhoneAndPay() {
-    if (!phone.trim()) {
-      setPhoneError('Please enter your phone number.');
-      return;
-    }
-    setPhoneError(null);
-    setShowPhoneModal(false);
-    handlePay();
-  }
-
-  async function handlePay() {
-    if (submitting) return;
-    if (!stripe || !elements) {
-      setError('Payment form is still loading — please try again in a moment.');
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      let activeLeadId = leadId;
-      if (standalone) {
-        const signupRes = await fetch(`/api/v1/public/studios/${encodeURIComponent(studioSlug || '')}/trial-signup`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fullName: fullName.trim(), email: email.trim(), phone: phone.trim(), gender, dateOfBirth }),
-        });
-        if (!signupRes.ok) {
-          const b = await signupRes.json().catch(() => null);
-          throw new Error(b?.error || 'Failed to sign up — please check your details.');
-        }
-        const signupData = await signupRes.json();
-        activeLeadId = signupData.leadId;
-      } else {
-        await fetch(`/api/v1/public/leads/${encodeURIComponent(activeLeadId!)}/trial-checkout`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fullName: fullName.trim(), email: email.trim(), gender, dateOfBirth }),
-        });
-      }
-      const piRes = planId
-        ? await fetch(`/api/v1/public/leads/${encodeURIComponent(activeLeadId!)}/plan-payment-intent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ planId }),
-          })
-        : await fetch(`/api/v1/public/leads/${encodeURIComponent(activeLeadId!)}/trial-payment-intent`, { method: 'POST' });
-      if (!piRes.ok) {
-        const b = await piRes.json().catch(() => null);
-        throw new Error(b?.error || 'Failed to set up payment.');
-      }
-      const { clientSecret } = await piRes.json();
-      const card = elements.getElement(CardNumberElement);
-      if (!card) throw new Error('Card not ready.');
-      const { error: sErr } = await stripe.confirmCardPayment(clientSecret, {
-        payment_method: { card, billing_details: { name: fullName.trim() } },
-      });
-      if (sErr) throw new Error(sErr.message || 'Payment failed.');
-      onSuccess();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const canvasHeight = computeCanvasHeight(blocks);
-  const canvasStyle: React.CSSProperties = {
-    width: CANVAS_WIDTH,
-    height: canvasHeight,
-    backgroundColor: background.color,
-    backgroundImage: background.imageUrl ? `url(${background.imageUrl})` : undefined,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  };
-
-  return (
-    <div className="mx-auto" style={{ width: CANVAS_WIDTH * scale }}>
-      {preview && (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
-          <Eye className="h-3.5 w-3.5 shrink-0" />
-          Preview mode — this is exactly how your page looks. Payments are disabled here.
-        </div>
-      )}
-      <div className="relative overflow-hidden" style={{ width: CANVAS_WIDTH * scale, height: canvasHeight * scale }}>
-        <div
-          className="absolute left-0 top-0 origin-top-left overflow-hidden rounded-2xl"
-          style={{ ...canvasStyle, transform: `scale(${scale})` }}
-        >
-        {blocks.map((block) => (
-          <div
-            key={block.id}
-            className="absolute"
-            style={{ left: block.x, top: block.y, width: block.width, height: block.height, zIndex: block.zIndex }}
-          >
-            {block.type === 'text' && (() => {
-              const c = block.content as TextBlockContent;
-              return (
-                <div style={{
-                  fontSize: c.fontSize,
-                  color: c.color,
-                  fontWeight: c.weight === 'bold' ? 700 : 400,
-                  fontStyle: c.italic ? 'italic' : 'normal',
-                  textDecoration: c.underline ? 'underline' : 'none',
-                  textAlign: c.align ?? 'left',
-                  fontFamily: FONT_FAMILY_STACKS[c.fontFamily] ?? FONT_FAMILY_STACKS.system,
-                }}>
-                  {c.text}
-                </div>
-              );
-            })()}
-
-            {block.type === 'image' && (() => {
-              const c = block.content as ImageBlockContent;
-              return c.url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.url} alt="" className="h-full w-full rounded-lg object-cover" />
-              ) : null;
-            })()}
-
-            {block.type === 'video' && (() => {
-              const c = block.content as VideoBlockContent;
-              return c.url ? (
-                <video src={c.url} autoPlay muted loop playsInline className="h-full w-full rounded-lg object-cover" />
-              ) : null;
-            })()}
-
-            {block.type === 'name_field' && (
-              <FieldInput content={block.content as FieldBlockContent} label={(block.content as FieldBlockContent).label} value={fullName} onChange={setFullName} required />
-            )}
-            {block.type === 'email_field' && (
-              <FieldInput content={block.content as FieldBlockContent} label={(block.content as FieldBlockContent).label} value={email} onChange={setEmail} type="email" required />
-            )}
-            {block.type === 'gender_field' && (
-              <GenderInput content={block.content as FieldBlockContent} label={(block.content as FieldBlockContent).label} value={gender} onChange={setGender} />
-            )}
-            {block.type === 'dob_field' && (
-              <FieldInput content={block.content as FieldBlockContent} label={(block.content as FieldBlockContent).label} value={dateOfBirth} onChange={setDateOfBirth} type="date" />
-            )}
-
-            {block.type === 'amount_display' && (() => {
-              const c = block.content as AmountBlockContent;
-              return (
-                <div className="flex h-full items-center justify-between rounded-lg border border-gray-100 px-3" style={{ backgroundColor: c.backgroundColor ?? '#f9fafb' }}>
-                  <span className="text-xs font-semibold" style={{ color: c.labelColor ?? '#6b7280' }}>{amountLabelOverride ?? c.label}</span>
-                  <span className="text-sm font-black" style={{ color: c.textColor ?? '#111827' }}>{amount != null ? `${currency || 'SGD'} ${(amount / 100).toFixed(2)}` : '—'}</span>
-                </div>
-              );
-            })()}
-
-            {block.type === 'card_fields' && (
-              <div className="space-y-2">
-                <div className="rounded-lg border border-gray-300 bg-white px-3 py-2.5">
-                  <CardNumberElement options={STRIPE_STYLE} />
-                </div>
-                <div className="flex gap-2">
-                  <div className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2.5">
-                    <CardExpiryElement options={STRIPE_STYLE} />
-                  </div>
-                  <div className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2.5">
-                    <CardCvcElement options={STRIPE_STYLE} />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {block.type === 'pay_button' && (() => {
-              const c = block.content as PayButtonBlockContent;
-              return (
-                <button
-                  type="button"
-                  onClick={onPayClick}
-                  disabled={submitting}
-                  className="flex h-full w-full items-center justify-center gap-2 rounded-lg text-sm font-bold text-white disabled:opacity-60 transition-opacity"
-                  style={{ background: c.color }}
-                >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {submitting ? 'Processing…' : c.label}
-                </button>
-              );
-            })()}
-          </div>
-        ))}
-        </div>
-      </div>
-      {error && (
-        <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />{error}
-        </div>
-      )}
-      <p className="mt-4 text-center text-xs text-gray-300">Powered by 1herosocial.ai</p>
-
-      {showPhoneModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6" onClick={() => setShowPhoneModal(false)}>
-          <div className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-sm font-black text-gray-900">One last thing</h2>
-            <p className="mt-1 text-xs text-gray-400">What&apos;s your phone number? We&apos;ll use it to confirm your trial on WhatsApp.</p>
-            <input
-              type="tel"
-              autoFocus
-              placeholder="+65 1234 5678"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && confirmPhoneAndPay()}
-              className={`${fieldCls} mt-3`}
-            />
-            {phoneError && <p className="mt-1.5 text-xs font-semibold text-red-600">{phoneError}</p>}
-            <button
-              type="button"
-              onClick={confirmPhoneAndPay}
-              className="mt-3 flex h-10 w-full items-center justify-center rounded-lg text-sm font-bold text-white"
-              style={{ background: '#7c3aed' }}
-            >
-              Confirm
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function TrialPaymentPage({ leadId, preview, standalone, studioSlug: studioSlugProp, nonce }: { leadId?: string; preview?: boolean; standalone?: boolean; studioSlug?: string; nonce?: string }) {
-  const searchParams = useSearchParams();
-  const studioSlug = studioSlugProp || searchParams.get('studio') || '';
-  // Presence of planId switches this same page from "pay the trial fee" to
-  // "pay for this membership plan" — same design (blocks/background/fields),
-  // different amount and payment endpoint (publicCreatePlanPaymentIntent).
-  const planId = searchParams.get('planId') || undefined;
-
-  const [leadInfo, setLeadInfo] = useState<LeadInfo | null>(null);
-  const [studio, setStudio] = useState<StudioInfo | null>(null);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [planInfo, setPlanInfo] = useState<{ planName: string; billingCycle: string } | null>(null);
-  const [blocks, setBlocks] = useState<PageBlock[] | null>(null);
-  const [background, setBackground] = useState<PageBackground>(defaultTrialPageBackground());
-  const [loadError, setLoadError] = useState(false);
-  const [done, setDone] = useState(false);
-  const stripeRef = useRef<ReturnType<typeof loadStripe> | null>(null);
+export function PaymentPage(props: PaymentPageProps) {
+  const { mode, leadId, studioSlug, planId } = props;
+  const [state, setState] = useState<Load>({ at: 'loading' });
+  const [paid, setPaid] = useState<Paid | null>(null);
+  const [receiptUrl, setReceiptUrl] = useState<string>();
 
   useEffect(() => {
-    (async () => {
-      try {
-        if (preview) {
-          // No real lead to preview against — synthesize placeholder info so
-          // the page renders exactly as designed, just non-functional.
-          setLeadInfo({ leadName: 'Preview User', studioName: '', alreadyPurchased: false });
-        } else if (standalone || !leadId) {
-          // Static, no-lead-attached signup link — a lead doesn't exist yet,
-          // it's created on submit.
-          setLeadInfo({ leadName: '', studioName: '', alreadyPurchased: false });
-        } else {
-          const modeQuery = planId ? '?mode=plan' : '';
-          const leadRes = await fetch(`/api/v1/public/leads/${encodeURIComponent(leadId)}/trial-checkout${modeQuery}`);
-          if (!leadRes.ok) {
-            setLoadError(true);
-            return;
-          }
-          setLeadInfo(await leadRes.json());
-        }
+    let live = true;
+    setState({ at: 'loading' });
+    load({ mode, leadId, studioSlug, planId }).then(
+      (next) => live && setState(next),
+      (e) => live && setState({ at: 'failed', error: e instanceof Error ? e : new Error('Request failed') }),
+    );
+    return () => { live = false; };
+  }, [mode, leadId, studioSlug, planId]);
 
-        if (studioSlug) {
-          const [studioRes, layoutRes] = await Promise.all([
-            fetch(`/api/v1/public/studios/${encodeURIComponent(studioSlug)}`),
-            fetch(`/api/v1/public/studios/${encodeURIComponent(studioSlug)}/trial-page-layout`),
-          ]);
-          let studioInfo: StudioInfo | null = null;
-          if (studioRes.ok) {
-            studioInfo = await studioRes.json();
-            setStudio(studioInfo);
-            if (studioInfo?.stripePublishableKey && !stripeRef.current) {
-              stripeRef.current = loadStripe(studioInfo.stripePublishableKey);
-            }
-          }
-          if (planId) {
-            const plansRes = await fetch(`/api/v1/public/studios/${encodeURIComponent(studioSlug)}/plans`);
-            if (plansRes.ok) {
-              const data = await plansRes.json();
-              const plan = (data.plans || []).find((p: { id: string }) => p.id === planId);
-              if (plan) {
-                setAmount(plan.priceSgd);
-                setPlanInfo({ planName: plan.planName, billingCycle: plan.billingCycle });
-              } else {
-                setLoadError(true);
-                return;
-              }
-            }
-          } else if (studioInfo) {
-            // /public/studios/:slug already resolves this server-side (studio override
-            // → lowest active Plan price → S$25 fallback) — same logic the actual Stripe
-            // charge uses, so what's displayed here always matches what gets charged.
-            setAmount(studioInfo.trialAmountSgd && studioInfo.trialAmountSgd > 0 ? studioInfo.trialAmountSgd : 2500);
-          }
-          if (layoutRes.ok) {
-            const data = await layoutRes.json();
-            setBlocks(data.blocks && data.blocks.length > 0 ? data.blocks : defaultTrialPageBlocks());
-            setBackground(data.background ?? defaultTrialPageBackground());
-          } else {
-            setBlocks(defaultTrialPageBlocks());
-          }
-        } else {
-          setBlocks(defaultTrialPageBlocks());
-        }
-      } catch {
-        setLoadError(true);
-      }
-    })();
-  }, [leadId, studioSlug, preview, planId]);
+  const ready = state.at === 'ready' ? state : null;
+  const slug = ready?.slug ?? studioSlug ?? '';
 
-  const brand = studio?.brandColor || '#7c3aed';
+  // Ad tracking for the businesses that asked for it (lib/publicTracking.ts), on all four routes.
+  useEffect(() => {
+    const tracking = trackingFor(slug);
+    if (tracking) loadTagManager(tracking.gtmId);
+  }, [slug]);
 
-  return (
-    <div className="min-h-screen bg-gray-50 sm:bg-gradient-to-br sm:from-slate-100 sm:via-gray-50 sm:to-slate-100 flex items-center justify-center p-6">
-      {studioSlug === FS8_STUDIO_SLUG && <Fs8GoogleTagManager nonce={nonce} />}
-      <div className="w-full max-w-md">
-        {loadError ? (
-          <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center space-y-2 shadow-sm">
-            <p className="text-sm font-bold text-gray-900">This link isn&apos;t valid.</p>
-            <p className="text-xs text-gray-400">Please contact the studio for a new booking link.</p>
-          </div>
-        ) : done ? (
-          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center space-y-4 shadow-sm">
-            <div className="mx-auto h-16 w-16 rounded-full flex items-center justify-center" style={{ background: `${brand}18` }}>
-              <CheckCircle2 className="h-8 w-8" style={{ color: brand }} />
-            </div>
-            <h1 className="text-xl font-black text-gray-900">Payment Successful!</h1>
-            <p className="text-sm text-gray-500">
-              {planInfo ? (
-                <>Your <span className="font-bold text-gray-900">{planInfo.planName}</span> membership at <span className="font-bold text-gray-900">{studio?.name || leadInfo?.studioName}</span> is confirmed. We&apos;ll reach out on WhatsApp shortly. 🚀</>
-              ) : (
-                <>Your trial at <span className="font-bold text-gray-900">{studio?.name || leadInfo?.studioName}</span> is confirmed. We&apos;ll reach out on WhatsApp shortly. 🚀</>
-              )}
-            </p>
-          </div>
-        ) : !leadInfo || !blocks ? (
-          <div className="flex justify-center py-16">
-            <div className="h-8 w-8 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
-          </div>
-        ) : leadInfo.alreadyPurchased ? (
-          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center space-y-3 shadow-sm">
-            <div className="mx-auto h-16 w-16 rounded-full flex items-center justify-center bg-emerald-50 border border-emerald-200">
-              <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-            </div>
-            <h1 className="text-xl font-black text-gray-900">You&apos;re all set!</h1>
-            <p className="text-sm text-gray-500">
-              {planId ? (
-                <>Your membership at <span className="font-bold text-gray-900">{leadInfo.studioName}</span> is already active.</>
-              ) : (
-                <>Your trial at <span className="font-bold text-gray-900">{leadInfo.studioName}</span> is already confirmed.</>
-              )}
-            </p>
-          </div>
-        ) : stripeRef.current ? (
-          <div className="sm:rounded-[28px] sm:bg-white sm:p-6 sm:shadow-2xl sm:shadow-black/5 sm:ring-1 sm:ring-black/5">
-            <Elements stripe={stripeRef.current}>
-              <CanvasForm
-                blocks={blocks}
-                background={background}
-                leadInfo={leadInfo}
-                amount={amount}
-                leadId={leadId}
-                studioSlug={studioSlug}
-                preview={preview}
-                standalone={standalone}
-                planId={planId}
-                amountLabelOverride={planInfo ? `${planInfo.planName} Plan` : undefined}
-                currency={studio?.currency}
-                onSuccess={() => setDone(true)}
-              />
-            </Elements>
-          </div>
-        ) : (
-          <div className="mx-auto w-full space-y-3" style={{ maxWidth: CANVAS_WIDTH }}>
-            {[1, 2, 3].map((i) => <div key={i} className="h-14 rounded-lg bg-gray-100 animate-pulse" />)}
-          </div>
-        )}
-      </div>
-    </div>
+  // The receipt is a bonus: without one (or on any failure) there is simply no link.
+  useEffect(() => {
+    if (!paid?.paymentIntentId || !slug) return;
+    let live = true;
+    window.scrollTo(0, 0);
+    fetch(`/api/v1/public/studios/${enc(slug)}/payment-receipt/${enc(paid.paymentIntentId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { receiptUrl?: unknown } | null) => { if (live) setReceiptUrl(httpsUrl(d?.receiptUrl)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [paid, slug]);
+
+  const key = ready?.studio.stripePublishableKey;
+  const stripe = useMemo(() => (key ? loadStripe(key).catch(() => null) : null), [key]);
+
+  const zone = zoneOrUndefined(ready?.studio.availabilityTimezone);
+  const days = useMemo(() => (ready ? slotDays(normalizeSlots(ready.studio.availabilitySlots), zone) : []), [ready, zone]);
+
+  // Server and network failures go to the public error page ("Something went wrong" and Try again).
+  if (state.at === 'failed') throw state.error;
+
+  if (state.at === 'loading') return <Frame preview={mode === 'preview'}><SkeletonCard /></Frame>;
+
+  if (state.at === 'link') {
+    return (
+      <Frame studio={state.studio} preview={mode === 'preview'}>
+        <StateCard title="This link isn’t working" body={`Ask ${state.business || 'the business'} for a new link.`} />
+      </Frame>
+    );
+  }
+
+  const { studio, lead, plan } = state;
+  const business = studio.name;
+  const frame = (children: ReactNode) => <Frame studio={studio} preview={mode === 'preview'}>{children}</Frame>;
+
+  if (paid || lead?.alreadyPurchased) {
+    const already = !paid;
+    const sentence = plan
+      ? `Your ${plan.planName} plan at ${business} is ${already ? 'already ' : ''}active.`
+      : `Your trial at ${business} is ${already ? 'already ' : ''}paid.`;
+    return frame(
+      <PaidCard
+        already={already}
+        sentence={sentence}
+        business={business}
+        brand={brandColor(studio.brandColor)}
+        leadId={paid?.leadId ?? leadId ?? ''}
+        days={already && lead?.trialSlot ? [] : days}
+        zone={zone}
+        receiptUrl={receiptUrl}
+      />,
+    );
+  }
+
+  if (!key || !stripe) {
+    return frame(
+      <StateCard
+        title="Online payments aren’t set up yet"
+        body={mode === 'preview' ? 'Connect Stripe in Settings › Payments to take payments on this page.' : `Contact ${business} to book your trial.`}
+      />,
+    );
+  }
+
+  return frame(
+    <Elements stripe={stripe} options={STRIPE_FONTS}>
+      <Checkout {...props} page={state} onPaid={setPaid} />
+    </Elements>,
   );
 }

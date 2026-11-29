@@ -152,6 +152,30 @@ func (s *Service) ConfirmBroadcastImport(ctx context.Context, studioID, importID
 	return list, nil
 }
 
+// CreateBroadcastListFromLeadIDs builds a broadcast list directly from
+// already-selected leads (e.g. a multi-select on the Leads or Pipeline page)
+// instead of a parsed sheet upload — everything downstream (CreateBroadcastCampaign,
+// BroadcastWorker, recipient-status UI) works unmodified once the list exists.
+func (s *Service) CreateBroadcastListFromLeadIDs(ctx context.Context, studioID uuid.UUID, leadIDs []uuid.UUID, listName string) (*BroadcastList, error) {
+	listName = strings.TrimSpace(listName)
+	if listName == "" {
+		return nil, errors.New("list name is required")
+	}
+	if len(leadIDs) == 0 {
+		return nil, errors.New("at least one lead is required")
+	}
+
+	rows, err := s.repo.GetLeadContactRows(ctx, studioID, leadIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, errors.New("none of the selected leads have a phone number or email address")
+	}
+
+	return s.repo.CreateBroadcastList(ctx, studioID, listName, rows)
+}
+
 func (s *Service) ListBroadcastLists(ctx context.Context, studioID uuid.UUID) ([]BroadcastList, error) {
 	return s.repo.ListBroadcastLists(ctx, studioID)
 }

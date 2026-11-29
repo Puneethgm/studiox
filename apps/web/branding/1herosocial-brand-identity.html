@@ -1,0 +1,1479 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1herosocial — Brand Identity</title>
+<meta name="description" content="1herosocial brand identity system: logo concepts, recommended identity, colour, typography, visual language and applications.">
+<script>try{const t=localStorage.getItem('hs-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0E0F13;--paper:#F6F4EF;--pulse:#F2366B;
+  --canvas:#FBF9F6;--canvas-2:#F3F0EA;--card:#FFFFFF;--card-2:#FAF8F5;
+  --line:#ECE7DF;--line-2:#DED8CD;
+  --text:#121318;--text-2:#3D404A;--muted:#6E7280;--faint:#A3A6AF;--pulse-text:#C2185B;
+  --logo-fg:#0E0F13;
+  --sky:#D3E3F8;--mint:#CFEBD6;--peach:#FAD9C5;--butter:#F8E9AE;--blush:#FBD6E0;--sand:#EFE7D9;--lime:#E2EFB0;
+  --sky-2:#BCD3F0;--mint-2:#B5DDC0;--peach-2:#F4C3A6;--butter-2:#F0DC8C;--blush-2:#F5B9CA;
+  --shadow:0 1px 1px rgba(30,25,15,.04),0 6px 16px -6px rgba(30,25,15,.10),0 22px 44px -16px rgba(30,25,15,.16);
+  --shadow-sm:0 1px 1px rgba(30,25,15,.05),0 3px 10px -4px rgba(30,25,15,.10);
+  --grain-op:.2;--grain-blend:multiply;
+  --sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --serif:"Instrument Serif",ui-serif,Georgia,serif;
+  --pad:clamp(16px,4vw,48px);--r:32px;--ease:cubic-bezier(.2,.9,.1,1);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --canvas:#121211;--canvas-2:#1A1917;--card:#1D1C1A;--card-2:#222120;
+  --line:#2B2A27;--line-2:#3A3834;
+  --text:#F3F1EC;--text-2:#CFCCC5;--muted:#9A978F;--faint:#6A6760;--pulse-text:#FF7FA2;
+  --logo-fg:#F6F4EF;
+  --sky:#1A2330;--mint:#172520;--peach:#2B201A;--butter:#29251A;--blush:#2C1B21;--sand:#23201B;--lime:#20251A;
+  --sky-2:#26344A;--mint-2:#21382C;--peach-2:#432D21;--butter-2:#423A20;--blush-2:#47222F;
+  --shadow:0 1px 1px rgba(0,0,0,.3),0 10px 30px -10px rgba(0,0,0,.6);
+  --shadow-sm:0 1px 1px rgba(0,0,0,.3),0 4px 12px -6px rgba(0,0,0,.5);
+  --grain-op:.22;--grain-blend:overlay;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{background:var(--canvas);color:var(--text);font:400 16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;transition:background .4s var(--ease),color .4s var(--ease);overflow-x:hidden}
+svg{display:block}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--pulse);outline-offset:3px;border-radius:8px}
+.fit svg{width:100%;height:100%}
+.hfit svg{height:100%;width:auto}
+.serif{font-family:var(--serif);font-weight:400}
+.it{font-family:var(--serif);font-style:italic;font-weight:400}
+
+/* ---------- grain + panels ---------- */
+.grain{position:relative;isolation:isolate}
+.grain::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:var(--grain-op);mix-blend-mode:var(--grain-blend);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .05 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.panel{border-radius:var(--r);padding:clamp(28px,5vw,64px);transition:background .4s var(--ease)}
+.p-sky{background:var(--sky)}.p-mint{background:var(--mint)}.p-peach{background:var(--peach)}.p-butter{background:var(--butter)}.p-blush{background:var(--blush)}.p-sand{background:var(--sand)}.p-lime{background:var(--lime)}
+.p-ink{background:#0E0F13;color:#F3F1EC;--text:#F3F1EC;--text-2:#C9C7C1;--muted:#8F9099;--card:#18191D;--line:#26272C}
+.card{background:var(--card);border-radius:22px;box-shadow:var(--shadow-sm);transition:background .4s var(--ease)}
+.card.lift{box-shadow:var(--shadow)}
+.pad{padding:28px}
+.win{background:#fff;color:#0E0F13;border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+:root[data-theme="dark"] .win{box-shadow:0 1px 0 rgba(255,255,255,.04) inset,var(--shadow)}
+.win-bar{height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid #F1EEE8;background:#FBFAF8}
+.win-bar i{width:10px;height:10px;border-radius:50%;background:#E6E1D8}
+.win-bar .wt{margin:0 auto;font:500 12px var(--sans);color:#6E7280;background:#F2EFE9;padding:3px 12px;border-radius:7px;transform:translateX(-18px)}
+
+/* ---------- nav ---------- */
+.nav{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:4px;padding:6px 6px 6px 18px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);border-radius:999px;box-shadow:var(--shadow);max-width:calc(100vw - 24px);transition:background .4s var(--ease)}
+.nav .brand{height:20px;margin-right:14px;flex:none}
+.nav .links{display:flex;gap:2px}
+.nav .links a{font-size:14px;padding:8px 12px;border-radius:999px;color:var(--text-2);transition:background .2s,color .2s;white-space:nowrap}
+.nav .links a:hover{background:var(--canvas-2);color:var(--text)}
+.nav .links a.on{background:var(--canvas-2);color:var(--text)}
+.icon-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--text-2);transition:background .2s;flex:none}
+.icon-btn:hover{background:var(--canvas-2);color:var(--text)}
+.icon-btn svg{width:18px;height:18px}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border-radius:999px;font:500 14px var(--sans);white-space:nowrap;background:color-mix(in srgb,var(--card) 88%,transparent);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(30,25,15,.08),0 6px 16px -8px rgba(30,25,15,.25);transition:transform .2s var(--ease),box-shadow .2s}
+.pill:hover{transform:translateY(-1px)}
+.pill.ink{background:#0E0F13;color:#F6F4EF;box-shadow:0 1px 2px rgba(0,0,0,.2),0 6px 16px -8px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .pill.ink{background:#F6F4EF;color:#0E0F13}
+.pill.sm{height:34px;padding:0 14px;font-size:13px}
+.menu{position:fixed;top:72px;left:50%;transform:translate(-50%,-6px);z-index:49;width:min(720px,calc(100vw - 24px));background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;opacity:0;pointer-events:none;transition:opacity .2s,transform .25s var(--ease)}
+.menu.open{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.menu a{display:flex;gap:10px;align-items:baseline;padding:9px 12px;border-radius:12px;font-size:14px;color:var(--text-2)}
+.menu a i{font:500 11px var(--mono);font-style:normal;color:var(--faint);width:18px}
+.menu a:hover,.menu a.on{background:var(--canvas-2);color:var(--text)}
+.menu a.on i{color:var(--pulse)}
+
+/* ---------- section scaffolding ---------- */
+main{padding:84px 0 0}
+.sec{padding:clamp(64px,9vw,120px) var(--pad);position:relative}
+.wrap{max-width:1200px;margin:0 auto}
+.narrow{max-width:880px;margin:0 auto}
+.head{text-align:center;max-width:820px;margin:0 auto}
+.eyebrow{display:inline-block;font:600 11.5px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.eyebrow b{color:var(--pulse-text);font-weight:600}
+.title{font:400 clamp(40px,5.6vw,72px)/1.02 var(--serif);letter-spacing:-.02em;margin-top:16px;text-wrap:balance}
+.title .it{letter-spacing:-.025em}
+.sub{font-size:clamp(16px,1.35vw,18.5px);line-height:1.6;color:var(--text-2);max-width:60ch;margin:18px auto 0;text-wrap:pretty}
+.h3{font:400 clamp(28px,3vw,40px)/1.08 var(--serif);letter-spacing:-.015em;text-wrap:balance}
+.h4{font:600 16px/1.3 var(--sans);letter-spacing:-.01em}
+.p{color:var(--text-2);font-size:15px;line-height:1.6;text-wrap:pretty}
+.small{font-size:13px;color:var(--muted);line-height:1.5}
+.label{font:500 11.5px/1.3 var(--mono);color:var(--muted)}
+.lab{font:600 11px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt24{margin-top:24px}.mt40{margin-top:40px}.mt56{margin-top:56px}.mt80{margin-top:80px}
+.stage{border-radius:18px;display:grid;place-items:center;position:relative;overflow:hidden}
+.st-white{background:#FFFFFF}.st-paper{background:#F6F4EF}.st-ink{background:#0E0F13}.st-pulse{background:#F2366B}.st-sand{background:#E9E2D3}
+.st-white,.st-paper{box-shadow:inset 0 0 0 1px rgba(30,25,15,.06)}
+.st-ink{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.dl{font:500 11px var(--mono);color:var(--muted);padding:6px 10px;border-radius:999px;background:var(--card);box-shadow:var(--shadow-sm);transition:all .2s}
+.dl:hover{color:var(--text)}
+.flag-i{display:inline-block;width:9px;height:12px;background:var(--pulse);clip-path:polygon(0 42%,100% 0,100% 58%,0 100%);flex:none}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#0E0F13;color:#F6F4EF;font:500 13px var(--mono);padding:11px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:all .3s var(--ease);z-index:99;box-shadow:var(--shadow)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:var(--card);box-shadow:var(--shadow-sm);gap:2px;flex-wrap:wrap;justify-content:center}
+.seg button{padding:8px 15px;border-radius:999px;font-size:13.5px;color:var(--muted);transition:all .2s}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--canvas)}
+
+/* ---------- 01 hero ---------- */
+.hero{padding:12px var(--pad) 0}
+.hero-panel{max-width:1400px;margin:0 auto;min-height:min(900px,96vh);border-radius:var(--r);overflow:hidden;background:var(--sky);display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(96px,12vh,140px) 20px 0;position:relative}
+.hero-panel .chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;padding:6px 14px 6px 8px;border-radius:999px;background:color-mix(in srgb,var(--card) 70%,transparent);color:var(--text-2);box-shadow:var(--shadow-sm)}
+.hero-panel .chip span:first-child{width:22px;height:22px}
+.hero h1{font:400 clamp(48px,7vw,96px)/.98 var(--serif);letter-spacing:-.025em;margin-top:26px;max-width:13ch;text-wrap:balance}
+.hero .sub{margin-top:20px}
+.hero .ctas{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap;justify-content:center}
+.ghost-word{position:absolute;left:50%;bottom:clamp(150px,22vw,300px);transform:translateX(-50%);width:min(1240px,94%);pointer-events:none;opacity:.55}
+.collage{position:relative;width:100%;max-width:1180px;margin-top:auto;padding-top:80px;height:clamp(300px,36vw,470px)}
+.paper{position:absolute;filter:drop-shadow(0 12px 18px rgba(30,25,15,.12))}
+.peek{position:absolute;left:50%;bottom:-40px;transform:translateX(-50%);width:min(860px,88%);text-align:left;z-index:3}
+.peek-body{display:grid;grid-template-columns:190px 1fr;height:clamp(240px,28vw,380px)}
+.peek aside{border-right:1px solid #F1EEE8;padding:16px 12px;display:flex;flex-direction:column;gap:2px;background:#FDFCFA}
+.peek aside .lg{height:18px;margin:2px 6px 16px}
+.pk-nav{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;font-size:12.5px;color:#6E7280}
+.pk-nav svg{width:15px;height:15px}
+.pk-nav.on{background:#F3F0EA;color:#0E0F13;font-weight:500}
+.pk-nav b{margin-left:auto;font:500 10px var(--mono);background:#F2366B;color:#0E0F13;border-radius:99px;padding:1px 6px}
+.peek-main{padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.pk-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600}
+.pk-top span:last-child{font:500 11px var(--mono);color:#8A8E99}
+.notes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.note{border-radius:12px;padding:12px;font-size:11.5px;line-height:1.45;background:#fff;box-shadow:0 0 0 1.5px var(--nc),0 6px 14px -8px rgba(30,25,15,.2);min-height:170px;display:flex;flex-direction:column;gap:7px}
+.note h6{font:600 12.5px var(--sans);color:#0E0F13}
+.note .row{display:flex;align-items:center;gap:6px;color:#4A4E59}
+.note .ch{font:500 9px var(--mono);padding:1px 5px;border-radius:4px;background:var(--nt);color:#0E0F13}
+.note .mini{display:flex;align-items:flex-end;gap:4px;height:50px;margin-top:auto}
+.note .mini i{flex:1;border-radius:3px 3px 0 0;background:var(--nc)}
+
+/* ---------- 02 ---------- */
+.feat{display:flex;justify-content:center;gap:clamp(18px,4vw,56px);flex-wrap:wrap;margin-top:44px}
+.feat figure{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:14.5px;font-weight:500}
+.feat svg{width:30px;height:30px}
+.traits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:72px}
+.trait{border-radius:24px;padding:24px 22px;display:flex;flex-direction:column;gap:10px;min-height:250px}
+.trait .t{font:400 36px/1 var(--serif);letter-spacing:-.02em}
+.trait .n{font:500 11px var(--mono);opacity:.6}
+.trait p{font-size:14px;line-height:1.5;color:var(--text-2)}
+.trait .not{margin-top:auto;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.quote{font:400 clamp(26px,3vw,40px)/1.2 var(--serif);font-style:italic;letter-spacing:-.01em;max-width:28ch;text-wrap:balance}
+.quote-row{display:flex;align-items:center;gap:24px;justify-content:center;margin-top:88px;flex-wrap:wrap}
+.quote-row .rule{width:80px;height:1px;background:var(--line-2)}
+.voice{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:56px}
+.voice ul{list-style:none;display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.voice li{font-size:15.5px;line-height:1.45;display:flex;gap:10px;align-items:baseline}
+.voice li::before{content:"";width:7px;height:9px;flex:none;background:#13A26B;clip-path:polygon(0 42%,100% 0,100% 58%,0 100%);transform:translateY(-1px)}
+.voice .no li{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line-2)}
+.voice .no li::before{background:var(--faint)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
+.chip2{font-size:13.5px;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:var(--shadow-sm)}
+
+/* ---------- 03 concepts ---------- */
+.concept{margin-top:40px}
+.concept + .concept{margin-top:72px}
+.c-panel{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:center}
+.c-stack{position:relative;height:clamp(360px,36vw,470px)}
+.c-stack .win{position:absolute}
+.c-stack .w1{left:0;top:0;width:72%;height:70%}
+.c-stack .w2{right:0;bottom:0;width:62%;height:62%}
+.c-stack .win .stage{position:absolute;inset:38px 0 0 0;border-radius:0;box-shadow:none}
+.c-stack .w1 .fit{width:44%;height:52%}
+.c-stack .w2 .fit{width:76%;height:24%}
+.c-txt h3{font:400 clamp(44px,5vw,64px)/1 var(--serif);letter-spacing:-.025em;margin-top:12px}
+.c-txt .line{font:400 22px/1.25 var(--serif);font-style:italic;color:var(--text-2);margin-top:6px}
+.c-txt .p{margin-top:16px;font-size:15.5px}
+.sym{list-style:none;display:grid;gap:10px;margin-top:22px}
+.sym li{display:grid;grid-template-columns:18px 1fr;gap:8px;font-size:14.5px;line-height:1.45;align-items:baseline}
+.sym li .flag-i{background:var(--text);transform:translateY(1px)}
+.sym li b{font-weight:600}
+.sym li span{color:var(--text-2)}
+.dots{display:flex;gap:8px;margin-top:22px;align-items:center;flex-wrap:wrap}
+.dots button{display:flex;align-items:center;gap:7px;padding:5px 11px 5px 5px;border-radius:999px;background:color-mix(in srgb,var(--card) 70%,transparent);font:500 11.5px var(--mono);color:var(--text-2);box-shadow:var(--shadow-sm)}
+.dots button i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.pm{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+.pm div{background:color-mix(in srgb,var(--card) 70%,transparent);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.45;color:var(--text-2)}
+.pm b{display:block;font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.c-tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:14px}
+.tile{display:flex;flex-direction:column;gap:9px}
+.tile .stage{aspect-ratio:1/1;border-radius:18px;box-shadow:var(--shadow-sm)}
+.tile .fit{width:70%;height:40%}
+.tile .fit.sq{width:46%;height:46%}
+.mono-split{display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%}
+.mono-split > div{display:grid;place-items:center}
+
+/* ---------- 04 comparison ---------- */
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
+.cmp-col{display:flex;flex-direction:column;gap:12px}
+.cmp-col .stage{height:260px;border-radius:22px;box-shadow:var(--shadow-sm)}
+.cmp-col .cap{display:flex;justify-content:space-between;align-items:center;padding:0 6px}
+.cmp-col .cap b{font:400 26px var(--serif);letter-spacing:-.01em}
+.badge{font:600 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:#0E0F13;background:var(--blush-2);padding:4px 9px;border-radius:999px}
+.ctx-lock{width:78%;height:30%}
+.ctx-pair{display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%}
+.ctx-pair > div{display:grid;place-items:center}
+.btab{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:10px;font:13px var(--sans);width:min(150px,90%)}
+.btab span:first-child{width:16px;height:16px;flex:none}
+.score{width:100%;border-collapse:collapse;font-size:14.5px}
+.score th,.score td{padding:14px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+.score tr:first-child th{border-top:0}
+.score th{font:600 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.score td:first-child{color:var(--text-2)}
+.score tr.total td{font:400 30px var(--serif);border-top:1px solid var(--line-2)}
+.score tr.total td:first-child{font:500 14px var(--sans)}
+.bars{display:inline-flex;gap:3px}
+.bars i{width:18px;height:8px;border-radius:99px;background:var(--line)}
+.bars i.f{background:var(--text)}
+.score .kw .bars i.f{background:var(--pulse)}
+
+/* ---------- 05 recommendation ---------- */
+.reco{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:16px;margin-top:48px;align-items:stretch}
+.reco .col{display:grid;gap:16px}
+.reco .hero-mark{display:grid;place-items:center;min-height:440px}
+.reco .hero-mark .fit{width:46%;height:46%}
+.rc{padding:24px;border-radius:22px}
+.rc .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;margin-bottom:16px}
+.rc .ic svg{width:20px;height:20px}
+.rc h4{font:400 24px/1.1 var(--serif);letter-spacing:-.01em;margin-bottom:8px}
+.rc p{font-size:14px;line-height:1.5;color:var(--text-2)}
+.refined{margin-top:16px;padding:22px 28px;border-radius:22px;display:flex;gap:18px;align-items:flex-start}
+.refined .lab{flex:none;padding-top:4px}
+
+/* ---------- logo pages ---------- */
+.logo-stage{height:clamp(240px,30vw,360px);border-radius:24px}
+.logo-stage .lock{width:min(66%,560px);height:30%}
+.size-row{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap;padding:28px}
+.size-row figure{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cons{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+.cons .stage{aspect-ratio:1/1;border-radius:24px}
+.spec{list-style:none;display:flex;flex-direction:column}
+.spec li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line);font-size:14.5px}
+.spec li:first-child{border-top:0}
+.spec li span:last-child{font-family:var(--mono);font-size:12.5px;color:var(--muted);text-align:right}
+.var-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.var{display:flex;flex-direction:column;gap:9px}
+.var .stage{height:180px;border-radius:20px;box-shadow:var(--shadow-sm)}
+.var .meta-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 4px}
+.var .fit.lock{width:74%;height:26%}
+.var .fit.stack{width:50%;height:62%}
+.var .fit.sq{width:84px;height:84px}
+.var .fit.word{width:72%;height:20%}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(28px,4vw,64px);align-items:center}
+
+/* ---------- colour ---------- */
+.prim{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px}
+.sw{border-radius:24px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;position:relative;transition:transform .3s var(--ease),box-shadow .3s;text-align:left;width:100%;box-shadow:var(--shadow-sm)}
+.sw:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.sw .nm{font:400 30px/1 var(--serif);letter-spacing:-.01em}
+.sw .hx{font:500 13px var(--mono)}
+.sw .ro{font-size:13px;opacity:.78;max-width:30ch;margin-top:8px;line-height:1.45}
+.sw .cr{font:500 11px var(--mono);opacity:.72;display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+.sw .cp{position:absolute;top:18px;right:18px;font:500 11px var(--mono);opacity:0;transition:opacity .2s;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.35)}
+.sw:hover .cp{opacity:1}
+.prim .sw{min-height:320px}
+.ramp{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-radius:20px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.ramp .sw{border-radius:0;min-height:112px;padding:12px;box-shadow:none}
+.ramp .sw .nm{font:600 12.5px var(--sans);letter-spacing:0}
+.ramp .sw .hx{font-size:10.5px}
+.ramp .sw .cp{top:8px;right:8px;font-size:10px}
+.ramp .sw:hover{transform:none;filter:brightness(1.04)}
+.tints{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.tints .sw{min-height:150px;padding:16px;border-radius:20px}
+.tints .sw .nm{font-size:24px}
+.mini-sw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mini-sw .sw{min-height:140px;padding:16px;border-radius:20px}
+.mini-sw .sw .nm{font-size:22px}
+.theme-boards{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.board{border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow-sm)}
+.board .row{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;font-size:13.5px;cursor:pointer;transition:background .2s}
+.board .row:hover{background:rgba(128,128,128,.1)}
+.board .row .dot{width:22px;height:22px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.25);flex:none}
+.board .row span:last-child{margin-left:auto;font:500 12px var(--mono);opacity:.7}
+.prop{display:flex;height:64px;border-radius:18px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.prop div{display:flex;align-items:flex-end;padding:9px 11px;font:500 11px var(--mono)}
+
+/* ---------- type ---------- */
+.specimen{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+.aa{font:400 clamp(140px,17vw,240px)/.8 var(--serif);letter-spacing:-.03em}
+.glyphs{font:400 19px/1.6 var(--sans);color:var(--text-2);word-break:break-all}
+.scale{width:100%;border-collapse:collapse}
+.scale td{padding:16px 0;border-top:1px solid var(--line);vertical-align:baseline}
+.scale tr:first-child td{border-top:0}
+.scale td:first-child{width:150px;font:500 11.5px var(--mono);color:var(--muted)}
+.scale td:last-child{text-align:right;font:500 11.5px var(--mono);color:var(--muted);white-space:nowrap;padding-left:16px}
+.weights{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.weights div{padding:22px;font-size:32px;letter-spacing:-.03em;line-height:1}
+.weights small{display:block;font:500 11px var(--mono);color:var(--muted);letter-spacing:0;margin-top:10px}
+
+/* ---------- visual language ---------- */
+.shape-card .stage{height:200px;border-radius:16px;box-shadow:none}
+.icons{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;padding:12px}
+.icons figure{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 6px 14px;border-radius:14px}
+.icons svg{width:28px;height:28px}
+.icons figcaption{font:500 11px var(--sans);opacity:.75}
+.pattern .stage{height:260px;border-radius:22px}
+.motion-demo{height:320px;cursor:pointer;border-radius:24px}
+.motion-demo .fit{width:160px;height:160px}
+.motion-demo.play path:last-child{animation:flagIn 1s var(--ease) both}
+.motion-demo.play path:first-child{animation:bodyIn .7s var(--ease) both}
+@keyframes flagIn{from{transform:translate(-18px,18px);opacity:0}to{transform:none;opacity:1}}
+@keyframes bodyIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.photo{aspect-ratio:4/5;border-radius:18px;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:14px}
+.photo p{position:relative;font-size:12.5px;line-height:1.4;color:#fff;max-width:26ch}
+.photo .frm{position:absolute;inset:0;width:100%;height:100%}
+
+/* ---------- mockups (product colours are fixed) ---------- */
+.bw{border-radius:18px;overflow:hidden;background:#fff;color:#0E0F13;box-shadow:var(--shadow)}
+.bw-top{background:#EEEBE5;padding:9px 12px 0;display:flex;align-items:flex-end;gap:14px}
+.bw-dots{display:flex;gap:7px;padding-bottom:13px}
+.bw-dots i{width:11px;height:11px;border-radius:50%;background:#D3CFC7}
+.bw-tab{background:#fff;border-radius:10px 10px 0 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;min-width:0;max-width:300px}
+.bw-tab .fav{width:16px;height:16px;flex:none}
+.bw-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bw-tab.ghost{background:transparent;color:#6A6F7C}
+.bw-url{background:#fff;border-bottom:1px solid #EEEBE4;padding:8px 14px}
+.bw-url div{background:#F3F1EC;border-radius:8px;height:30px;display:flex;align-items:center;padding:0 12px;font:12.5px var(--sans);color:#5E6371}
+.site-nav{display:flex;align-items:center;gap:32px;padding:16px 28px}
+.site-nav .float{display:flex;align-items:center;gap:26px;margin:0 auto;padding:8px 8px 8px 20px;border-radius:999px;background:#fff;box-shadow:0 6px 20px -10px rgba(30,25,15,.3)}
+.site-nav .lg{height:20px}
+.site-nav nav{display:flex;gap:22px;font-size:13.5px;color:#3A3E48}
+.site-nav .r{display:flex;align-items:center;gap:14px;font-size:13.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border-radius:999px;font:500 14px var(--sans);white-space:nowrap}
+.btn.ink{background:#0E0F13;color:#F6F4EF}
+.btn.pulse{background:#F2366B;color:#0E0F13}
+.btn.ghost{background:#fff;color:#0E0F13;box-shadow:0 1px 2px rgba(30,25,15,.1),0 6px 14px -8px rgba(30,25,15,.3)}
+.btn.sm{height:34px;padding:0 14px;font-size:13px}
+.site-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 28px 0;background:#D7E5F7;margin:0 14px;border-radius:20px;overflow:hidden;position:relative}
+.site-hero h1{font:400 clamp(36px,4.6vw,60px)/1 var(--serif);letter-spacing:-.025em;margin:18px 0 14px;max-width:14ch}
+.site-hero p{font-size:16px;line-height:1.55;color:#3D404A;max-width:46ch}
+.site-hero .ctas{display:flex;gap:10px;margin-top:24px}
+.site-hero .pill2{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 12px 5px 6px;border-radius:999px;background:rgba(255,255,255,.7);color:#3A3E48}
+.site-hero .pill2 b{background:#0E0F13;color:#fff;font:500 10.5px var(--mono);padding:2px 7px;border-radius:999px;font-weight:500}
+.hero-ui{background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -10px 40px -16px rgba(30,25,15,.25);overflow:hidden;width:min(620px,96%);margin-top:36px;text-align:left}
+.hero-ui .hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #F0EDE7;font-size:13px;font-weight:600}
+.conv{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid #F4F2ED;font-size:12.5px}
+.conv .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--sans);color:#0E0F13}
+.conv .nm{font-weight:600;font-size:13px}
+.conv .tx{color:#6A6F7C;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch{font:500 10px var(--mono);padding:2px 6px;border-radius:5px;background:#F3F1EC;color:#4A4F5B}
+.conv.sel{background:#FFF5F8;box-shadow:inset 2px 0 0 #F2366B}
+.draft{margin:12px 16px 16px;padding:12px 14px;border-radius:12px;background:#0E0F13;color:#E9E7E1;font-size:12.5px;line-height:1.5}
+.draft .who{display:flex;align-items:center;gap:7px;font:500 11px var(--mono);color:#A9ADB8;margin-bottom:6px}
+.login{display:grid;grid-template-columns:1fr 1fr;border-radius:22px;overflow:hidden;min-height:560px;background:#0B0C0F;color:#F3F1EC;box-shadow:0 0 0 1px #22252D,var(--shadow)}
+.login .side{position:relative;padding:36px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;background:#15171C}
+.login .side .big{position:absolute;right:-16%;top:16%;width:62%;aspect-ratio:1}
+.login .side h3{position:relative;font:400 44px/1 var(--serif);letter-spacing:-.02em;max-width:11ch}
+.login .side h3 .it{color:#F2366B}
+.login .form{padding:48px clamp(28px,5vw,72px);display:flex;flex-direction:column;justify-content:center;gap:14px;background:#0B0C0F}
+.login .form h4{font:400 32px var(--serif);letter-spacing:-.01em;margin:24px 0 2px}
+.inp{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:#9DA2AE}
+.inp div{height:44px;border-radius:12px;background:#15171C;border:1px solid #2A2E37;display:flex;align-items:center;padding:0 14px;color:#F3F1EC;font-size:14px}
+.inp div.focus{border-color:#F2366B;box-shadow:0 0 0 3px rgba(242,54,107,.18)}
+.or{display:flex;align-items:center;gap:12px;font-size:12px;color:#6B7080}
+.or::before,.or::after{content:"";flex:1;height:1px;background:#22252D}
+.btn.dk{background:#15171C;color:#F3F1EC;box-shadow:inset 0 0 0 1px #2A2E37}
+.app{--a-bg:#F6F4EF;--a-side:#FFFFFF;--a-card:#FFFFFF;--a-line:#E8E4DC;--a-text:#0E0F13;--a-muted:#6A6F7C;--a-hover:#F3F1EC;--a-active:#F3F0EA;--logo-fg:#0E0F13;
+  display:grid;grid-template-columns:236px 1fr;border-radius:22px;overflow:hidden;background:var(--a-bg);color:var(--a-text);min-height:640px;transition:background .4s var(--ease),color .4s;font-size:13.5px;box-shadow:var(--shadow)}
+.app.dark{--a-bg:#0B0C0F;--a-side:#101216;--a-card:#15171C;--a-line:#23262E;--a-text:#F3F1EC;--a-muted:#8E93A0;--a-hover:#181B21;--a-active:#1C1F26;--logo-fg:#F6F4EF}
+.app aside{background:var(--a-side);border-right:1px solid var(--a-line);padding:18px 12px;display:flex;flex-direction:column;gap:3px;transition:background .4s}
+.app aside .lg{height:22px;margin:4px 8px 18px}
+.ws{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--a-line);border-radius:12px;margin-bottom:14px}
+.ws i{width:26px;height:26px;border-radius:8px;background:#E9E2D3;display:grid;place-items:center;font:600 11px var(--sans);font-style:normal;color:#0E0F13}
+.ws b{font-weight:600;font-size:13px}
+.ws span{margin-left:auto;color:var(--a-muted)}
+.nav-i{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;color:var(--a-muted);position:relative}
+.nav-i svg{width:18px;height:18px;flex:none}
+.nav-i.on{background:var(--a-active);color:var(--a-text);font-weight:500}
+.nav-i.on::before{content:"";position:absolute;left:-12px;top:9px;width:5px;height:18px;background:#F2366B;clip-path:polygon(0 30%,100% 0,100% 70%,0 100%)}
+.nav-i .ct{margin-left:auto;font:500 10.5px var(--mono);padding:1px 6px;border-radius:999px;background:#F2366B;color:#0E0F13}
+.nav-sep{font:600 10px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--a-muted);padding:16px 10px 6px;opacity:.8}
+.app .main{display:flex;flex-direction:column;min-width:0}
+.app header{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid var(--a-line)}
+.app header .crumb{font-size:12px;color:var(--a-muted)}
+.app header h5{font:600 19px var(--sans);letter-spacing:-.025em}
+.app .srch{margin-left:auto;display:flex;align-items:center;gap:8px;height:36px;width:min(300px,30%);padding:0 12px;border:1px solid var(--a-line);border-radius:10px;color:var(--a-muted);background:var(--a-card);white-space:nowrap;overflow:hidden}
+.app .srch svg{width:15px;height:15px;flex:none}
+.app .range{height:36px;padding:0 12px;border:1px solid var(--a-line);border-radius:10px;display:flex;align-items:center;background:var(--a-card);color:var(--a-text);white-space:nowrap}
+.app .me{width:34px;height:34px;border-radius:50%;background:#F5B9CA;color:#0E0F13;display:grid;place-items:center;font:600 12px var(--sans);flex:none}
+.app.dark .btn.ink{background:#F6F4EF;color:#0E0F13}
+.app .body{padding:22px 24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpi{border-radius:14px;padding:16px;transition:background .4s;color:#0E0F13}
+.app.dark .kpi{color:#F3F1EC}
+.kpi .l{font-size:12px;opacity:.7}
+.kpi .v{font:600 28px/1 var(--sans);letter-spacing:-.04em;margin-top:12px;font-variant-numeric:tabular-nums}
+.kpi .d{font:500 11px var(--mono);margin-top:8px;opacity:.75}
+.panel2{background:var(--a-card);border:1px solid var(--a-line);border-radius:14px;padding:16px;transition:background .4s}
+.panel2 .t{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:14px}
+.chart{display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:10px;border-bottom:1px solid var(--a-line)}
+.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%}
+.chart i{display:block;border-radius:4px 4px 0 0}
+.chart-x{display:flex;gap:10px;margin-top:8px;font:500 10.5px var(--mono);color:var(--a-muted)}
+.chart-x span{flex:1;text-align:center}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--a-muted);font-weight:400}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.qrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--a-line);font-size:12.5px}
+.qrow:first-of-type{border-top:0}
+.qrow .ch{background:var(--a-hover);color:var(--a-muted)}
+.qrow time{margin-left:auto;font:500 11px var(--mono);color:var(--a-muted)}
+.st{font:500 10.5px var(--mono);padding:2px 7px;border-radius:999px}
+.phone{width:290px;aspect-ratio:9/19;border-radius:46px;background:#0E0F13;padding:10px;box-shadow:0 30px 60px -28px rgba(14,15,19,.5);margin:0 auto}
+.screen{width:100%;height:100%;border-radius:37px;overflow:hidden;position:relative;padding:54px 18px 18px;display:flex;flex-direction:column;background:linear-gradient(180deg,#F4C3A6,#F7EBBB)}
+.screen .time{position:absolute;top:16px;left:30px;font:600 14px var(--sans);color:#0E0F13}
+.screen .isl{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:92px;height:26px;border-radius:20px;background:#0E0F13}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 10px}
+.app-i{display:flex;flex-direction:column;align-items:center;gap:5px;font:500 10px var(--sans);color:#0E0F13;position:relative}
+.app-i .ic{width:54px;height:54px;border-radius:14px;position:relative}
+.app-i .ic svg{width:100%;height:100%}
+.app-i .badge2{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#E5482E;color:#fff;font:600 11px var(--sans);display:grid;place-items:center;padding:0 5px}
+.dock{margin-top:auto;background:rgba(255,255,255,.4);backdrop-filter:blur(10px);border-radius:28px;padding:12px;display:flex;justify-content:space-around}
+.dock .ic{width:50px;height:50px;border-radius:13px}
+.profile{border-radius:24px;overflow:hidden;background:var(--card);box-shadow:var(--shadow)}
+.profile .banner{height:210px;position:relative;overflow:hidden;background:#0E0F13}
+.profile .who{padding:0 28px 26px;position:relative}
+.profile .av{width:112px;height:112px;margin-top:-56px;border-radius:50%;box-shadow:0 0 0 5px var(--card)}
+.profile .nm{font:600 22px var(--sans);letter-spacing:-.03em;margin-top:14px;display:flex;align-items:center;gap:8px}
+.profile .hd{color:var(--muted);font-size:14px}
+.profile .bio{margin-top:12px;font-size:15px;max-width:56ch;color:var(--text-2)}
+.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.post{aspect-ratio:1/1;border-radius:22px;overflow:hidden;position:relative;padding:8%;display:flex;flex-direction:column;container-type:inline-size;box-shadow:var(--shadow-sm)}
+.post .pt{font:400 11cqw/.98 var(--serif);letter-spacing:-.025em}
+.post .ps{font-size:4cqw;line-height:1.4;margin-top:4cqw;max-width:32ch}
+.post .pf{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font:500 3.4cqw var(--mono);position:relative}
+.post .pf .lg{height:5.4cqw}
+.post .kick{font:600 3cqw var(--sans);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5cqw;opacity:.7;position:relative}
+.post .chips2{display:flex;flex-wrap:wrap;gap:1.6cqw;margin-top:5cqw;position:relative}
+.post .chips2 span{font:500 3.2cqw var(--sans);padding:1.4cqw 2.8cqw;border-radius:99px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(246,244,239,.2)}
+.slide{aspect-ratio:16/9;border-radius:20px;overflow:hidden;position:relative;padding:5.5%;display:flex;flex-direction:column;container-type:inline-size;box-shadow:var(--shadow-sm)}
+.slide > *{position:relative}
+.slide .k{font:600 1.5cqw var(--sans);letter-spacing:.08em;text-transform:uppercase;opacity:.65}
+.slide h4{font:400 7.2cqw/.98 var(--serif);letter-spacing:-.025em;margin-top:auto;max-width:12ch}
+.slide .s{font-size:1.9cqw;opacity:.75;margin-top:2cqw}
+.slide .ft{display:flex;justify-content:space-between;align-items:center;margin-top:5cqw;font:500 1.4cqw var(--mono);opacity:.9}
+.slide .ft .lg{height:2.6cqw}
+.bcards{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.bcard{aspect-ratio:85/55;border-radius:12px;position:relative;overflow:hidden;padding:7%;display:flex;flex-direction:column;container-type:inline-size;box-shadow:0 18px 40px -20px rgba(14,15,19,.45)}
+.bcard .nm{font:400 8cqw/1.05 var(--serif);letter-spacing:-.015em}
+.bcard .rl{font-size:3.6cqw;opacity:.7;margin-top:1.2cqw}
+.bcard .ct{margin-top:auto;font:400 3.3cqw/1.6 var(--mono)}
+.bcard .lg{height:6cqw;position:relative}
+.sig{background:#fff;color:#0E0F13;border-radius:20px;padding:28px 32px;font-size:14px;box-shadow:var(--shadow)}
+.sig .mail-h{display:flex;flex-direction:column;gap:4px;padding-bottom:16px;border-bottom:1px solid #EFECE6;margin-bottom:18px;font-size:12.5px;color:#6A6F7C}
+.sig .blk{display:grid;grid-template-columns:52px 1fr;gap:16px;align-items:start;margin-top:22px;padding-top:18px;border-top:1px solid #EFECE6}
+.sig .blk .ic{width:52px;height:52px}
+.sig .n{font-weight:600;font-size:15px;letter-spacing:-.01em}
+.sig .r{color:#6A6F7C;font-size:13px}
+.sig .l{margin-top:10px;display:flex;gap:14px;font-size:12.5px;flex-wrap:wrap}
+.sig .l a{color:#C2185B}
+.sig .tg{margin-top:10px;font:500 11px var(--mono);color:#8A8F9B;display:flex;align-items:center;gap:8px}
+
+/* ---------- guidelines ---------- */
+.rules{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.rules li{padding:24px;border-radius:22px;display:flex;flex-direction:column;gap:10px;font-size:14.5px;line-height:1.5;color:var(--text-2)}
+.rules li i{font:400 30px/1 var(--serif);font-style:normal;color:var(--text)}
+.rules li b{color:var(--text);font-weight:600;display:block;font-size:15.5px}
+.dd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.dd figure{display:flex;flex-direction:column;gap:10px}
+.dd .stage{height:150px;border-radius:18px;box-shadow:var(--shadow-sm)}
+.dd .fit{width:72%;height:24%}
+.dd figcaption{font-size:13px;display:flex;gap:8px;align-items:flex-start;line-height:1.4;color:var(--text-2);padding:0 4px}
+.dd figcaption b{font:600 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:999px;flex:none;margin-top:1px}
+.dd .y b{background:#CDEBD6;color:#0B5E3D}
+.dd .n b{background:#FAD3CB;color:#9E2A17}
+.dd .n .stage::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1px),rgba(229,72,46,.8) 50%,transparent calc(50% + 1px))}
+
+/* ---------- summary ---------- */
+.sum{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.sum > *{border-radius:24px}
+.files{list-style:none;columns:2;column-gap:40px;font:12.5px/1.2 var(--mono);color:var(--text-2)}
+.files li{padding:10px 0;border-top:1px solid var(--line);break-inside:avoid}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:32px var(--pad) 48px;max-width:1200px;margin:0 auto;font-size:13px;color:var(--muted)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .c-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .var-grid,.dd{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .icons{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .traits{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tints{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .app{grid-template-columns:200px 1fr}
+  .app .body{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nav .links{display:none}
+  .notes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .notes .note:nth-child(n+3){display:none}
+}
+@media (max-width:900px){
+  .g2,.g3,.split,.c-panel,.reco,.cons,.specimen,.theme-boards,.login,.bcards,.voice,.prim{grid-template-columns:minmax(0,1fr)}
+  .g4,.weights,.mini-sw,.traits,.rules{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cmp,.posts{grid-template-columns:minmax(0,1fr)}
+  .site-nav nav{display:none}
+  .app{grid-template-columns:1fr}
+  .app aside,.app .srch{display:none}
+  .files{columns:1}
+  .sum > *{grid-column:span 12 !important}
+  .login .side{min-height:320px}
+  .ramp{grid-auto-flow:row;grid-template-columns:repeat(2,1fr)}
+  .peek-body{grid-template-columns:1fr}
+  .peek aside{display:none}
+  .reco .hero-mark{min-height:320px}
+  .menu{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:560px){
+  .dd,.g4,.mini-sw,.weights,.traits,.rules{grid-template-columns:minmax(0,1fr)}
+  .c-tiles,.var-grid,.tints{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .var .stage{height:130px}
+  .icons{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pm{grid-template-columns:1fr}
+  .app .body{grid-template-columns:1fr}
+  .app header .range,.app header .btn{display:none}
+  .site-nav .float{gap:12px}
+  .bw-tab.ghost{display:none}
+  .score{font-size:13px}
+  .score th,.score td{padding:10px 6px}
+  .bars i{width:9px}
+  .trait{min-height:0}
+  .nav .pill{display:none}
+  .menu{grid-template-columns:1fr;max-height:70vh;overflow:auto}
+  .c-stack{height:340px}
+  .c-stack .w2{width:56%;height:46%}
+  .hero-panel .chip{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Presentation">
+  <a href="#s01" class="brand hfit" data-logo="keystone:horizontal:auto" aria-label="1herosocial — top"></a>
+  <div class="links" id="links">
+    <a href="#s03" data-g="s03,s04,s05">Concepts</a><a href="#s06" data-g="s06,s07,s08,s09">Logo</a><a href="#s10" data-g="s10">Colour</a><a href="#s11" data-g="s11,s12">Type &amp; visuals</a><a href="#s13" data-g="s13,s14,s15,s16">Applications</a><a href="#s17" data-g="s17,s18">Guidelines</a>
+  </div>
+  <button class="icon-btn" id="menu-btn" aria-label="All sections" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  <button class="icon-btn" id="theme-btn" aria-label="Toggle light and dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9A7 7 0 0 1 12 3Z"/></svg></button>
+  <a href="#s09" class="pill ink sm">Get the logos</a>
+</nav>
+<div class="menu" id="menu" role="menu"></div>
+
+<main>
+
+<!-- 01 -->
+<section id="s01" class="hero" data-t="Introduction">
+  <div class="hero-panel grain">
+    <span class="chip"><span class="fit" data-logo="keystone:tile:dark"></span>Brand identity proposal · v1.0 · November 2026</span>
+    <h1>One structure for every <span class="it">conversation</span></h1>
+    <p class="sub">A new identity for 1herosocial: the command centre where every channel, customer and AI agent works as one team. Three directions explored, one recommended, and a complete system built from it.</p>
+    <div class="ctas"><a href="#s05" class="pill ink">See the recommendation</a><a href="#s03" class="pill">Explore the concepts</a></div>
+    <div class="collage">
+      <div class="ghost-word" id="ghost"></div>
+      <svg class="paper" style="left:-2%;bottom:6%;width:30%;transform:rotate(-6deg)" viewBox="0 0 160 90"><path d="M0 90A80 80 0 0 1 160 90H120A40 40 0 0 0 40 90Z" fill="var(--mint-2)"/></svg>
+      <svg class="paper" style="right:-1%;bottom:2%;width:24%;transform:rotate(5deg)" viewBox="0 0 120 150"><path d="M0 40L40 0H120V150H0Z" fill="var(--butter-2)"/><g stroke="rgba(30,25,15,.16)" stroke-width=".8"><path d="M10 60H112M10 74H112M10 88H112M10 102H112M10 116H112M10 130H112"/></g></svg>
+      <svg class="paper" style="right:13%;top:4%;width:6%;transform:rotate(-4deg)" viewBox="0 0 16 38.63"><path d="M0 16L16 0V22.63L0 38.63Z" fill="#F2366B"/></svg>
+      <svg class="paper" style="left:12%;top:0;width:4%" viewBox="0 0 16 38.63"><path d="M0 16L16 0V22.63L0 38.63Z" fill="#0E0F13"/></svg>
+      <svg class="paper" style="left:20%;bottom:30%;width:9%" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="var(--peach-2)"/></svg>
+      <div class="peek win" id="peek"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 -->
+<section class="sec" id="s02" data-t="Personality &amp; positioning">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>02</b> · Brand personality &amp; positioning</span>
+    <h2 class="title">1herosocial isn’t one more tool. It’s <span class="it">one</span> place for every conversation.</h2>
+  </div>
+  <div class="feat" id="feat"></div>
+  <div class="quote-row">
+    <p class="quote">“The 1 is not a ranking. It is a promise of unity.”</p>
+    <span class="rule"></span><span class="label">The brand idea</span>
+  </div>
+  <p class="sub" style="text-align:center">One inbox instead of seven. One customer record instead of fragments. One team of people and AI agents instead of silos. The <b>hero</b> is the business that answers first and answers well; <b>social</b> is where its customers already are. No capes, no chat bubbles, no robot heads, no sparkles.</p>
+  <div class="traits" id="traits"></div>
+  <div class="voice">
+    <div class="card pad"><span class="lab">We sound like</span><ul>
+      <li>Every conversation, in one place.</li><li>Your agents handle the routine. Your team handles the rest.</li><li>Reply in seconds, on any channel.</li><li>See the whole customer, not the last message.</li></ul></div>
+    <div class="card pad no"><span class="lab">Never like</span><ul>
+      <li>Unleash your inner social superhero!</li><li>Revolutionary AI-powered synergy</li><li>10x your engagement overnight</li><li>The ultimate all-in-one solution</li></ul></div>
+  </div>
+  <div class="chips"><span class="chip2">Retail &amp; e-commerce</span><span class="chip2">Hospitality</span><span class="chip2">Healthcare &amp; clinics</span><span class="chip2">Education</span><span class="chip2">Real estate</span><span class="chip2">Professional services</span><span class="chip2">Agencies</span><span class="chip2">Multi-location brands</span><span class="chip2">Fitness &amp; wellness</span></div>
+</div>
+</section>
+
+<!-- 03 -->
+<section class="sec" id="s03" data-t="Logo concepts">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>03</b> · Three logo concept explorations</span>
+    <h2 class="title">Three routes, three different <span class="it">ideas</span></h2>
+    <p class="sub">We explored more than a dozen marks and kept the three strongest: the numeral, the act of connection, and the name itself. Each was tested at favicon size, on light and dark grounds, and in a single colour.</p>
+  </div>
+  <div id="concepts"></div>
+</div>
+</section>
+
+<!-- 04 -->
+<section class="sec" id="s04" data-t="Concept comparison">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>04</b> · Comparison of all concepts</span>
+    <h2 class="title">Same test, side by <span class="it">side</span></h2>
+    <p class="sub">A logo lives most of its life small: in a browser tab, on a phone, beside a message. Switch the context to see how each route survives it.</p>
+  </div>
+  <div style="display:flex;justify-content:center;margin-top:32px"><div class="seg" id="ctx" role="group" aria-label="Comparison context">
+    <button data-c="favicon" aria-pressed="true">Browser tab</button><button data-c="app">App icon</button><button data-c="light">Light</button><button data-c="dark">Dark</button><button data-c="mono">Monochrome</button><button data-c="avatar">Avatar</button>
+  </div></div>
+  <div class="cmp" id="cmp"></div>
+  <div class="card pad mt16"><table class="score" id="score"></table></div>
+</div>
+</section>
+
+<!-- 05 -->
+<section class="sec" id="s05" data-t="Recommendation">
+<div class="wrap panel p-blush grain">
+  <div class="head">
+    <span class="eyebrow"><b>05</b> · Recommended direction</span>
+    <h2 class="title">We recommend <span class="it">Keystone</span></h2>
+    <p class="sub">The only route that turns the name itself into a symbol. The numeral 1 becomes the spine of the h: one structure that carries “hero” and, through the wordmark, “social”.</p>
+  </div>
+  <div class="reco">
+    <div class="col" id="reco-l"></div>
+    <div class="card lift hero-mark"><div class="fit" data-logo="keystone:mark:auto"></div></div>
+    <div class="col" id="reco-r"></div>
+  </div>
+  <div class="card refined"><span class="lab">Refined</span><p class="p">Flag thickness set to exactly 16√2 so its stroke equals the stem. Arch drawn from the same radii as the wordmark’s bowls. Pulse reserved for the flag alone, once per lockup. The whole mark now sits on a 10 × 10 grid of 8-unit modules.</p></div>
+</div>
+</section>
+
+<!-- 06 -->
+<section class="sec" id="s06" data-t="Primary &amp; secondary logo">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>06</b> · Primary logo and secondary logo</span>
+    <h2 class="title">The primary <span class="it">signature</span></h2>
+    <p class="sub">The horizontal lockup is the default wherever there is room. The mark sits slightly taller than the wordmark’s ascenders, centred on it, so the symbol reads first and the name follows.</p>
+  </div>
+  <div class="grid g2 mt40">
+    <div class="stage st-white logo-stage"><div class="fit lock" data-logo="keystone:horizontal:light"></div></div>
+    <div class="stage st-ink logo-stage"><div class="fit lock" data-logo="keystone:horizontal:dark"></div></div>
+  </div>
+  <div class="grid g3 mt16">
+    <div class="card pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:20px">
+      <div><span class="lab">Secondary · Stacked</span><p class="h3 mt12">For square and centred formats.</p><p class="p mt8">Covers, splash screens, merchandise, and anywhere the horizontal lockup would be too small.</p></div>
+      <div><span class="lab">Compact</span><p class="p mt8">Tile plus wordmark, for navigation bars, marketplaces and partner listings.</p>
+      <div class="stage st-paper mt12" style="height:96px"><div class="fit" style="width:72%;height:42%" data-logo="keystone:compact:light"></div></div></div>
+    </div>
+    <div class="stage st-paper" style="min-height:380px"><div class="fit" style="width:62%;height:52%" data-logo="keystone:stacked:light"></div></div>
+    <div class="stage st-ink" style="min-height:380px"><div class="fit" style="width:62%;height:52%" data-logo="keystone:stacked:dark"></div></div>
+  </div>
+</div>
+</section>
+
+<!-- 07 -->
+<section class="sec" id="s07" data-t="Logo mark">
+<div class="wrap panel p-sand grain">
+  <div class="head">
+    <span class="eyebrow"><b>07</b> · Standalone logo mark</span>
+    <h2 class="title">Engineered, not <span class="it">drawn</span></h2>
+    <p class="sub">Three primitives on an 8-unit grid: a 16-unit stem, a 45° flag of equal stroke, and an arch of radius 32 with a 16-unit counter. Nothing is adjusted by eye that can be set by rule.</p>
+  </div>
+  <div class="cons mt40">
+    <div class="stage st-white" id="construction" style="box-shadow:var(--shadow-sm)"></div>
+    <div class="card pad">
+      <span class="lab">Specification</span>
+      <ul class="spec mt16">
+        <li><span>Bounding box</span><span>80 × 80 u (10 × 10 modules)</span></li>
+        <li><span>Stem width</span><span>16 u</span></li>
+        <li><span>Flag angle</span><span>45°</span></li>
+        <li><span>Flag stroke</span><span>16 u (16√2 vertical)</span></li>
+        <li><span>Arch outer radius</span><span>32 u</span></li>
+        <li><span>Counter radius</span><span>16 u</span></li>
+        <li><span>Ascender : x-height</span><span>24 : 56</span></li>
+        <li><span>Corners</span><span>Sharp. No rounding.</span></li>
+        <li><span>Flag colour</span><span>Pulse #F2366B</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="card mt16"><div class="size-row" id="sizes"></div></div>
+</div>
+</section>
+
+<!-- 08 -->
+<section class="sec" id="s08" data-t="Wordmark">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>08</b> · Wordmark</span>
+    <h2 class="title">A name set in its own <span class="it">alphabet</span></h2>
+    <p class="sub">Not a typeface. Each letter is constructed from the mark’s geometry: circular bowls, flat terminals, a square i-dot echoing the stem, and a 1 whose flag shares the mark’s 45° angle. All lowercase, one word, never “1 Hero Social”.</p>
+  </div>
+  <div class="card lift mt40" style="padding:clamp(24px,5vw,64px) clamp(16px,4vw,56px)" id="wm-cons"></div>
+  <div class="grid g3 mt16">
+    <div class="card pad"><span class="lab">1 + hero + social</span><p class="p mt12">One word, one weight, no spaces. The numeral is drawn at full ascender height so it reads as part of the name, not as a prefix.</p></div>
+    <div class="card pad"><span class="lab">The 1</span><p class="p mt12">Flag length equals the stroke; flag thickness equals the stroke at 45°. Standing alone, its flag takes Pulse. Beside the mark, it stays in the text colour.</p></div>
+    <div class="card pad"><span class="lab">Rules of the alphabet</span><p class="p mt12">x-height 40 u, stroke 10 u, bowl radius 15 u, ascender 18 u above x-height. Terminals cut flat. Never re-type the name in a font.</p></div>
+  </div>
+  <div class="grid g2 mt16">
+    <div class="stage st-paper" style="height:170px"><div class="fit" style="width:62%;height:30%" data-logo="keystone:wordmark:light"></div></div>
+    <div class="stage st-ink" style="height:170px"><div class="fit" style="width:62%;height:30%" data-logo="keystone:wordmark:dark"></div></div>
+  </div>
+</div>
+</section>
+
+<!-- 09 -->
+<section class="sec" id="s09" data-t="Variations &amp; clear space">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>09</b> · Logo variations and clear-space guidance</span>
+    <h2 class="title">One identity, every <span class="it">format</span></h2>
+    <p class="sub">Every variation is drawn from the same master geometry. Download any of them as clean SVG.</p>
+  </div>
+  <div class="var-grid mt40" id="variations"></div>
+  <div class="panel p-mint grain mt56">
+    <div class="split">
+      <div>
+        <span class="lab">Clear space</span>
+        <p class="h3 mt12">Give it one stem of air.</p>
+        <p class="p mt12">Keep clear space of <b>x</b> on every side, where x is the width of the mark’s stem. Nothing enters this zone: text, edges or imagery.</p>
+        <div class="card mt24" style="padding:8px 20px"><ul class="spec">
+          <li><span>Horizontal lockup</span><span>96 px · 24 mm</span></li>
+          <li><span>Stacked lockup</span><span>64 px · 18 mm</span></li>
+          <li><span>Wordmark</span><span>72 px · 20 mm</span></li>
+          <li><span>Logo mark</span><span>16 px · 5 mm</span></li>
+          <li><span>App tile / favicon</span><span>16 px</span></li>
+        </ul></div>
+      </div>
+      <div class="stage st-white" style="min-height:340px;padding:24px;box-shadow:var(--shadow)" id="clearspace"></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 10 -->
+<section class="sec" id="s10" data-t="Colour">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>10</b> · Colour palette</span>
+    <h2 class="title">Ink, paper, one signal and a little <span class="it">sunshine</span></h2>
+    <p class="sub">The category is a sea of blue and violet. Our palette works in three layers: Ink and Paper carry the product; Pulse, a rose-red equally strong on light and dark, marks the one thing that matters; and soft ambient tints bring warmth to marketing, onboarding and illustration. Click any swatch to copy its HEX.</p>
+  </div>
+  <div class="prim mt40" id="primary"></div>
+  <div class="mt40"><span class="lab">Ambient tints · marketing, panels, illustration</span></div>
+  <div class="tints mt12" id="tints"></div>
+  <div class="mt40"><span class="lab">Pulse scale</span></div>
+  <div class="ramp mt12" id="ramp-pulse"></div>
+  <div class="mt24"><span class="lab">Neutral scale</span></div>
+  <div class="ramp mt12" id="ramp-neutral"></div>
+  <div class="grid g2 mt40">
+    <div><span class="lab">Secondary</span><div class="mini-sw mt12" id="secondary" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div></div>
+    <div><span class="lab">Semantic</span><div class="mini-sw mt12" id="semantic"></div></div>
+  </div>
+  <div class="mt40"><span class="lab">Surfaces &amp; text, light and dark</span></div>
+  <div class="theme-boards mt12" id="boards"></div>
+  <div class="mt40"><span class="lab">Proportion of use</span></div>
+  <div class="prop mt12">
+    <div style="flex:40;background:#F6F4EF;color:#0E0F13">Paper 40%</div>
+    <div style="flex:26;background:#0E0F13;color:#F6F4EF">Ink 26%</div>
+    <div style="flex:16;background:#D7E5F7;color:#0E0F13">Tints 16%</div>
+    <div style="flex:12;background:#B9BCC5;color:#0E0F13">Neutrals</div>
+    <div style="flex:5;background:#F2366B;color:#0E0F13">Pulse</div>
+  </div>
+  <p class="small mt12">Pulse stays around 5% of a composition: a signal, not a paint bucket. Tints are grounds, never text colours and never part of the logo. Pulse never means error; errors use the semantic red with an icon.</p>
+</div>
+</section>
+
+<!-- 11 -->
+<section class="sec" id="s11" data-t="Typography">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>11</b> · Typography system</span>
+    <h2 class="title">A serif for the voice, Geist for the <span class="it">work</span></h2>
+    <p class="sub">Instrument Serif gives marketing headlines a calm, editorial confidence. Geist, a free grotesk built for interfaces, handles every heading, label and sentence inside the product, with Geist Mono for data. All three are free on Google Fonts.</p>
+  </div>
+  <div class="specimen mt40">
+    <div class="card lift pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:24px">
+      <div style="display:flex;justify-content:space-between"><span class="lab">Display · Instrument Serif</span><span class="label">Marketing headlines</span></div>
+      <div class="aa">Aa<span class="it" style="color:var(--pulse)">a</span></div>
+      <div style="font:400 28px/1.25 var(--serif);color:var(--text-2)">Every conversation, <span class="it">one</span> command centre.</div>
+    </div>
+    <div class="grid" style="grid-template-rows:1fr 1fr">
+      <div class="card pad"><div style="display:flex;justify-content:space-between"><span class="lab">Primary · Geist</span><span class="label">UI, body, product headings</span></div><div style="font:600 46px/1 var(--sans);letter-spacing:-.045em;margin-top:18px">Unified inbox</div><p class="glyphs mt12" style="font-size:15px">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</p></div>
+      <div class="card pad"><div style="display:flex;justify-content:space-between"><span class="lab">Data · Geist Mono</span><span class="label">Metrics, labels, code</span></div><div style="font:400 40px/1.1 var(--mono);letter-spacing:-.03em;margin-top:18px">38s · 61.4%</div></div>
+    </div>
+  </div>
+  <div class="card pad mt16">
+    <table class="scale">
+      <tr><td>Display</td><td style="font:400 68px/1 var(--serif);letter-spacing:-.025em">One command <span class="it">centre</span></td><td>68/68 · Serif · −2.5%</td></tr>
+      <tr><td>Headline</td><td style="font:400 44px/1.05 var(--serif);letter-spacing:-.02em">Every conversation</td><td>44/46 · Serif · −2%</td></tr>
+      <tr><td>Heading (UI)</td><td style="font:600 28px/1.15 var(--sans);letter-spacing:-.03em">Unified inbox</td><td>28/32 · Geist 600 · −3%</td></tr>
+      <tr><td>Title (UI)</td><td style="font:600 19px/1.3 var(--sans);letter-spacing:-.02em">Assign to an AI agent</td><td>19/24 · Geist 600</td></tr>
+      <tr><td>Body large</td><td style="font:400 18px/1.55 var(--sans)">Bring social, messaging and email into one place.</td><td>18/28 · 400</td></tr>
+      <tr><td>Body</td><td style="font:400 15px/1.6 var(--sans)">Agents handle routine questions and route the rest to your team.</td><td>15/24 · 400</td></tr>
+      <tr><td>Label</td><td style="font:600 11px/1.4 var(--sans);letter-spacing:.09em;text-transform:uppercase">Section label</td><td>11 · 600 · +9% · caps</td></tr>
+      <tr><td>Data</td><td style="font:500 12px/1.4 var(--mono)">Median first response · 38s</td><td>12/16 · Mono 500</td></tr>
+    </table>
+  </div>
+  <div class="weights mt16">
+    <div class="card" style="font-weight:400">Regular<small>400 · Body</small></div>
+    <div class="card" style="font-weight:500">Medium<small>500 · UI, buttons</small></div>
+    <div class="card" style="font-weight:600">Semibold<small>600 · UI headings</small></div>
+    <div class="card serif" style="font-size:38px">Serif<small>400 · Headlines only</small></div>
+  </div>
+  <p class="small mt16" style="text-align:center">The wordmark is drawn, never typeset. In running text, write <b>1herosocial</b> in lowercase, in the surrounding typeface.</p>
+</div>
+</section>
+
+<!-- 12 -->
+<section class="sec" id="s12" data-t="Visual language">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>12</b> · Graphic and visual language</span>
+    <h2 class="title">Built from the mark’s own <span class="it">parts</span></h2>
+    <p class="sub">The stem, the 45° flag and the arch come straight from the symbol. Icons, patterns, layouts and motion all follow from them.</p>
+  </div>
+  <div class="grid g3 mt40" id="shapes"></div>
+  <div class="panel p-sky grain mt16" style="padding:clamp(24px,4vw,44px)">
+    <div class="split" style="align-items:end"><div><span class="lab">Iconography</span><p class="h3 mt12">Square caps, mitred corners, one stroke.</p></div>
+    <p class="p">1.75 px stroke on a 24 px grid, flat terminals, no fills, no rounded joins. Diagonals run at 45°.</p></div>
+    <div class="card icons mt24" id="icons-l"></div>
+    <div class="icons mt12" style="background:#0E0F13;color:#F3F1EC;border-radius:22px" id="icons-d"></div>
+  </div>
+  <div class="grid g3 mt16 pattern" id="patterns"></div>
+  <div class="grid g2 mt16">
+    <div class="panel p-peach grain" style="padding:clamp(24px,4vw,40px)">
+      <span class="lab">Illustration direction</span>
+      <p class="h3 mt12">Diagrams, not cartoons.</p>
+      <p class="p mt12">Show how the product works: real interface fragments, conversations flowing into one stream, nodes joined by 45° connectors. No characters, mascots, robots or 3D blobs.</p>
+      <div class="win mt24" style="height:250px;display:grid;place-items:center" id="illus"></div>
+    </div>
+    <div class="panel p-butter grain" style="padding:clamp(24px,4vw,40px)">
+      <span class="lab">Photography direction</span>
+      <p class="h3 mt12">Real work, many industries.</p>
+      <p class="p mt12">Candid people at work across sectors, in natural light, with screens and phones in use. Warm, gently desaturated grade. Never headset-smiling stock.</p>
+      <div class="grid g3 mt24" id="photos"></div>
+    </div>
+  </div>
+  <div class="split mt80">
+    <div>
+      <span class="lab">Motion principles</span>
+      <p class="h3 mt12">Snap, then settle.</p>
+      <div class="card mt24" style="padding:8px 22px"><ul class="spec">
+        <li><span><b>Converge.</b> Elements move toward one point, never scatter.</span><span></span></li>
+        <li><span><b>One thing moves.</b> One focus per transition.</span><span></span></li>
+        <li><span><b>Along the 45°.</b> Signals enter on the flag’s diagonal.</span><span></span></li>
+        <li><span>Standard easing</span><span>cubic-bezier(.2,.9,.1,1)</span></li>
+        <li><span>Durations</span><span>120 · 240 · 480 ms</span></li>
+      </ul></div>
+    </div>
+    <div class="stage st-ink motion-demo grain" id="motion" role="button" tabindex="0" aria-label="Replay logo animation">
+      <div class="fit" data-logo="keystone:mark:dark"></div>
+      <span class="label" style="position:absolute;bottom:18px;left:20px;color:#8E93A0">Logo reveal · 480 ms · click to replay</span>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 13 -->
+<section class="sec" id="s13" data-t="Light applications">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>13</b> · Light-theme applications</span>
+    <h2 class="title">On paper and <span class="it">daylight</span></h2>
+    <p class="sub">On light grounds the identity is ink-led, airy and editorial. Ambient tints set the mood; Pulse appears once.</p>
+  </div>
+  <div class="panel p-sand grain mt40" style="padding:clamp(16px,3vw,40px)">
+    <div class="bw">
+      <div class="bw-top"><div class="bw-dots"><i></i><i></i><i></i></div>
+        <div class="bw-tab"><span class="fav" data-logo="keystone:favicon:dark"></span><span>1herosocial — Every conversation, one command centre</span></div>
+        <div class="bw-tab ghost"><span>New tab</span></div>
+      </div>
+      <div class="bw-url"><div>1herosocial.ai</div></div>
+      <div class="site-nav"><div class="float">
+        <span class="lg hfit" data-logo="keystone:horizontal:light"></span>
+        <nav><span>Platform</span><span>AI agents</span><span>Solutions</span><span>Pricing</span><span>Resources</span></nav>
+        <div class="r"><span>Sign in</span><span class="btn ink sm">Book a demo</span></div>
+      </div></div>
+      <div class="site-hero grain">
+        <span class="pill2"><b>New</b> AI agents that learn your business →</span>
+        <h1>Every conversation. <span class="it">One</span> command centre.</h1>
+        <p>Bring social, messaging and email into one inbox. Let AI agents handle the routine, route the rest, and see every customer in one place.</p>
+        <div class="ctas"><span class="btn ink">Book a demo</span><span class="btn ghost">Start free trial</span></div>
+        <div class="hero-ui" id="hero-ui"></div>
+      </div>
+      <div style="height:14px"></div>
+    </div>
+  </div>
+  <div class="grid g2 mt16">
+    <div class="slide grain" style="background:var(--butter);color:var(--text)" id="slide-l">
+      <span class="k">Quarterly business review · Q1 2027</span>
+      <h4>Customer engagement, <span class="it">unified</span></h4>
+      <p class="s">Results, learnings and the roadmap ahead</p>
+      <div class="ft"><span class="lg hfit" data-logo="keystone:horizontal:auto"></span><span>01</span></div>
+    </div>
+    <div class="sig">
+      <div class="mail-h"><span><b style="color:#0E0F13">To:</b> partners@northwind.example</span><span><b style="color:#0E0F13">Subject:</b> Next steps on the rollout</span></div>
+      <p>Hi Sam,</p>
+      <p style="margin-top:10px;color:#4A4F5B">Thanks for the time today. I’ve shared the onboarding plan and the inbox routing map we discussed. Does Thursday work for the walkthrough?</p>
+      <p style="margin-top:10px">Best,<br>Alex</p>
+      <div class="blk">
+        <span class="ic" data-logo="keystone:tile:dark"></span>
+        <div><div class="n">Alex Morgan</div><div class="r">Head of Partnerships · 1herosocial</div>
+          <div class="l"><a>1herosocial.ai</a><a>LinkedIn</a><a>Book a call</a></div>
+          <div class="tg"><span class="flag-i"></span>One hub. Every conversation.</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel p-peach grain mt16"><div class="bcards" id="cards-l"></div></div>
+</div>
+</section>
+
+<!-- 14 -->
+<section class="sec" id="s14" data-t="Dark applications">
+<div class="wrap panel p-ink grain">
+  <div class="head">
+    <span class="eyebrow" style="color:#8F9099"><b>14</b> · Dark-theme applications</span>
+    <h2 class="title">On ink, it <span class="it" style="color:#F2366B">glows</span></h2>
+    <p class="sub">In dark environments the mark turns paper-white and Pulse carries more energy. Same rules: one accent, sharp geometry, generous space.</p>
+  </div>
+  <div class="login mt40">
+    <div class="side">
+      <span class="hfit" style="height:22px;position:relative" data-logo="keystone:horizontal:dark"></span>
+      <div class="big fit" data-logo="keystone:mark:dark"></div>
+      <h3>One hub. Every <span class="it">conversation.</span></h3>
+    </div>
+    <div class="form">
+      <span class="fit" style="width:44px;height:44px" data-logo="keystone:tile:light"></span>
+      <h4>Sign in to your workspace</h4>
+      <p style="color:#8E93A0;font-size:14px">Welcome back. Use your work email to continue.</p>
+      <label class="inp">Work email<div class="focus">alex@northwind.example</div></label>
+      <label class="inp">Password<div>••••••••••••</div></label>
+      <span class="btn pulse" style="height:44px">Continue</span>
+      <div class="or">or</div>
+      <span class="btn dk" style="height:44px">Continue with Google</span>
+      <span class="btn dk" style="height:44px">Continue with Microsoft</span>
+      <p style="font-size:12.5px;color:#6B7080;margin-top:6px">Single sign-on available on Business plans.</p>
+    </div>
+  </div>
+  <div class="grid g2 mt16">
+    <div class="slide" style="background:#15171C;color:#F3F1EC" id="slide-d">
+      <span class="k">Product roadmap · H1 2027</span>
+      <h4>Agents that <span class="it" style="color:#F2366B">know</span> your business</h4>
+      <p class="s">Knowledge, automations and the next generation of the inbox</p>
+      <div class="ft"><span class="lg hfit" data-logo="keystone:horizontal:dark"></span><span>01</span></div>
+    </div>
+    <div class="bw" style="background:#15171C">
+      <div class="bw-top" style="background:#0B0C0F"><div class="bw-dots"><i style="background:#2A2E37"></i><i style="background:#2A2E37"></i><i style="background:#2A2E37"></i></div>
+        <div class="bw-tab" style="background:#15171C;color:#F3F1EC"><span class="fav" data-logo="keystone:favicon:pulse"></span><span>Inbox (24) · 1herosocial</span></div>
+        <div class="bw-tab ghost" style="color:#6B7080"><span>Docs</span></div>
+      </div>
+      <div class="bw-url" style="background:#15171C;border-color:#22252D"><div style="background:#0E0F13;color:#8E93A0">app.1herosocial.ai/inbox</div></div>
+      <div style="padding:20px;display:grid;gap:10px;color:#F3F1EC" id="dark-inbox"></div>
+    </div>
+  </div>
+  <div class="bcards mt40" id="cards-d"></div>
+</div>
+</section>
+
+<!-- 15 -->
+<section class="sec" id="s15" data-t="Website &amp; app">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>15</b> · Website and application mockups</span>
+    <h2 class="title">Inside the <span class="it">product</span></h2>
+    <p class="sub">In the application the brand recedes so the work can lead: calm surfaces, the logo in the sidebar, tints for overview cards, and Pulse only for the active item, unread counts and focus.</p>
+  </div>
+  <div style="display:flex;justify-content:center;margin-top:32px"><div class="seg" id="app-theme" role="group" aria-label="Application theme"><button data-a="light" aria-pressed="true">Light app</button><button data-a="dark">Dark app</button></div></div>
+  <div class="panel p-mint grain mt24" style="padding:clamp(12px,3vw,40px)"><div class="app" id="app"></div></div>
+  <div class="grid g2 mt16" style="align-items:stretch">
+    <div class="panel p-blush grain" style="display:grid;place-items:center;padding:40px 20px"><div class="phone"><div class="screen" id="phone"></div></div></div>
+    <div class="card pad" style="display:flex;flex-direction:column;justify-content:center">
+      <span class="lab">Mobile application icon</span>
+      <p class="h3 mt12">Instantly yours on a crowded home screen.</p>
+      <p class="p mt12">Ink tile, paper mark, Pulse flag. The heavy silhouette and single accent stand apart from the gradients and glyphs around it. The tile follows each platform’s corner mask; the mark sits at 50% of the tile height.</p>
+      <div style="display:flex;gap:18px;align-items:flex-end;margin-top:28px;flex-wrap:wrap" id="icon-sizes"></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 16 -->
+<section class="sec" id="s16" data-t="Social media">
+<div class="wrap panel p-peach grain">
+  <div class="head">
+    <span class="eyebrow"><b>16</b> · Social media branding</span>
+    <h2 class="title">Recognisable in the <span class="it">feed</span></h2>
+    <p class="sub">The avatar is the mark alone on ink, sized to survive a 32 px circle. Post templates use one idea, one headline and one graphic device each.</p>
+  </div>
+  <div class="profile mt40">
+    <div class="banner" id="banner"></div>
+    <div class="who">
+      <div class="av" data-logo="keystone:avatar:dark"></div>
+      <div class="nm">1herosocial <span class="flag-i" title="Verified"></span></div>
+      <div class="hd">@1herosocial · 1herosocial.ai</div>
+      <p class="bio">The command centre for every customer conversation. Unified inbox, AI agents, campaigns and analytics, for any business that talks to customers.</p>
+    </div>
+  </div>
+  <div class="posts mt16" id="posts"></div>
+  <div class="card pad mt16" style="display:flex;gap:24px;align-items:center;flex-wrap:wrap" id="avatars"></div>
+</div>
+</section>
+
+<!-- 17 -->
+<section class="sec" id="s17" data-t="Usage guidelines">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>17</b> · Brand usage guidelines</span>
+    <h2 class="title">Protect the <span class="it">signature</span></h2>
+  </div>
+  <ol class="rules mt40" id="rules"></ol>
+  <div class="dd mt40" id="dodont"></div>
+</div>
+</section>
+
+<!-- 18 -->
+<section class="sec" id="s18" data-t="Summary">
+<div class="wrap">
+  <div class="head">
+    <span class="eyebrow"><b>18</b> · Final brand identity summary</span>
+    <h2 class="title">1herosocial, at a <span class="it">glance</span></h2>
+  </div>
+  <div class="sum mt40">
+    <div class="stage st-white" style="grid-column:span 7;min-height:340px;box-shadow:var(--shadow-sm)"><div class="fit" style="width:72%;height:22%" data-logo="keystone:horizontal:light"></div></div>
+    <div class="stage st-ink grain" style="grid-column:span 5;min-height:340px"><div class="fit" style="width:34%;height:34%" data-logo="keystone:mark:dark"></div></div>
+    <div class="panel p-blush grain" style="grid-column:span 4;padding:28px"><span class="lab">Idea</span><p class="h3 mt12">The one that holds it together.</p><p class="p mt12">The numeral 1 is the spine of the h: one structure carrying every conversation.</p></div>
+    <div class="panel p-sky grain" style="grid-column:span 4;padding:28px"><span class="lab">Colour</span>
+      <div style="display:flex;gap:6px;margin-top:16px" id="sum-col"></div>
+      <p class="p mt16">Ink and paper do the work. Pulse signals. Tints bring warmth.</p></div>
+    <div class="panel p-butter grain" style="grid-column:span 4;padding:28px"><span class="lab">Type</span><p style="font:400 40px/1 var(--serif);margin-top:14px">Instrument Serif</p><p style="font:600 24px var(--sans);letter-spacing:-.03em;margin-top:8px">Geist</p><p style="font:400 16px var(--mono);margin-top:4px">Geist Mono</p></div>
+    <div class="card pad" style="grid-column:span 12">
+      <span class="lab">Delivered in /branding</span>
+      <ul class="files mt16">
+        <li>1herosocial-brand-identity.html</li><li>BRAND-GUIDELINES.md</li>
+        <li>assets/logo/1herosocial-logo-horizontal-{light,dark}.svg</li><li>assets/logo/1herosocial-logo-stacked-{light,dark}.svg</li>
+        <li>assets/logo/1herosocial-logo-compact-{light,dark}.svg</li><li>assets/logo/1herosocial-logo-mono-{black,white}.svg</li>
+        <li>assets/mark/1herosocial-mark-{light,dark,black,white}.svg</li><li>assets/wordmark/1herosocial-wordmark-{light,dark,black,white}.svg</li>
+        <li>assets/icons/favicon.svg · favicon.ico · favicon-{16,32,48}.png</li><li>assets/icons/app-icon.svg · app-icon-{180,192,512,1024}.png</li>
+        <li>assets/icons/avatar.svg · avatar-400.png</li><li>assets/concepts/ (exploration marks)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="quote-row" style="margin-top:96px"><span class="fit" style="width:44px;height:44px" data-logo="keystone:avatar:dark"></span><span class="rule"></span><p class="quote">“One hub. Every conversation.”</p></div>
+</div>
+</section>
+
+</main>
+<footer class="foot"><span class="hfit" style="height:18px" data-logo="keystone:horizontal:auto"></span><span>Brand identity proposal · v1.0 · November 2026</span></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="kit">const KIT = (() => {
+  const R = n => +(+n).toFixed(2), R4 = n => +(+n).toFixed(4), RT2 = Math.SQRT2;
+  const C = { ink:'#0E0F13', paper:'#F6F4EF', white:'#FFFFFF', black:'#000000', pulse:'#F2366B',
+              volt:'#D4F53C', volt700:'#4E7A00', pine:'#0F3B34', saffron:'#EBA43A' };
+  const circ = (cx, cy, r) => `M${R(cx - r)} ${R(cy)}a${R(r)} ${R(r)} 0 1 0 ${R(2 * r)} 0a${R(r)} ${R(r)} 0 1 0 ${R(-2 * r)} 0Z`;
+
+  // Geometric monoline glyphs. x-height 40, baseline 60, ascender 2. Stroke centrelines.
+  function glyphs(o) {
+    const w = o.w, X = 40, B = 60, T = 20, A = 2, h = w / 2, r = (X - w) / 2, cy = 40;
+    const rnd = o.cap === 'round', k = rnd ? h : 0;
+    const P = (cx, cy, rx, ry, d) => `${R(cx + rx * Math.cos(d * Math.PI / 180))} ${R(cy + ry * Math.sin(d * Math.PI / 180))}`;
+    const fl = (o.fl ?? 1) * w, th = w * RT2, gap = o.oneGap ?? 0;
+    return {
+      '1': x => {
+        if (rnd) return { s: `M${R(x + fl + h)} ${R(A + h)}V${R(B - h)}`, sa: `M${R(x + h)} ${R(A + fl + h)}L${R(x + fl + h)} ${R(A + h)}`, wd: fl + w };
+        const sx = x + fl + gap;
+        const stem = `M${R(sx)} ${A}H${R(sx + w)}V${B}H${R(sx)}Z`;
+        const flag = gap ? `M${R(x)} ${R(A + fl)}L${R(x + fl)} ${A}V${R(A + th)}L${R(x)} ${R(A + fl + th)}Z`
+                         : `M${R(x)} ${R(A + fl)}L${R(x + fl)} ${A}H${R(sx + .6)}V${R(A + th)}H${R(sx)}L${R(x)} ${R(A + fl + th)}Z`;
+        const union = gap ? stem + flag : `M${R(sx)} ${A}H${R(sx + w)}V${B}H${R(sx)}V${R(A + th)}L${R(x)} ${R(A + fl + th)}V${R(A + fl)}Z`;
+        return { f: stem, fa: flag, fm: union, wd: fl + gap + w };
+      },
+      l: x => ({ s: `M${R(x + h)} ${R(A + k)}V${R(B - k)}`, wd: w }),
+      i: x => ({ s: `M${R(x + h)} ${R(T + k)}V${R(B - k)}`, f: rnd ? circ(x + h, A + h, h * 1.08) : `M${R(x)} ${A}h${R(w)}v${R(w)}h${R(-w)}Z`, wd: w }),
+      h: x => ({ s: `M${R(x + h)} ${R(A + k)}V${R(B - k)}M${R(x + h)} ${cy}A${R(r)} ${R(r)} 0 0 1 ${R(x + h + 2 * r)} ${cy}V${R(B - k)}`, wd: X }),
+      o: x => ({ s: circ(x + h + r, cy, r), wd: X }),
+      e: x => ({ s: `M${R(x + h)} ${cy}H${R(x + h + 2 * r)}A${R(r)} ${R(r)} 0 1 0 ${P(x + h + r, cy, r, r, o.eA ?? 40)}`, wd: X }),
+      c: x => { const a = o.cA ?? 42; return { s: `M${P(x + h + r, cy, r, r, -a)}A${R(r)} ${R(r)} 0 1 0 ${P(x + h + r, cy, r, r, a)}`, wd: R(X - r * (1 - Math.cos(a * Math.PI / 180)) * .5) }; },
+      a: x => ({ s: circ(x + h + r, cy, r) + `M${R(x + h + 2 * r)} ${R(T + k)}V${R(B - k)}`, wd: X }),
+      r: x => { const ext = rnd ? 0 : r * (o.rExt ?? .3); return { s: `M${R(x + h)} ${R(T + k)}V${R(B - k)}M${R(x + h)} ${cy}A${R(r)} ${R(r)} 0 0 1 ${R(x + h + r)} ${R(T + h)}${ext ? `h${R(ext)}` : ''}`, wd: R(h + r + (rnd ? h : ext)) }; },
+      s: x => { const rx = o.sRx ?? X * .29, ry = (X - w) / 4, cx = x + h + rx, cu = T + h + ry, cl = B - h - ry, a = o.sA ?? 30;
+        return { s: `M${P(cx, cu, rx, ry, -a)}A${R(rx)} ${R(ry)} 0 1 0 ${R(cx)} ${R(cu + ry)}A${R(rx)} ${R(ry)} 0 1 1 ${P(cx, cl, rx, ry, 180 - a)}`, wd: R(2 * rx + w) }; },
+    };
+  }
+  function word(text, o) {
+    const g = glyphs(o), sp = o.sp ?? 6; let x = 0, S = '', SA = '', F = '', FA = '', FM = '';
+    for (const ch of text) { const q = g[ch](x); S += q.s || ''; SA += q.sa || ''; F += q.f || ''; FA += q.fa || ''; FM += (q.fm ?? q.f) || ''; x += q.wd + (o.kern?.[ch] ?? 0) + sp; }
+    return { S, SA, F, FA, FM, width: R(x - sp), w: o.w, cap: o.cap || 'butt' };
+  }
+  const fillA = c => c.startsWith('#') ? `fill="${c}"` : `style="fill:${c}"`;
+  const strokeA = c => c.startsWith('#') ? `stroke="${c}"` : `style="stroke:${c}"`;
+  function wordInner(W, fg, acc, mono) {
+    const st = `fill="none" stroke-width="${W.w}" stroke-linecap="${W.cap}" stroke-linejoin="${W.cap === 'round' ? 'round' : 'miter'}"`;
+    let m = `<path ${st} ${strokeA(fg)} d="${W.S}${mono ? W.SA : ''}"/>`;
+    if (!mono && W.SA) m += `<path ${st} ${strokeA(acc)} d="${W.SA}"/>`;
+    if (mono) { if (W.FM) m += `<path ${fillA(fg)} d="${W.FM}"/>`; }
+    else { if (W.F) m += `<path ${fillA(fg)} d="${W.F}"/>`; if (W.FA) m += `<path ${fillA(acc)} d="${W.FA}"/>`; }
+    return m;
+  }
+
+  const MARK = {
+    keystone: { w: 80, h: 80,
+      a: 'M16 0H32V28.29A32 32 0 0 1 80 56V80H64V56A16 16 0 0 0 32 56V80H16Z',
+      b: 'M0 16L16 0H16.6V22.63H16L0 38.63Z',
+      m: 'M16 0H32V28.29A32 32 0 0 1 80 56V80H64V56A16 16 0 0 0 32 56V80H16V22.63L0 38.63V16Z' },
+    signal: { w: 44, h: 80, a: 'M28 0H44V80H28Z', b: 'M0 22L22 0V22.63L0 44.63Z' },
+    exchange: { w: 80, h: 80, a: 'M0 38A38 38 0 0 1 38 0V38Z', b: 'M80 42A38 38 0 0 1 42 80V42Z' },
+  };
+  const markInner = (M, fg, acc, mono) => mono ? `<path ${fillA(fg)} d="${M.m || M.a + M.b}"/>` : `<path ${fillA(fg)} d="${M.a}"/><path ${fillA(acc)} d="${M.b}"/>`;
+
+  const CONCEPT = {
+    keystone: { word: { w: 10, sp: 5.4 }, lockH: 74, tileFit: .5,
+      col: { light: [C.ink, C.pulse], dark: [C.paper, C.pulse], black: [C.black, C.black], white: [C.white, C.white], ink: [C.ink, C.ink], paper: [C.paper, C.paper], auto: ['var(--logo-fg)', 'var(--pulse)'] },
+      tile: { dark: [C.ink, C.paper, C.pulse], light: [C.white, C.ink, C.pulse], pulse: [C.pulse, C.ink, C.paper] } },
+    signal: { word: { w: 8, sp: 6, oneGap: 2.4 }, lockH: 70, tileFit: .56,
+      col: { light: [C.ink, C.volt700], dark: [C.paper, C.volt], black: [C.black, C.black], white: [C.white, C.white] },
+      tile: { dark: [C.ink, C.paper, C.volt], light: [C.volt, C.ink, C.ink] } },
+    exchange: { word: { w: 5.5, sp: 8.5, cap: 'round' }, lockH: 64, tileFit: .52,
+      col: { light: [C.pine, C.saffron], dark: [C.paper, C.saffron], black: [C.black, C.black], white: [C.white, C.white] },
+      tile: { dark: [C.pine, C.paper, C.saffron], light: [C.paper, C.pine, C.saffron] } },
+  };
+
+  const svg = (vb, inner, label = '1herosocial') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(R).join(' ')}" role="img" aria-label="${label}">${inner}</svg>`;
+  const at = (x, y, s, inner) => `<g transform="translate(${R4(x)} ${R4(y)}) scale(${R4(s)})">${inner}</g>`;
+
+  // kind: mark | wordmark | horizontal | stacked | tile | avatar | compact
+  function logo(cn = 'keystone', kind = 'horizontal', theme = 'light') {
+    const c = CONCEPT[cn], M = MARK[cn], W = word('1herosocial', c.word);
+    if (kind === 'tile' || kind === 'avatar' || kind === 'compact' || kind === 'favicon') {
+      const tt = kind === 'compact' ? (theme === 'dark' ? 'light' : 'dark') : theme;
+      const [bg, fg, acc] = c.tile[tt] || c.tile.dark, S = 120, mh = S * (kind === 'favicon' ? c.tileFit * 1.3 : c.tileFit), s = mh / M.h;
+      const shape = kind === 'avatar' ? `<circle cx="60" cy="60" r="60" fill="${bg}"/>` : `<rect width="120" height="120" rx="${kind === 'favicon' ? 24 : 27}" fill="${bg}"/>`;
+      const icon = shape + at((S - M.w * s) / 2, (S - mh) / 2, s, markInner(M, fg, acc, false));
+      if (kind !== 'compact') return svg([0, 0, S, S], icon);
+      // compact: tile + wordmark, tile matches wordmark height
+      const ts = 58 / S, gap = 18;
+      const wc = c.col[theme] || c.col.light;
+      return svg([0, 0, 58 + gap + W.width, 58], at(0, 0, ts, icon) + at(58 + gap, -2, 1, wordInner(W, wc[0], wc[0], true)));
+    }
+    const [fg, acc] = c.col[theme], mono = fg === acc;
+    if (kind === 'mark') return svg([0, 0, M.w, M.h], markInner(M, fg, acc, mono));
+    if (kind === 'wordmark') return svg([0, 2, W.width, 58], wordInner(W, fg, acc, mono));
+    if (kind === 'horizontal') {
+      const mh = c.lockH, s = mh / M.h, mw = M.w * s, gap = mh * .36, y = 31 - mh / 2;
+      return svg([0, Math.min(2, y), mw + gap + W.width, Math.max(58, mh)], at(0, y, s, markInner(M, fg, acc, mono)) + wordInner({ ...W, S: W.S, }, fg, fg, true).replace(/<path/g, `<path transform="translate(${R(mw + gap)} 0)"`));
+    }
+    if (kind === 'stacked') {
+      const mh = 132, s = mh / M.h, mw = M.w * s, gap = 30, tw = Math.max(mw, W.width);
+      return svg([0, 0, tw, mh + gap + 58], at((tw - mw) / 2, 0, s, markInner(M, fg, acc, mono)) + at((tw - W.width) / 2, mh + gap - 2, 1, wordInner(W, fg, fg, true)));
+    }
+  }
+  return { C, MARK, CONCEPT, word, wordInner, markInner, logo, svg, at, R };
+})();
+
+</script>
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const L = (cn, kind, theme) => KIT.logo(cn, kind, theme);
+const fill = (root = document) => $$('[data-logo]', root).forEach(el => { const [cn, k, t] = el.dataset.logo.split(':'); el.innerHTML = L(cn, k, t); });
+
+/* ---------- theme ---------- */
+const setTheme = t => { document.documentElement.dataset.theme = t; try { localStorage.setItem('hs-theme', t) } catch (e) {} };
+$('#theme-btn').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+/* ---------- toast + copy + download ---------- */
+let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1600); };
+const copy = hex => { (navigator.clipboard ? navigator.clipboard.writeText(hex) : Promise.reject()).then(() => toast(`Copied ${hex}`)).catch(() => {
+  const ta = document.createElement('textarea'); ta.value = hex; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(`Copied ${hex}`) } catch (e) { toast(hex) } ta.remove(); }); };
+const download = (name, svg) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); toast(`Downloaded ${name}`); };
+document.addEventListener('click', e => { const s = e.target.closest('[data-hex]'); if (s) copy(s.dataset.hex); const d = e.target.closest('[data-dl]'); if (d) { const [cn, k, t] = d.dataset.dl.split(':'); download(`1herosocial-${k}-${t}.svg`, L(cn, k, t)); } });
+
+/* ---------- colour maths ---------- */
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const on = h => lum(h) > .18 ? '#0E0F13' : '#F6F4EF';
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(' ');
+
+/* ---------- navigation ---------- */
+const secs = $$('main > section');
+const menu = $('#menu'), mb = $('#menu-btn');
+menu.innerHTML = secs.map((s, i) => `<a href="#${s.id}" role="menuitem"><i>${String(i + 1).padStart(2, '0')}</i>${s.dataset.t}</a>`).join('');
+const closeMenu = () => { menu.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); };
+mb.onclick = e => { e.stopPropagation(); const o = menu.classList.toggle('open'); mb.setAttribute('aria-expanded', o); };
+document.addEventListener('click', e => { if (!e.target.closest('#menu')) closeMenu(); else if (e.target.closest('a')) closeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; const id = en.target.id;
+  $$('#menu a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id));
+  $$('#links a').forEach(a => a.classList.toggle('on', a.dataset.g.split(',').includes(id))); }), { rootMargin: '-45% 0px -50% 0px' });
+secs.forEach(s => io.observe(s));
+document.addEventListener('keydown', e => { if (e.target.closest('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const i = secs.findIndex(s => s.getBoundingClientRect().bottom > innerHeight * .5);
+  if (e.key === 'j') secs[Math.min(i + 1, secs.length - 1)].scrollIntoView({ behavior: 'smooth' });
+  if (e.key === 'k') secs[Math.max(i - 1, 0)].scrollIntoView({ behavior: 'smooth' }); });
+
+/* ---------- graphic devices ---------- */
+const field = (cols, rows, u, pulseEvery, base = 'currentColor', accent = '#F2366B') => {
+  let p = ''; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const x = i * u * 1.6 + (j % 2) * u * .8, y = j * u * 1.9, hit = pulseEvery && ((i * 7 + j * 11) % pulseEvery === 0);
+    p += `<path fill="${hit ? accent : base}" d="M${x} ${y + u * .5}L${x + u * .5} ${y}V${y + u * .707}L${x} ${y + u * 1.207}Z"/>`; }
+  return `<svg viewBox="0 0 ${cols * u * 1.6} ${rows * u * 1.9}" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%">${p}</svg>`; };
+const arches = (n, color, w = 400, h = 260) => { let p = ''; for (let i = 0; i < n; i++) { const r = 40 + i * 28; p += `<path fill="none" stroke="${color}" stroke-width="14" d="M${w / 2 - r} ${h}A${r} ${r} 0 0 1 ${w / 2 + r} ${h}"/>`; }
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%">${p}</svg>`; };
+const crop = (fg, acc, bg) => `<svg viewBox="-6 -8 62 62" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;background:${bg}">${KIT.markInner(KIT.MARK.keystone, fg, acc, false)}</svg>`;
+const ICON = { Inbox: 'M3 12.5h5.2l1.6 3h4.4l1.6-3H21M5.5 4.5h13L21 12.5V19.5H3V12.5Z', Contacts: 'M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5',
+  Campaigns: 'M4 9.5h3.5L15 5v14l-7.5-4.5H4ZM18.5 9a4 4 0 0 1 0 6', Publishing: 'M4 5.5h16V20H4ZM4 10h16M8.5 3v4M15.5 3v4M8 14h3', Agents: 'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7ZM12 3v3M12 18v3M3 12h3M18 12h3',
+  Knowledge: 'M4 5h6.5L12 6.5 13.5 5H20v14h-6.5L12 20.5 10.5 19H4ZM12 6.5v14', Automations: 'M4 4.5h6v6H4ZM14 13.5h6v6h-6ZM7 10.5v3.5a2.5 2.5 0 0 0 2.5 2.5H14', Analytics: 'M5 20v-7M10.5 20V5M16 20v-10M3 20h18', Settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5' };
+const icon = (d, sw = 1.75) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="square" stroke-linejoin="miter"><path d="${d}"/></svg>`;
+
+/* ---------- 01 hero ---------- */
+(() => { const W = KIT.word('1herosocial', KIT.CONCEPT.keystone.word), w = W.width;
+  const fat = W.S, s = KIT.CONCEPT.keystone.word.w;
+  $('#ghost').innerHTML = `<svg viewBox="-2 0 ${w + 4} 62" style="width:100%;height:auto">
+    <path d="${fat}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="${s + 1.1}"/><path d="${W.FM}" fill="rgba(255,255,255,.75)" stroke="rgba(255,255,255,.75)" stroke-width="1.1"/>
+    <path d="${fat}" fill="none" style="stroke:var(--sky)" stroke-width="${s}"/><path d="${W.FM}" style="fill:var(--sky)"/></svg>`;
+  const nav = ['Inbox', 'Contacts', 'Campaigns', 'Publishing', 'Agents', 'Knowledge', 'Analytics'];
+  $('#peek').innerHTML = `<div class="win-bar"><i></i><i></i><i></i><span class="wt">Northwind Group · Overview</span></div>
+  <div class="peek-body"><aside><span class="lg hfit">${L('keystone', 'horizontal', 'light')}</span>${nav.map((n, i) => `<div class="pk-nav ${i ? '' : 'on'}">${icon(ICON[n], 1.6)}${n}${i ? '' : '<b>24</b>'}</div>`).join('')}</aside>
+  <div class="peek-main"><div class="pk-top"><span>Good morning, Alex</span><span>Last 7 days</span></div>
+   <div class="notes">
+    <div class="note" style="--nc:#F5B9CA;--nt:#FADCE4"><h6>Unified inbox</h6>${[['IG', 'Maya Chen'], ['WA', 'Daniel Okafor'], ['EM', 'Priya Nair'], ['FB', 'Lucas Silva']].map(([c, n]) => `<div class="row"><span class="ch">${c}</span>${n}</div>`).join('')}</div>
+    <div class="note" style="--nc:#B5DDC0;--nt:#D4ECDA"><h6>AI agents</h6><div class="row"><span class="ch">Live</span>Concierge</div><div class="row"><span class="ch">Live</span>Order status</div><div class="row"><span class="ch">Draft</span>Bookings</div><div class="row" style="margin-top:auto;font-weight:600;color:#0E0F13">61% resolved</div></div>
+    <div class="note" style="--nc:#F0DC8C;--nt:#F7EBBB"><h6>Campaigns</h6><div class="row"><span class="ch">Sched</span>Spring launch</div><div class="row"><span class="ch">Sent</span>Win-back</div><div class="row"><span class="ch">Draft</span>Reviews ask</div></div>
+    <div class="note" style="--nc:#BCD3F0;--nt:#D7E5F7"><h6>Analytics</h6><div class="row">Median reply <b style="margin-left:auto;color:#0E0F13">38s</b></div><div class="mini">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join('')}</div></div>
+   </div></div></div>`;
+})();
+
+/* ---------- 02 ---------- */
+$('#feat').innerHTML = [['Inbox', 'Unified inbox'], ['Agents', 'AI agents'], ['Contacts', 'Customers'], ['Campaigns', 'Campaigns'], ['Publishing', 'Publishing'], ['Automations', 'Automations'], ['Analytics', 'Analytics']]
+  .map(([k, n]) => `<figure>${icon(ICON[k], 1.5)}<span>${n}</span></figure>`).join('');
+const TINT = ['var(--sky)', 'var(--mint)', 'var(--peach)', 'var(--butter)', 'var(--blush)'];
+$('#traits').innerHTML = [['Intelligent', 'Thinks before it speaks. Helpful context, never noise.', 'Not robotic'], ['Connected', 'Every channel, person and agent in one flow.', 'Not cluttered'], ['Confident', 'Clear decisions, plain claims, strong forms.', 'Not loud'], ['Fast', 'The shortest path to the answer, always.', 'Not frantic'], ['Reliable', 'Engineered, consistent, there every time.', 'Not rigid']]
+  .map(([t, d, n], i) => `<div class="trait grain" style="background:${TINT[i]}"><span class="n">0${i + 1}</span><div class="t">${t}</div><p>${d}</p><div class="not"><span class="flag-i" style="background:var(--muted)"></span>${n}</div></div>`).join('');
+
+/* ---------- 03 concepts ---------- */
+const CON = [
+  { id: 'signal', n: 'Concept 01', name: 'Signal', line: 'The numeral, distilled into a moving signal.', panel: 'p-lime', stage: 'st-ink', st: 'dark',
+    idea: 'A heavy upright, the platform, steady and dependable, receives a detached 45° flag: the incoming message. Together they read instantly as “1”. The gap is the moment between a customer reaching out and a business replying: the space 1herosocial exists to close.',
+    sym: [['Upright stem', 'the platform, one dependable place.'], ['Detached flag', 'an incoming signal, already in motion.'], ['The gap', 'response time, the thing the product shrinks.']],
+    pal: [['Ink', '#0E0F13'], ['Volt', '#D4F53C'], ['Volt 700', '#4E7A00'], ['Paper', '#F6F4EF']],
+    plus: 'Fastest read of the “1”. Kinetic and highly legible at 16 px.', minus: 'Numerals are hard to own; the flag reads as an apostrophe in the wordmark; Volt disappears on white.' },
+  { id: 'exchange', n: 'Concept 02', name: 'Exchange', line: 'Two sides, meeting at one point.', panel: 'p-peach', stage: 'st-sand', st: 'light',
+    idea: 'Two quarter-discs face each other and meet at a single point: the business and its customer, and the hub where their conversation happens. Together they suggest an “s” and a pinwheel of continuous motion. With a light, rounded wordmark it is the warmest, most human route.',
+    sym: [['Two quarters', 'business and customer, equal and facing.'], ['Meeting point', 'the hub, one place where they connect.'], ['Rotation', 'continuous exchange, an implied “s”.']],
+    pal: [['Pine', '#0F3B34'], ['Saffron', '#EBA43A'], ['Sand', '#E9E2D3'], ['Paper', '#F6F4EF']],
+    plus: 'Most abstract and scalable. Expresses connection directly.', minus: 'Quarter-circle geometry is common. No link to “1” or “hero”.' },
+  { id: 'keystone', n: 'Concept 03', name: 'Keystone', line: 'The one that holds it together.', panel: 'p-blush', stage: 'st-white', st: 'light',
+    idea: 'The numeral 1 becomes the spine of the lowercase h: one stroke carries both. A Pulse flag marks the 1; the arch reaches toward the customer. A ligature no other company can own, extending naturally into a geometric wordmark built from the same parts.',
+    sym: [['Shared stem', 'one platform holding every conversation.'], ['Pulse flag', 'the signal, the message that matters now.'], ['The arch', 'reach, the bridge to the customer.']],
+    pal: [['Ink', '#0E0F13'], ['Pulse', '#F2366B'], ['Paper', '#F6F4EF'], ['Blush', '#FADCE4']],
+    plus: 'Name-derived and ownable. One heavy silhouette, excellent at 16 px. Generates a full system.', minus: 'A letterform mark needs the wordmark early on to teach the “1h” reading.' },
+];
+$('#concepts').innerHTML = CON.map(c => `
+<article class="concept">
+  <div class="panel ${c.panel} grain c-panel">
+    <div class="c-stack">
+      <div class="win w1"><div class="win-bar"><i></i><i></i><i></i><span class="wt">${c.name.toLowerCase()}-mark.svg</span></div><div class="stage ${c.stage}"><div class="fit" data-logo="${c.id}:mark:${c.st}"></div></div></div>
+      <div class="win w2"><div class="win-bar"><i></i><i></i><i></i><span class="wt">lockup</span></div><div class="stage st-white"><div class="fit" data-logo="${c.id}:horizontal:light"></div></div></div>
+    </div>
+    <div class="c-txt">
+      <span class="eyebrow">${c.n}</span>
+      <h3>${c.name}</h3><p class="line">${c.line}</p>
+      <p class="p">${c.idea}</p>
+      <ul class="sym">${c.sym.map(([a, b]) => `<li><span class="flag-i"></span><span><b>${a}:</b> <span>${b}</span></span></li>`).join('')}</ul>
+      <div class="dots">${c.pal.map(([n, h]) => `<button data-hex="${h}" title="Copy ${h}"><i style="background:${h}"></i>${n}</button>`).join('')}</div>
+      <div class="pm"><div><b>Strength</b>${c.plus}</div><div><b>Risk</b>${c.minus}</div></div>
+    </div>
+  </div>
+  <div class="c-tiles">
+    ${[['Logo mark', 'st-white', 'mark:light', 'sq'], ['Wordmark', 'st-white', 'wordmark:light', ''], ['Lockup', 'st-paper', 'horizontal:light', '']].map(([l, st, k, cl]) => `<div class="tile"><div class="stage ${st}"><div class="fit ${cl}" data-logo="${c.id}:${k}"></div></div><span class="label">${l}</span></div>`).join('')}
+    <div class="tile"><div class="stage st-white"><div class="mono-split"><div><div class="fit" data-logo="${c.id}:mark:black" style="width:44%;height:44%"></div></div><div style="background:#000"><div class="fit" data-logo="${c.id}:mark:white" style="width:44%;height:44%"></div></div></div></div><span class="label">Monochrome</span></div>
+    <div class="tile"><div class="stage st-paper"><div class="fit" data-logo="${c.id}:stacked:light" style="width:60%;height:56%"></div></div><span class="label">Light background</span></div>
+    <div class="tile"><div class="stage st-ink"><div class="fit" data-logo="${c.id}:stacked:dark" style="width:60%;height:56%"></div></div><span class="label">Dark background</span></div>
+  </div>
+</article>`).join('');
+
+/* ---------- 04 comparison ---------- */
+const CTX = {
+  favicon: c => `<div class="ctx-pair"><div style="background:#EEEBE5;align-content:center;justify-items:center;gap:22px"><span class="fit" style="width:48px;height:48px">${L(c, 'favicon', 'dark')}</span><div class="btab" style="background:#fff;color:#0E0F13"><span class="fit">${L(c, 'favicon', 'dark')}</span><span>1herosocial</span></div></div><div style="background:#0B0C0F;align-content:center;justify-items:center;gap:22px"><span class="fit" style="width:48px;height:48px">${L(c, 'favicon', 'dark')}</span><div class="btab" style="background:#1C1F26;color:#F3F1EC"><span class="fit">${L(c, 'favicon', 'dark')}</span><span>Inbox (24)</span></div></div></div>`,
+  app: c => `<div style="display:flex;gap:22px;align-items:end"><span class="fit" style="width:112px;height:112px">${L(c, 'tile', 'dark')}</span><span class="fit" style="width:58px;height:58px">${L(c, 'tile', 'dark')}</span><span class="fit" style="width:29px;height:29px">${L(c, 'tile', 'dark')}</span></div>`,
+  light: c => `<div class="fit ctx-lock">${L(c, 'horizontal', 'light')}</div>`,
+  dark: c => `<div class="fit ctx-lock">${L(c, 'horizontal', 'dark')}</div>`,
+  mono: c => `<div class="ctx-pair"><div style="background:#fff"><div class="fit" style="width:30%;height:30%">${L(c, 'mark', 'black')}</div></div><div style="background:#000"><div class="fit" style="width:30%;height:30%">${L(c, 'mark', 'white')}</div></div></div>`,
+  avatar: c => `<div style="display:flex;gap:22px;align-items:end"><span class="fit" style="width:120px;height:120px">${L(c, 'avatar', 'dark')}</span><span class="fit" style="width:48px;height:48px">${L(c, 'avatar', 'dark')}</span><span class="fit" style="width:32px;height:32px">${L(c, 'avatar', 'dark')}</span></div>`,
+};
+const ctxBg = { favicon: 'st-white', app: 'st-sand', light: 'st-white', dark: 'st-ink', mono: 'st-white', avatar: 'st-paper' };
+const renderCmp = k => { $('#cmp').innerHTML = CON.map(c => `<div class="cmp-col"><div class="stage ${ctxBg[k]}">${CTX[k](c.id)}</div><div class="cap"><b>${c.name}</b>${c.id === 'keystone' ? '<span class="badge">Recommended</span>' : `<span class="label">${c.n}</span>`}</div></div>`).join('');
+  $$('#ctx button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === k)); };
+$$('#ctx button').forEach(b => b.onclick = () => renderCmp(b.dataset.c));
+renderCmp('favicon');
+const SC = [['Recognition at 16 px', 4, 5, 5], ['Ownability', 2, 3, 5], ['Connection to the name', 4, 1, 5], ['Expresses connection', 2, 5, 3], ['Speed and energy', 5, 2, 4], ['System potential', 3, 4, 5], ['Light and dark resilience', 3, 4, 5]];
+const bars = n => `<span class="bars">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
+const tot = i => SC.reduce((a, r) => a + r[i], 0);
+$('#score').innerHTML = `<tr><th>Criterion</th><th>Signal</th><th>Exchange</th><th class="kw">Keystone</th></tr>` + SC.map(r => `<tr><td>${r[0]}</td><td>${bars(r[1])}</td><td>${bars(r[2])}</td><td class="kw">${bars(r[3])}</td></tr>`).join('') +
+  `<tr class="total"><td>Total out of 35</td><td>${tot(1)}</td><td>${tot(2)}</td><td style="color:var(--pulse-text)">${tot(3)}</td></tr>`;
+
+/* ---------- 05 reasons ---------- */
+const RS = [['Owns the name', '“1h” cannot belong to anyone else. Signal’s numeral and Exchange’s quarter-circles both sit closer to marks that already exist.', 'var(--sky-2)', 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5L12 16.6 7.1 19.2l.9-5.5-4-3.9 5.6-.8Z'],
+  ['Reads at any size', 'A heavy, single silhouette with one counter. Crisp at 16 px, with full presence on a building wall.', 'var(--mint-2)', 'M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
+  ['Carries the meaning', 'One stem holds everything. The Pulse flag is the incoming signal; the arch is the reach toward the customer.', 'var(--butter-2)', 'M4 20V9l8-5 8 5v11M9 20v-6h6v6'],
+  ['Builds a system', 'Its stroke, 45° angle and 32/16 radii generate the wordmark, icons, patterns and motion.', 'var(--peach-2)', 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z']];
+const rc = ([t, d, c, ic]) => `<div class="card rc"><div class="ic" style="background:${c}">${icon(ic, 1.6)}</div><h4>${t}</h4><p>${d}</p></div>`;
+$('#reco-l').innerHTML = RS.slice(0, 2).map(rc).join(''); $('#reco-r').innerHTML = RS.slice(2).map(rc).join('');
+
+/* ---------- 07 construction + sizes ---------- */
+(() => { let g = ''; for (let i = 0; i <= 80; i += 8) g += `<path d="M${i} -8V88M-8 ${i}H88" stroke="#0E0F13" stroke-opacity="${i % 16 ? .06 : .12}" stroke-width=".3"/>`;
+  const M = KIT.MARK.keystone, t = (x, y, s, a = 'start') => `<text x="${x}" y="${y}" font-family="Geist Mono, monospace" font-size="2.6" fill="#666B78" text-anchor="${a}">${s}</text>`;
+  $('#construction').innerHTML = `<svg viewBox="-20 -14 114 108" style="width:88%;height:88%">${g}
+    <path d="${M.a}" fill="#0E0F13" fill-opacity=".92"/><path d="${M.b}" fill="#F2366B"/>
+    <circle cx="48" cy="56" r="32" fill="none" stroke="#F2366B" stroke-width=".35" stroke-dasharray="1.2 1"/>
+    <circle cx="48" cy="56" r="16" fill="none" stroke="#F2366B" stroke-width=".35" stroke-dasharray="1.2 1"/>
+    <circle cx="48" cy="56" r=".9" fill="#F2366B"/>
+    <path d="M-8 24L24 -8" stroke="#F2366B" stroke-width=".35" stroke-dasharray="1.2 1"/>
+    <path d="M16 -5H32M16 -6.5V-3.5M32 -6.5V-3.5" stroke="#666B78" stroke-width=".3"/>${t(24, -8.5, '16', 'middle')}
+    <path d="M48 56H80" stroke="#F2366B" stroke-width=".3"/>${t(72, 54, 'r 32', 'middle')}${t(56, 54, 'r 16', 'middle')}
+    ${t(-19, 22, '45°')}
+    <path d="M86 24V80M84.5 24H87.5M84.5 80H87.5" stroke="#666B78" stroke-width=".3"/>${t(88.5, 53, '56')}
+    <path d="M86 0V24M84.5 0H87.5" stroke="#666B78" stroke-width=".3"/>${t(88.5, 13, '24')}
+    ${t(0, 91, '80 × 80 u · module 8 u')}</svg>`;
+  $('#sizes').innerHTML = [128, 64, 48, 32, 24, 16].map(s => `<figure><span class="fit" style="width:${s}px;height:${s}px">${L('keystone', 'mark', 'auto')}</span><figcaption class="label">${s}px</figcaption></figure>`).join('') +
+    `<figure style="margin-left:auto"><span class="fit" style="width:32px;height:32px">${L('keystone', 'favicon', 'dark')}</span><figcaption class="label">favicon 32</figcaption></figure><figure><span class="fit" style="width:16px;height:16px">${L('keystone', 'favicon', 'dark')}</span><figcaption class="label">16</figcaption></figure>`;
+})();
+
+/* ---------- 08 wordmark construction ---------- */
+(() => { const W = KIT.word('1herosocial', KIT.CONCEPT.keystone.word), w = W.width;
+  const line = (y, l, c = '#9A978F') => `<path d="M-6 ${y}H${w + 6}" stroke="${c}" stroke-width=".35" stroke-dasharray="1.4 1.2"/><text x="-8" y="${y + 1}" font-family="Geist Mono, monospace" font-size="3.2" style="fill:var(--muted)" text-anchor="end">${l}</text>`;
+  $('#wm-cons').innerHTML = `<svg viewBox="-34 -6 ${w + 44} 76" style="width:100%;height:auto">${line(2, 'ascender')}${line(20, 'x-height', '#F2366B')}${line(60, 'baseline', '#F2366B')}
+   <g>${KIT.wordInner(W, 'var(--logo-fg)', '#F2366B', false)}</g>
+   <text x="${w}" y="69" font-family="Geist Mono, monospace" font-size="3.2" style="fill:var(--muted)" text-anchor="end">stroke 10 u · x-height 40 u · bowl r 15 u · flag 45°</text></svg>`;
+})();
+
+/* ---------- 09 variations + clear space ---------- */
+const VAR = [['Horizontal', 'horizontal', 'light', 'st-white', 'lock'], ['Horizontal · dark', 'horizontal', 'dark', 'st-ink', 'lock'], ['Mono black', 'horizontal', 'black', 'st-white', 'lock'], ['Mono white', 'horizontal', 'white', 'st-ink', 'lock'],
+  ['Stacked', 'stacked', 'light', 'st-paper', 'stack'], ['Stacked · dark', 'stacked', 'dark', 'st-ink', 'stack'], ['Compact', 'compact', 'light', 'st-white', 'lock'], ['Compact · dark', 'compact', 'dark', 'st-ink', 'lock'],
+  ['Logo mark', 'mark', 'light', 'st-white', 'sq'], ['Logo mark · dark', 'mark', 'dark', 'st-ink', 'sq'], ['Wordmark', 'wordmark', 'light', 'st-white', 'word'], ['Wordmark · dark', 'wordmark', 'dark', 'st-ink', 'word'],
+  ['App icon', 'tile', 'dark', 'st-paper', 'sq'], ['App icon · Pulse', 'tile', 'pulse', 'st-paper', 'sq'], ['Social avatar', 'avatar', 'dark', 'st-sand', 'sq'], ['Favicon', 'favicon', 'dark', 'st-white', 'fav']];
+$('#variations').innerHTML = VAR.map(([l, k, t, st, cl]) => `<div class="var"><div class="stage ${st}">${cl === 'fav'
+  ? `<div style="display:flex;gap:16px;align-items:end"><span class="fit" style="width:64px;height:64px">${L('keystone', k, t)}</span><span class="fit" style="width:32px;height:32px">${L('keystone', k, t)}</span><span class="fit" style="width:16px;height:16px">${L('keystone', k, t)}</span></div>`
+  : `<div class="fit ${cl}" data-logo="keystone:${k}:${t}"></div>`}</div><div class="meta-row"><span class="label">${l}</span><button class="dl" data-dl="keystone:${k}:${t}">SVG ↓</button></div></div>`).join('');
+(() => { const svg = L('keystone', 'horizontal', 'light'), vb = svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number), x = 16 * 74 / 80;
+  const [vx, vy, vw, vh] = vb, inner = svg.replace(/^<svg[^>]*>|<\/svg>$/g, '');
+  const box = (dx, c, dash) => `<rect x="${vx - dx}" y="${vy - dx}" width="${vw + 2 * dx}" height="${vh + 2 * dx}" fill="none" stroke="${c}" stroke-width=".6" ${dash ? 'stroke-dasharray="3 2"' : ''}/>`;
+  const sq = (px, py) => `<g transform="translate(${px} ${py})"><rect width="${x}" height="${x}" fill="#F2366B" fill-opacity=".14" stroke="#F2366B" stroke-width=".5"/><text x="${x / 2}" y="${x / 2 + 2.4}" font-family="Geist Mono, monospace" font-size="7" fill="#C2185B" text-anchor="middle">x</text></g>`;
+  $('#clearspace').innerHTML = `<svg viewBox="${vx - x - 6} ${vy - x - 6} ${vw + 2 * x + 12} ${vh + 2 * x + 12}" style="width:100%;height:auto">
+    <rect x="${vx - x}" y="${vy - x}" width="${vw + 2 * x}" height="${vh + 2 * x}" fill="#F2366B" fill-opacity=".05"/>${box(x, '#F2366B', 1)}${box(0, '#C9C4B8', 0)}${inner}
+    ${sq(vx - x, vy - x)}${sq(vx + vw, vy + vh)}${sq(vx - x, vy + vh)}${sq(vx + vw, vy - x)}</svg>`;
+})();
+
+/* ---------- 10 colour ---------- */
+const sw = (n, h, role = '', extra = '') => `<button class="sw" data-hex="${h}" style="background:${h};color:${on(h)};${extra}" aria-label="Copy ${n} ${h}"><span class="cp">Copy</span><div><div class="nm">${n}</div>${role ? `<div class="ro">${role}</div>` : ''}</div><div><div class="hx">${h}</div><div class="cr"><span>RGB ${rgb(h)}</span><span>${cr(h, '#FFFFFF').toFixed(1)}:1 white</span><span>${cr(h, '#0E0F13').toFixed(1)}:1 ink</span></div></div></button>`;
+$('#primary').innerHTML = sw('Pulse', '#F2366B', 'Primary brand colour. The signal: the flag, active states, the one thing to notice.') + sw('Ink', '#0E0F13', 'Core. Text, logo, dark surfaces. A blue-black that stays warm beside paper.') + sw('Paper', '#F6F4EF', 'Core. Light canvas. Warmer and calmer than pure white.');
+const tsw = (n, h, r) => `<button class="sw grain" data-hex="${h}" style="background:${h};color:#0E0F13" aria-label="Copy ${n} ${h}"><span class="cp">Copy</span><div class="nm">${n}</div><div><div class="ro" style="margin:0 0 6px">${r}</div><div class="hx">${h}</div></div></button>`;
+$('#tints').innerHTML = [['Sky', '#D7E5F7', 'Heroes, product'], ['Mint', '#D4ECDA', 'Growth, success'], ['Peach', '#F9DDCC', 'People, social'], ['Butter', '#F7EBBB', 'Ideas, campaigns'], ['Blush', '#FADCE4', 'Pulse’s soft voice'], ['Sand', '#EFE8DB', 'Editorial, print']].map(a => tsw(...a)).join('');
+const rampSw = (n, h) => `<button class="sw" data-hex="${h}" style="background:${h};color:${on(h)}" aria-label="Copy ${n} ${h}"><span class="cp">Copy</span><div class="nm">${n}</div><div class="hx">${h}</div></button>`;
+$('#ramp-pulse').innerHTML = [['50', '#FFF0F4'], ['100', '#FFDCE6'], ['200', '#FFB8CB'], ['300', '#FF86A6'], ['400', '#FA5684'], ['500', '#F2366B'], ['600', '#D81F57'], ['700', '#B0154A'], ['800', '#850F39'], ['900', '#520823']].map(([n, h]) => rampSw('Pulse ' + n, h)).join('');
+$('#ramp-neutral').innerHTML = [['White', '#FFFFFF'], ['Paper', '#F6F4EF'], ['Fog', '#ECE9E3'], ['Stone', '#DAD6CD'], ['Mist', '#B9BCC5'], ['Steel', '#8D92A0'], ['Slate', '#5E6371'], ['Carbon', '#2E323B'], ['Graphite', '#16181D'], ['Ink', '#0E0F13']].map(([n, h]) => rampSw(n, h)).join('');
+$('#secondary').innerHTML = sw('Tide', '#17A398', 'Data, secondary charts') + sw('Sand', '#E9E2D3', 'Print, photography mats');
+$('#semantic').innerHTML = [['Success', '#13A26B'], ['Warning', '#E9A11B'], ['Error', '#E5482E'], ['Info', '#2F7FF0']].map(([n, h]) => sw(n, h)).join('');
+const board = (title, bg, rows) => `<div class="board" style="background:${bg};color:${on(bg)}"><span class="lab" style="color:inherit;opacity:.65;padding:4px 10px 10px">${title}</span>${rows.map(([n, h]) => `<div class="row" data-hex="${h}"><span class="dot" style="background:${h}"></span><span>${n}</span><span>${h}</span></div>`).join('')}</div>`;
+$('#boards').innerHTML = board('Light theme', '#F6F4EF', [['Canvas', '#F6F4EF'], ['Surface', '#FFFFFF'], ['Sunken', '#ECE9E3'], ['Border', '#E2DED5'], ['Text primary', '#0E0F13'], ['Text secondary', '#5E6371'], ['Accent · Pulse', '#F2366B'], ['Accent text · Pulse 700', '#B0154A']]) +
+  board('Dark theme', '#0B0C0F', [['Canvas', '#0B0C0F'], ['Surface', '#15171C'], ['Raised', '#1D2027'], ['Border', '#2A2E37'], ['Text primary', '#F3F1EC'], ['Text secondary', '#9DA2AE'], ['Accent · Pulse', '#F2366B'], ['Accent text · Pulse 300', '#FF86A6']]);
+$('#sum-col').innerHTML = ['#0E0F13', '#F6F4EF', '#F2366B', '#D7E5F7', '#D4ECDA', '#F7EBBB'].map(h => `<span data-hex="${h}" title="Copy ${h}" style="flex:1;height:52px;border-radius:12px;background:${h};cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)"></span>`).join('');
+
+/* ---------- 12 visual language ---------- */
+const icons = Object.entries(ICON).map(([n, d]) => `<figure>${icon(d)}<figcaption>${n}</figcaption></figure>`).join('');
+$('#icons-l').innerHTML = icons; $('#icons-d').innerHTML = icons;
+$('#shapes').innerHTML = [
+  ['The stem', 'Structure and reliability. Vertical rules, column grids, the solid upright in layouts.', 'var(--sky)', `<svg viewBox="0 0 120 80" style="width:60%;height:60%"><path d="M52 0h16v80H52Z" fill="#0E0F13"/><path d="M20 0h4v80h-4zM96 0h4v80h-4z" fill="#0E0F13" opacity=".2"/></svg>`],
+  ['The 45° flag', 'Signal and momentum. Bullets, active indicators, list markers, motion paths.', 'var(--blush)', `<svg viewBox="0 0 120 80" style="width:60%;height:60%"><path d="M24 40L40 24V46.6L24 62.6Z" fill="#0E0F13" opacity=".25"/><path d="M52 40L68 24V46.6L52 62.6Z" fill="#0E0F13" opacity=".55"/><path d="M80 40L96 24V46.6L80 62.6Z" fill="#F2366B"/></svg>`],
+  ['The arch', 'Reach and connection. Dividers, image masks, chart frames, the counter of the mark.', 'var(--mint)', `<svg viewBox="0 0 120 80" style="width:60%;height:60%"><path d="M28 80A32 32 0 0 1 92 80H76A16 16 0 0 0 44 80Z" fill="#0E0F13"/></svg>`]]
+  .map(([t, d, bg, s]) => `<div class="card shape-card" style="padding:10px"><div class="stage grain" style="background:${bg}">${s}</div><div style="padding:16px 10px 10px"><div class="h4">${t}</div><p class="small mt8">${d}</p></div></div>`).join('');
+$('#patterns').innerHTML = [
+  ['Signal field', `<div class="stage st-ink" style="color:#262930">${field(18, 9, 14, 9)}</div>`],
+  ['Arch rhythm', `<div class="stage grain" style="background:var(--butter)">${arches(7, 'var(--butter-2)')}</div>`],
+  ['Keystone crop', `<div class="stage">${crop('#F6F4EF', '#F2366B', '#0E0F13')}</div>`]].map(([n, s]) => `<div>${s}<span class="label" style="display:block;margin:10px 4px 0">${n}</span></div>`).join('');
+$('#illus').innerHTML = `<svg viewBox="0 0 400 220" style="width:92%;height:92%"><g font-family="Geist, sans-serif" font-size="10" fill="#0E0F13">
+  ${[['Instagram', '#FADCE4'], ['WhatsApp', '#D4ECDA'], ['Email', '#F7EBBB'], ['Web chat', '#D7E5F7']].map(([n, c], i) => `<rect x="10" y="${20 + i * 48}" width="96" height="30" rx="15" fill="${c}"/><text x="24" y="${39 + i * 48}">${n}</text><path d="M106 ${35 + i * 48}H${150 + i * 6}L190 110" fill="none" stroke="#0E0F13" stroke-width="1.3"/>`).join('')}
+  <rect x="190" y="80" width="60" height="60" rx="14" fill="#0E0F13"/><g transform="translate(205 95) scale(.375)">${KIT.markInner(KIT.MARK.keystone, '#F6F4EF', '#F2366B', false)}</g>
+  <path d="M250 110H300" stroke="#F2366B" stroke-width="1.6"/><path d="M300 110V79M300 110V141" stroke="#0E0F13" stroke-width="1.3"/>
+  <rect x="300" y="64" width="90" height="30" rx="15" fill="#fff" stroke="#E2DED5"/><text x="314" y="83">Agent replies</text>
+  <rect x="300" y="126" width="90" height="30" rx="15" fill="#fff" stroke="#E2DED5"/><text x="314" y="145">Team assigns</text></g></svg>`;
+$('#photos').innerHTML = [['#3B3229', '#E8B48F', 'Clinic front desk, phone in hand, morning light.'], ['#1F2A2B', '#8CC2B4', 'Retail team reviewing a thread on a tablet.'], ['#2E2420', '#F0C98C', 'Agency founder at a laptop, mid-reply.']]
+  .map(([a, b, t]) => `<div class="photo"><svg class="frm" viewBox="0 0 80 100" preserveAspectRatio="xMidYMid slice"><rect width="80" height="100" fill="${a}"/><circle cx="52" cy="34" r="18" fill="${b}" opacity=".85"/><path d="M14 100V78A38 30 0 0 1 90 78V100Z" fill="${b}" opacity=".55"/><rect y="66" width="80" height="34" fill="#000" opacity=".25"/></svg><p>${t}</p></div>`).join('');
+const motion = $('#motion'); const replay = () => { motion.classList.remove('play'); void motion.offsetWidth; motion.classList.add('play'); };
+motion.onclick = replay; motion.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); replay(); } };
+new IntersectionObserver(es => es.forEach(e => e.isIntersecting && replay()), { threshold: .6 }).observe(motion);
+
+/* ---------- 13/14 mockups ---------- */
+const CONV = [['Maya Chen', 'IG', 'Do you have availability this Saturday for two?', '2m', '#FADCE4'], ['Daniel Okafor', 'WA', 'Thanks! Can I change the delivery address?', '6m', '#F7EBBB'], ['Priya Nair', 'EM', 'Following up on the quote you sent last week', '14m', '#D4ECDA'], ['Lucas Silva', 'FB', 'Is the offer still valid for new customers?', '21m', '#D7E5F7']];
+const ini = n => n.split(' ').map(s => s[0]).join('');
+$('#hero-ui').innerHTML = `<div class="hd"><span>Unified inbox</span><span class="label">24 open</span></div>` + CONV.slice(0, 3).map((c, i) => `<div class="conv ${i ? '' : 'sel'}"><span class="av" style="background:${c[4]}">${ini(c[0])}</span><div style="min-width:0"><div class="nm">${c[0]} <span class="ch">${c[1]}</span></div><div class="tx">${c[2]}</div></div><span class="label">${c[3]}</span></div>`).join('') +
+  `<div class="draft"><div class="who"><span class="flag-i"></span>Drafted by Concierge agent · Review</div>Hi Maya, yes, we have a table for two at 7:30pm on Saturday. Shall I reserve it under your name?</div>`;
+$('#dark-inbox').innerHTML = CONV.slice(0, 3).map((c, i) => `<div style="display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:${i ? '#1A1D23' : '#2A1820'};box-shadow:${i ? 'none' : 'inset 2px 0 0 #F2366B'};font-size:12.5px"><span style="width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:${c[4]};color:#0E0F13;font-weight:600;font-size:10.5px;flex:none">${ini(c[0])}</span><div style="min-width:0"><b style="font-weight:600">${c[0]}</b><div style="color:#8E93A0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c[2]}</div></div><span style="margin-left:auto;font:500 10.5px var(--mono);color:#6B7080">${c[3]}</span></div>`).join('');
+(() => { const l = $('#slide-l'), d = $('#slide-d');
+  l.insertAdjacentHTML('afterbegin', `<div style="position:absolute;right:-6%;bottom:-14%;width:46%;height:110%;pointer-events:none">${arches(6, 'var(--butter-2)', 300, 340)}</div>`);
+  d.insertAdjacentHTML('afterbegin', `<div style="position:absolute;right:0;top:0;width:42%;height:100%;color:#22252C;pointer-events:none">${field(10, 10, 12, 13)}</div>`); })();
+const card = (front, theme) => {
+  const ink = theme === 'dark', bg = ink ? '#0E0F13' : '#FFFFFF', fg = ink ? '#F3F1EC' : '#0E0F13', lt = ink ? 'dark' : 'light';
+  return front ? `<div class="bcard" style="background:${bg};color:${fg}"><div style="position:absolute;right:-8%;bottom:-30%;width:62%;aspect-ratio:1" class="fit">${L('keystone', 'mark', lt)}</div><span class="lg hfit">${L('keystone', 'wordmark', ink ? 'paper' : 'ink')}</span></div>`
+    : `<div class="bcard" style="background:${ink ? '#17181C' : '#F6F4EF'};color:${fg}"><span class="lg hfit">${L('keystone', 'horizontal', lt)}</span><div style="margin-top:auto"><div class="nm">Alex Morgan</div><div class="rl">Head of Partnerships</div></div><div class="ct" style="margin-top:5cqw">alex@1herosocial.ai<br>+44 20 0000 0000 · 1herosocial.ai</div></div>`; };
+$('#cards-l').innerHTML = card(true, 'light') + card(false, 'light');
+$('#cards-d').innerHTML = card(true, 'dark') + card(false, 'dark');
+
+/* ---------- 15 app ---------- */
+const NAV = [['Inbox', 1, '24'], ['Contacts'], ['Campaigns'], ['Publishing'], ['sep', 'Intelligence'], ['Agents'], ['Knowledge'], ['Automations'], ['Analytics']];
+const bar = [[42, 30], [55, 34], [48, 40], [70, 44], [62, 52], [38, 30], [30, 26]];
+const KP = [['Open conversations', '128', '+12 today', '#FADCE4', '#2C1B21'], ['Median first response', '38s', '−9s vs last week', '#D7E5F7', '#1A2330'], ['Resolved by agents', '61%', '+4 pts', '#D4ECDA', '#172520'], ['New leads', '342', '+18%', '#F7EBBB', '#29251A']];
+const renderApp = dark => { $('#app').innerHTML = `<aside><span class="lg hfit">${L('keystone', 'horizontal', dark ? 'dark' : 'light')}</span>
+  <div class="ws"><i>N</i><div><b>Northwind Group</b><div style="font-size:11px;color:var(--a-muted)">6 locations</div></div><span>⌄</span></div>
+  ${NAV.map(n => n[0] === 'sep' ? `<div class="nav-sep">${n[1]}</div>` : `<div class="nav-i ${n[1] ? 'on' : ''}">${icon(ICON[n[0]], 1.6)}${n[0]}${n[2] ? `<span class="ct">${n[2]}</span>` : ''}</div>`).join('')}
+  <div style="margin-top:auto"><div class="nav-i">${icon(ICON.Settings, 1.6)}Settings</div></div></aside>
+  <div class="main"><header><div><div class="crumb">Northwind Group / Overview</div><h5>Good morning, Alex</h5></div>
+    <div class="srch">${icon('M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20', 1.6)}Search conversations, contacts…</div>
+    <span class="range">Last 7 days</span><span class="btn ink sm">New campaign</span><span class="me">AM</span></header>
+    <div class="body">
+      ${KP.map(k => `<div class="kpi" style="background:${dark ? k[4] : k[3]}"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('')}
+      <div class="panel2" style="grid-column:span 2"><div class="t"><span>Conversations by handler</span><span class="legend"><span><i style="background:#F2366B"></i>Agents</span><span><i style="background:var(--a-muted);opacity:.5"></i>Team</span></span></div>
+        <div class="chart">${bar.map(([a, b]) => `<div><i style="height:${a}%;background:#F2366B"></i><i style="height:${b}%;background:var(--a-muted);opacity:.3"></i></div>`).join('')}</div>
+        <div class="chart-x">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div></div>
+      <div class="panel2" style="grid-column:span 2"><div class="t"><span>Needs attention</span><span class="label">View inbox →</span></div>
+        ${CONV.map((c, i) => `<div class="qrow"><span class="ch">${c[1]}</span><b style="font-weight:500;white-space:nowrap">${c[0]}</b><span style="color:var(--a-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${c[2]}</span>${i < 2 ? `<span class="st" style="background:rgba(242,54,107,.14);color:#F2366B">SLA</span>` : ''}<time>${c[3]}</time></div>`).join('')}</div>
+    </div></div>`; $('#app').classList.toggle('dark', dark); };
+renderApp(false);
+$$('#app-theme button').forEach(b => b.onclick = () => { renderApp(b.dataset.a === 'dark'); $$('#app-theme button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+const appIc = (bg, inner = '') => `<div class="ic" style="background:${bg}">${inner}</div>`;
+const glyph = (d, c) => `<svg viewBox="0 0 24 24" style="width:60%;height:60%;margin:20%" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="square"><path d="${d}"/></svg>`;
+const OTHERS = [['Calendar', '#FFFFFF', 'M4 6h16v14H4zM4 10h16', '#E5482E'], ['Photos', '#FDF8EE', 'M12 12m-6 0a6 6 0 1 0 12 0 6 6 0 1 0-12 0', '#E9A11B'], ['Mail', '#2F7FF0', 'M3 6h18v12H3zM3 6l9 7 9-7', '#fff'], ['Maps', '#D4ECDA', 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z', '#13A26B'],
+  ['Notes', '#F7EBBB', 'M6 8h12M6 12h12M6 16h8', '#8A6A12'], ['Weather', '#5BA4E6', 'M7 17h10a4 4 0 0 0 0-8 6 6 0 0 0-11 2 3 3 0 0 0 1 6z', '#fff'], ['Camera', '#2E323B', 'M4 7h16v12H4zM12 13m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0', '#DAD6CD']];
+const phoneApps = [...OTHERS.slice(0, 5).map(o => [o[0], appIc(o[1], glyph(o[2], o[3]))]), ['1herosocial', `<div class="ic">${L('keystone', 'tile', 'dark')}<span class="badge2">3</span></div>`], ...OTHERS.slice(5).map(o => [o[0], appIc(o[1], glyph(o[2], o[3]))]), ['Clock', appIc('#0E0F13', glyph('M12 12m-8 0a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 7v5l3 2', '#F3F1EC'))]];
+const DOCK = [['#13A26B', 'M7 4h4l1 5-2.5 1.5a11 11 0 0 0 4 4L15 12l5 1v4a2 2 0 0 1-2 2A15 15 0 0 1 5 6a2 2 0 0 1 2-2z', '#fff'], ['#FFFFFF', 'M4 5h16v11H9l-5 4z', '#2F7FF0'], ['#2E323B', 'M12 12m-8 0a8 8 0 1 0 16 0 8 8 0 1 0-16 0M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16', '#DAD6CD'], ['#E5482E', 'M9 18V6l10-2v12M9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM19 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0z', '#fff']];
+$('#phone').innerHTML = `<span class="time">9:41</span><span class="isl"></span><div class="apps">${phoneApps.map(([n, ic]) => `<div class="app-i">${ic}<span>${n}</span></div>`).join('')}</div>
+  <div class="dock">${DOCK.map(([bg, d, c]) => `<div class="ic" style="background:${bg}">${glyph(d, c)}</div>`).join('')}</div>`;
+$('#icon-sizes').innerHTML = [[120, 'iOS 180'], [72, 'Android 192'], [48, 'Desktop 48'], [32, 'Taskbar 32']].map(([s, l]) => `<figure style="display:flex;flex-direction:column;gap:8px;align-items:center"><span class="fit" style="width:${s}px;height:${s}px">${L('keystone', 'tile', 'dark')}</span><span class="label">${l}</span></figure>`).join('');
+
+/* ---------- 16 social ---------- */
+$('#banner').innerHTML = `<div style="position:absolute;inset:0;color:#1F2229">${field(40, 8, 14, 17)}</div><div style="position:absolute;right:6%;top:50%;transform:translateY(-50%);height:32%;width:40%" class="fit">${L('keystone', 'horizontal', 'dark')}</div>`;
+$('#posts').innerHTML = `
+  <div class="post grain" style="background:#F2366B;color:#0E0F13"><span class="kick">Product · AI agents</span><div class="pt">Meet your newest <span class="it">teammate</span>.</div><p class="ps">Agents that answer, route and follow up in your brand’s voice, on every channel.</p><div class="pf"><span class="lg hfit">${L('keystone', 'horizontal', 'ink')}</span><span>1herosocial.ai</span></div></div>
+  <div class="post" style="background:#0E0F13;color:#F3F1EC"><div style="position:absolute;inset:0;color:#1C1F26">${field(14, 14, 14, 0)}</div><span class="kick">Unified inbox</span><div class="pt" style="position:relative">Every channel. <span class="it" style="color:#F2366B">One</span> inbox.</div><div class="chips2">${['Instagram', 'WhatsApp', 'Facebook', 'TikTok', 'Email', 'SMS', 'Web chat'].map(c => `<span>${c}</span>`).join('')}</div><div class="pf"><span class="lg hfit">${L('keystone', 'horizontal', 'dark')}</span><span>→</span></div></div>
+  <div class="post grain" style="background:#D7E5F7;color:#0E0F13"><div style="position:absolute;right:-16%;bottom:-22%;width:66%;aspect-ratio:1" class="fit">${L('keystone', 'mark', 'white')}</div><span class="kick">Live session · 12 Dec · 16:00 GMT</span><div class="pt" style="position:relative">Customer conversations at <span class="it">scale</span>.</div><p class="ps" style="position:relative">How growing teams combine people and AI agents without losing the human touch.</p><div class="pf"><span class="lg hfit">${L('keystone', 'horizontal', 'light')}</span><span>Register ↗</span></div></div>`;
+$('#avatars').innerHTML = `<span class="lab" style="width:100%">Avatar at platform sizes</span>` + [120, 72, 48, 32, 24].map(s => `<span class="fit" style="width:${s}px;height:${s}px">${L('keystone', 'avatar', 'dark')}</span>`).join('') + `<span style="width:1px;height:60px;background:var(--line-2);margin:0 6px"></span>` + [72, 48].map(s => `<span class="fit" style="width:${s}px;height:${s}px">${L('keystone', 'avatar', 'pulse')}</span>`).join('');
+
+/* ---------- 17 rules + do / don't ---------- */
+$('#rules').innerHTML = [['Use the master files.', 'Never redraw, re-type or trace the logo. Always start from the supplied SVG.'], ['Pulse appears once.', 'One accent per lockup: the flag of the mark, or the flag of the standalone wordmark.'], ['Ink, paper, white, tint or Pulse grounds.', 'Mono white on photography; mono black for single-colour print.'], ['Respect clear space and size.', 'x = stem width on every side. Mark no smaller than 16 px.'], ['Write the name in lowercase.', '“1herosocial” in running text. Never “1HeroSocial”, “1 Hero Social” or “OneHero”.'], ['Keep geometry sharp.', 'No rounded corners on the mark, no outlines, effects, shadows or gradients.']]
+  .map(([b, t], i) => `<li class="grain" style="background:${['var(--sky)', 'var(--blush)', 'var(--mint)', 'var(--butter)', 'var(--peach)', 'var(--sand)'][i]}"><i>0${i + 1}</i><span><b>${b}</b>${t}</span></li>`).join('');
+const H = L('keystone', 'horizontal', 'light'), HD = L('keystone', 'horizontal', 'dark'), HW = L('keystone', 'horizontal', 'white');
+const DD = [
+  ['y', 'Ink on paper or white.', 'st-white', H, ''], ['y', 'Ink on ambient tints.', '', H, 'background:#D7E5F7'], ['y', 'Paper on ink.', 'st-ink', HD, ''], ['y', 'Mono white on Pulse or photography.', 'st-pulse', HW, ''],
+  ['n', 'Don’t stretch or condense.', 'st-white', H, 'transform:scaleX(1.35)'], ['n', 'Don’t rotate.', 'st-white', H, 'transform:rotate(-14deg)'], ['n', 'Don’t recolour the flag or body.', 'st-white', H.replaceAll('#0E0F13', '#6D28D9').replaceAll('#F2366B', '#F59E0B'), ''], ['n', 'Don’t add shadows, glows or gradients.', 'st-white', H, 'filter:drop-shadow(3px 4px 3px rgba(242,54,107,.55)) saturate(1.4)'],
+  ['n', 'Don’t outline the logo.', 'st-white', `<svg viewBox="-2 -2 84 84" style="height:100%;width:auto;margin:auto"><path d="${KIT.MARK.keystone.m}" fill="none" stroke="#0E0F13" stroke-width="2"/></svg>`, ''], ['n', 'Don’t place on low-contrast grounds.', '', H, 'background:#3A3E48'], ['n', 'Don’t re-type the name in a font.', 'st-white', `<svg viewBox="0 0 300 50"><text x="0" y="36" font-family="Georgia, serif" font-size="36" font-style="italic" fill="#0E0F13">1HeroSocial</text></svg>`, ''], ['n', 'Don’t separate or move the flag.', 'st-white', H.replace(/d="M0 16L16 0H16\.6V22\.63H16L0 38\.63Z"/, 'd="M0 16L16 0H16.6V22.63H16L0 38.63Z" transform="translate(-14 26)"'), '']];
+$('#dodont').innerHTML = DD.map(([k, t, st, svg, sty]) => `<figure class="${k}"><div class="stage ${st}" style="${st ? '' : sty}"><div class="fit" style="${st ? sty : ''}">${svg}</div></div><figcaption><b>${k === 'y' ? 'Do' : 'Don’t'}</b>${t}</figcaption></figure>`).join('');
+
+/* ---------- boot ---------- */
+fill();
+const fav = document.createElement('link'); fav.rel = 'icon'; fav.href = 'data:image/svg+xml,' + encodeURIComponent(L('keystone', 'favicon', 'dark')); document.head.appendChild(fav);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Multi-instance-high-availability override (tasks.md group 5) — adds to
+# docker-compose.yml without changing it, so a single-box deployment is
+# completely unaffected unless this file is explicitly included too:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+#
+# Replaces the plain local uploads_data Docker volume with an NFS mount
+# against the shared EFS filesystem from terraform/efs.tf — see
+# design.md's "Shared uploads storage" decision. Every service that
+# already mounts uploads_data (api, web, nginx) keeps working unchanged;
+# only where the volume's bytes actually live changes.
+#
+# Requires EFS_UPLOADS_DNS_NAME in .env — the EFS filesystem's own DNS
+# name (terraform output: efs_uploads_dns_name), e.g.
+# fs-0123456789abcdef0.efs.ap-southeast-1.amazonaws.com. Both EC2
+# instances must set this to the SAME value — that's what makes the
+# mount actually shared, not two independent volumes with the same name.
+volumes:
+  uploads_data:
+    driver: local
+    driver_opts:
+      type: "nfs4"
+      o: "addr=${EFS_UPLOADS_DNS_NAME},nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport"
+      device: ":/"
+
+services:
+  # The ALB (terraform/alb.tf) terminates TLS and forwards plain HTTP to
+  # nginx on port 80 — nginx keeps its existing api/web routing split and
+  # /uploads/ serving unchanged (see nginx.ha.conf), it just no longer
+  # needs a TLS certificate of its own. Port 443 is dropped entirely
+  # rather than left open-but-unused.
+  nginx:
+    # Compose merges list-valued keys by target, not by full replacement —
+    # without !reset, port 443 and the now-unused /etc/letsencrypt mount
+    # from docker-compose.yml would silently survive into the merged
+    # config even though nothing in nginx.ha.conf listens on 443 or
+    # reads /etc/letsencrypt anymore. Confirmed this merge behavior via
+    # `docker compose config` before adding !reset.
+    ports: !override
+      - "80:80"
+    volumes: !override
+      - ./nginx/nginx/nginx.ha.conf:/etc/nginx/nginx.conf:ro
+      - uploads_data:/var/uploads:ro

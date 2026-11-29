@@ -1,236 +1,135 @@
 "use client";
 
-import React, { useState } from "react";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Inbox, Zap } from "lucide-react";
+import { SiteLogo } from "@/components/site/Logo";
+import { SkyCloud, SkyLayers } from "@/components/site/Sky";
+import { siteFontClass } from "@/components/site/fonts";
+import { SiteSound } from "@/components/site/SiteSound";
+import { SUPPORT_EMAIL } from '@/lib/siteConfig';
+import { PRODUCT } from '@/config/InfAIraSocial';
+
+const DEMO = `mailto:${PRODUCT.salesEmail}?subject=See%20${PRODUCT.legalName}%20in%20action`;
+const PARTNER = `mailto:${PRODUCT.salesEmail}?subject=Partnering%20with%20${PRODUCT.legalName}`;
+const ACCESS = `mailto:${PRODUCT.salesEmail}?subject=Early%20Access%20to%20${PRODUCT.legalName}`;
+
+const FEATURES = [
+  { icon: Inbox, title: "Omnichannel inbox", desc: "WhatsApp, Instagram, Facebook and web leads land in one inbox. Never miss a message again.", tint: "bg-site-blush" },
+  { icon: BookOpen, title: "AI trained on your business", desc: "Teach an agent your prices, hours and FAQs. It answers enquiries and books appointments around the clock.", tint: "bg-site-mint" },
+  { icon: Zap, title: "Instant follow-ups", desc: "Capture leads from every funnel and send a personal WhatsApp follow-up while interest is still hot.", tint: "bg-site-butter" },
+];
+
+const LEADS = [
+  { name: "Sarah J.", status: "Replied via WhatsApp", time: "2 min ago", tint: "bg-site-mint" },
+  { name: "Mike T.", status: "Auto-booked an appointment", time: "15 min ago", tint: "bg-site-sky" },
+  { name: "Emily R.", status: "AI follow-up sent", time: "1 hour ago", tint: "bg-site-peach" },
+];
 
 export default function PitchPage() {
-  const [isHovered, setIsHovered] = useState(false);
-
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-indigo-500/30 overflow-x-hidden font-sans">
-      {/* Dynamic Background */}
-      <div className="fixed inset-0 z-0 opacity-40 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-indigo-600 blur-[150px] mix-blend-screen animate-pulse" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-violet-600 blur-[150px] mix-blend-screen opacity-50" />
-      </div>
+    <main className={`${siteFontClass} min-h-screen overflow-x-hidden bg-site-paper text-site-ink selection:bg-site-blush`}>
+      <SiteSound />
+      <section className="px-3 pt-3 sm:px-4 sm:pt-4">
+        <div className="relative isolate mx-auto max-w-[1400px] overflow-clip rounded-[24px] px-4 pb-0 pt-6 sm:px-8">
+          <SkyLayers />
+          <SkyCloud variant={2} className="right-[-260px] top-[80px] w-[500px]" />
+          <SkyCloud variant={1} className="left-[-240px] top-[300px] w-[480px]" />
+          <nav className="relative z-10 flex items-center justify-between">
+            <Link href="/" className="rounded-full bg-white/70 px-4 py-2 backdrop-blur"><SiteLogo className="h-7 w-auto" /></Link>
+            <a href={PARTNER} className="site-shadow-sm rounded-full bg-white/85 px-5 py-2.5 text-[14px] font-medium">Partner with us</a>
+          </nav>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-12 lg:px-24 pt-24 pb-32">
-        {/* Navigation / Header */}
-        <nav className="flex justify-between items-center mb-24">
-          <div className="text-2xl font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-white to-white/60">
-            1HeroSocial<span className="text-indigo-500">.</span>
-          </div>
-          <a
-            href="mailto:a.shaikfawaz@gmail.com?subject=Partnering%20with%201HeroSocial"
-            className="px-6 py-2.5 rounded-full text-sm font-medium bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-md transition-all duration-300 shadow-[0_0_15px_rgba(255,255,255,0.05)] hover:shadow-[0_0_25px_rgba(99,102,241,0.2)]"
-          >
-            Partner with us
-          </a>
-        </nav>
-
-        {/* Hero Section */}
-        <section className="flex flex-col items-center text-center space-y-8 mb-40 mt-12">
-          <div className="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-sm font-medium mb-4">
-            <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-            <span>The Ultimate Orchestration Layer</span>
-          </div>
-          
-          <h1 className="text-6xl sm:text-7xl lg:text-8xl font-bold tracking-tight leading-[1.1]">
-            Turn your Studio into an <br />
-            <span className="bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400">
-              Automated Growth Engine.
+          <div className="relative z-10 mx-auto max-w-[900px] pb-20 pt-20 text-center sm:pt-28">
+            <span className="site-shadow-sm inline-flex items-center gap-2 rounded-full bg-white/75 px-3.5 py-1.5 text-[13px] text-slate-700">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-site-pulse" /> The orchestration layer for customer conversations
             </span>
-          </h1>
-          
-          <p className="max-w-3xl text-lg sm:text-xl text-gray-400 leading-relaxed font-light mt-6">
-            1HeroSocial connects your WhatsApp, Meta, and CRM into one intelligent orchestration layer. Never miss a lead, automate follow-ups with AI, and scale your studio effortlessly.
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-6 mt-10">
-            <a
-              href="mailto:a.shaikfawaz@gmail.com?subject=See%201HeroSocial%20in%20action"
-              onMouseEnter={() => setIsHovered(true)}
-              onMouseLeave={() => setIsHovered(false)}
-              className="relative group px-8 py-4 rounded-full font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-all overflow-hidden flex items-center gap-3 shadow-[0_0_40px_rgba(99,102,241,0.4)] hover:shadow-[0_0_60px_rgba(99,102,241,0.6)]"
-            >
-              <div className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:animate-[shimmer_1.5s_infinite]" />
-              See the Platform in Action
-              <svg
-                className={`w-5 h-5 transition-transform duration-300 ${isHovered ? "translate-x-1" : ""}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-              </svg>
-            </a>
-            <a
-              href="#dashboard-preview"
-              className="px-8 py-4 rounded-full font-semibold text-white bg-white/5 border border-white/10 hover:bg-white/10 backdrop-blur-md transition-all"
-            >
-              View Case Studies
-            </a>
+            <h1 className="mx-auto mt-7 max-w-[16ch] font-display text-[52px] leading-[0.95] tracking-[-0.025em] sm:text-[84px]">
+              Turn every conversation into <em className="italic">growth</em>
+            </h1>
+            <p className="mx-auto mt-6 max-w-[56ch] text-[16px] leading-relaxed text-slate-700 sm:text-[18px]">
+              {PRODUCT.name} connects WhatsApp, Meta and your CRM into one intelligent layer. Never miss a lead, automate follow-ups with AI, and scale effortlessly.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-2.5">
+              <a href={DEMO} className="inline-flex items-center gap-2 rounded-full bg-site-ink px-6 py-3.5 text-[15px] font-medium text-white transition-transform hover:-translate-y-0.5">
+                See it in action <ArrowRight className="h-4 w-4" />
+              </a>
+              <a href="#dashboard-preview" className="site-shadow-sm rounded-full bg-white/85 px-6 py-3.5 text-[15px] font-medium transition-transform hover:-translate-y-0.5">
+                Preview the dashboard
+              </a>
+            </div>
           </div>
-        </section>
 
-        {/* The Problem / Solution Dashboard Preview */}
-        <section id="dashboard-preview" className="relative mb-40 group">
-          <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl blur opacity-25 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
-          <div className="relative rounded-2xl bg-[#0a0a0a] border border-white/10 overflow-hidden shadow-2xl p-2">
-            <div className="absolute inset-0 bg-grid-white/[0.02] bg-[size:32px_32px]" />
-            <div className="relative bg-[#111] rounded-xl border border-white/5 overflow-hidden">
-              {/* Mockup Top Bar */}
-              <div className="flex items-center px-4 py-3 border-b border-white/5 bg-[#0a0a0a]">
-                <div className="flex gap-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                  <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
-                  <div className="w-3 h-3 rounded-full bg-green-500/80" />
-                </div>
-                <div className="mx-auto text-xs text-gray-500 font-medium bg-white/5 px-3 py-1 rounded-md">mythos.1herosocial.com</div>
+          {/* Dashboard preview */}
+          <div id="dashboard-preview" className="relative z-10 mx-auto max-w-[1040px] translate-y-8 scroll-mt-10">
+            <div className="site-shadow-block overflow-hidden rounded-2xl bg-white">
+              <div className="flex h-9 items-center gap-1.5 border-b border-slate-100 bg-[#FBFAF8] px-3.5">
+                <i className="h-2.5 w-2.5 rounded-full bg-[#E6E1D8]" /><i className="h-2.5 w-2.5 rounded-full bg-[#E6E1D8]" /><i className="h-2.5 w-2.5 rounded-full bg-[#E6E1D8]" />
+                <span className="mx-auto -translate-x-5 rounded-md bg-[#F2EFE9] px-3 py-0.5 text-[11.5px] text-slate-500">app.{PRODUCT.domain}</span>
               </div>
-              {/* Mockup Content */}
-              <div className="p-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="col-span-2 space-y-6">
+              <div className="grid gap-5 p-5 sm:p-7 md:grid-cols-3">
+                <div className="md:col-span-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xl font-medium text-white">Active Leads Pipeline</h3>
-                    <span className="text-xs font-medium text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded">Live AI Agent</span>
+                    <h3 className="text-[17px] font-semibold">Active leads</h3>
+                    <span className="rounded-full bg-site-mint px-2.5 py-1 text-[11px] font-medium text-emerald-900">AI agent live</span>
                   </div>
-                  <div className="space-y-4">
-                    {[
-                      { name: "Sarah J.", status: "Replied via WhatsApp", time: "2 min ago", avatar: "SJ" },
-                      { name: "Mike T.", status: "Auto-booked Intro Class", time: "15 min ago", avatar: "MT" },
-                      { name: "Emily R.", status: "AI Follow-up Sent", time: "1 hour ago", avatar: "ER" },
-                    ].map((lead, i) => (
-                      <div key={i} className="flex items-center justify-between p-4 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 transition-colors cursor-pointer">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 rounded-full bg-indigo-500/20 flex items-center justify-center text-indigo-300 font-bold text-sm">
-                            {lead.avatar}
-                          </div>
-                          <div>
-                            <p className="text-white font-medium text-sm">{lead.name}</p>
-                            <p className="text-gray-400 text-xs">{lead.status}</p>
-                          </div>
-                        </div>
-                        <span className="text-gray-500 text-xs">{lead.time}</span>
+                  <div className="mt-4 space-y-2.5">
+                    {LEADS.map((l) => (
+                      <div key={l.name} className="flex items-center gap-3 rounded-xl bg-[#FAF8F5] p-3.5">
+                        <span className={`grid h-10 w-10 place-items-center rounded-full text-[12px] font-semibold ${l.tint}`}>{l.name.split(" ").map((s) => s[0]).join("")}</span>
+                        <div className="flex-1"><p className="text-[14px] font-semibold">{l.name}</p><p className="text-[12.5px] text-slate-500">{l.status}</p></div>
+                        <span className="text-[12px] text-slate-400">{l.time}</span>
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="space-y-6">
-                  <h3 className="text-xl font-medium text-white">Studio Health</h3>
-                  <div className="p-5 rounded-xl bg-gradient-to-b from-indigo-500/10 to-transparent border border-indigo-500/20">
-                    <p className="text-gray-400 text-sm mb-1">Conversion Rate</p>
-                    <p className="text-4xl font-bold text-white mb-2">42.8%</p>
-                    <p className="text-emerald-400 text-xs flex items-center gap-1">
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                      </svg>
-                      +12.5% this week
-                    </p>
-                  </div>
-                  <div className="p-5 rounded-xl bg-white/5 border border-white/5">
-                    <p className="text-gray-400 text-sm mb-1">AI Handled Messages</p>
-                    <p className="text-3xl font-bold text-white mb-2">1,204</p>
-                    <p className="text-gray-500 text-xs">Hours saved: 45h</p>
-                  </div>
+                <div className="space-y-3">
+                  <h3 className="text-[17px] font-semibold">Business health</h3>
+                  <div className="rounded-xl bg-site-sky p-4"><p className="text-[12.5px] text-slate-600">Conversion rate</p><p className="mt-1 text-[34px] font-semibold tracking-tight">42.8%</p><p className="text-[12px] text-emerald-800">+12.5% this week</p></div>
+                  <div className="rounded-xl bg-[#FAF8F5] p-4"><p className="text-[12.5px] text-slate-600">AI-handled messages</p><p className="mt-1 text-[28px] font-semibold tracking-tight">1,204</p><p className="text-[12px] text-slate-500">Hours saved: 45h</p></div>
                 </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Features Grid */}
-        <section className="mb-40">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-5xl font-bold mb-6">Built for Studio Growth.</h2>
-            <p className="text-gray-400 max-w-2xl mx-auto text-lg">Stop managing tools and start managing your business. 1HeroSocial brings everything into one unified, intelligent workspace.</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {[
-              {
-                title: "Omnichannel Inbox",
-                desc: "WhatsApp, Instagram, Facebook, and Web Leads route directly to one centralized inbox. Never miss a message again.",
-                icon: (
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                  </svg>
-                )
-              },
-              {
-                title: "Custom AI Knowledge Base",
-                desc: "Train an AI agent on your studio's pricing, schedules, and FAQs. It automatically answers inquiries and books trials 24/7.",
-                icon: (
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                  </svg>
-                )
-              },
-              {
-                title: "Automated Lead Routing",
-                desc: "Instantly capture leads from your funnels and instantly send personalized WhatsApp follow-ups while the lead is still hot.",
-                icon: (
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                )
-              },
-            ].map((feature, i) => (
-              <div key={i} className="group p-8 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/[0.07] hover:border-indigo-500/50 transition-all duration-300 relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-8 opacity-0 group-hover:opacity-10 transition-opacity duration-500 translate-x-4 -translate-y-4 text-indigo-500">
-                  {feature.icon}
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-6">
-                  {feature.icon}
-                </div>
-                <h3 className="text-xl font-semibold text-white mb-3">{feature.title}</h3>
-                <p className="text-gray-400 leading-relaxed text-sm">{feature.desc}</p>
+      <section className="px-4 pt-28 sm:px-6">
+        <div className="mx-auto max-w-[1200px] text-center">
+          <h2 className="mx-auto max-w-[20ch] font-display text-[40px] leading-[1.04] tracking-[-0.02em] sm:text-[56px]">
+            Stop managing tools. Start <em className="italic">running</em> your business.
+          </h2>
+          <div className="mt-12 grid gap-4 text-left md:grid-cols-3">
+            {FEATURES.map(({ icon: Icon, title, desc, tint }) => (
+              <div key={title} className={`site-grain rounded-[28px] p-7 ${tint}`}>
+                <span className="site-shadow-sm grid h-11 w-11 place-items-center rounded-xl bg-white/80"><Icon className="h-5 w-5" strokeWidth={1.7} /></span>
+                <h3 className="mt-5 text-[18px] font-semibold">{title}</h3>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-slate-700">{desc}</p>
               </div>
             ))}
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* CTA Section */}
-        <section className="relative rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-br from-[#0a0a0a] to-[#111]">
-          <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-20 mix-blend-overlay"></div>
-          <div className="absolute right-0 top-0 w-1/2 h-full bg-gradient-to-l from-indigo-500/20 to-transparent blur-3xl"></div>
-          
-          <div className="relative p-12 md:p-20 flex flex-col md:flex-row items-center justify-between gap-12 text-center md:text-left">
-            <div className="max-w-2xl">
-              <h2 className="text-4xl md:text-5xl font-bold mb-6 text-white">Ready to dominate your local market?</h2>
-              <p className="text-xl text-gray-400 font-light">Join the top studios using 1HeroSocial to automate their communication and fill their classes on autopilot.</p>
-            </div>
-            <div className="flex-shrink-0">
-              <a
-                href="mailto:a.shaikfawaz@gmail.com?subject=Early%20Access%20to%201HeroSocial"
-                className="inline-block px-10 py-5 rounded-full font-bold text-white bg-indigo-600 hover:bg-indigo-500 hover:scale-105 transition-all shadow-[0_0_40px_rgba(99,102,241,0.5)]"
-              >
-                Get Early Access
-              </a>
-            </div>
+      <section className="px-3 pt-24 sm:px-6">
+        <div className="site-grain mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-8 rounded-[32px] bg-[#111216] px-8 py-14 text-white md:flex-row md:px-14">
+          <div className="max-w-[34ch] text-center md:text-left">
+            <h2 className="font-display text-[38px] leading-[1.02] tracking-[-0.02em] sm:text-[50px]">
+              Ready to lead your <em className="italic text-site-pulse">local market</em>?
+            </h2>
+            <p className="mt-4 text-[16px] text-white/65">Automate your customer communication and keep every calendar full, on autopilot.</p>
           </div>
-        </section>
+          <a href={ACCESS} className="shrink-0 rounded-full bg-white px-7 py-4 text-[15px] font-medium text-site-ink transition-transform hover:-translate-y-0.5">Get early access</a>
+        </div>
+      </section>
 
-        {/* Footer */}
-        <footer className="mt-32 pt-12 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-6 text-sm text-gray-500">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-[10px]">
-              1H
-            </div>
-            <span>© {new Date().getFullYear()} 1HeroSocial. All rights reserved.</span>
-          </div>
-          <div className="flex gap-6">
-            <a href="#" className="hover:text-white transition-colors">Privacy</a>
-            <a href="#" className="hover:text-white transition-colors">Terms</a>
-            <a href="#" className="hover:text-white transition-colors">Contact</a>
-          </div>
-        </footer>
-      </div>
-      
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes shimmer {
-          100% { transform: translateX(100%); }
-        }
-      `}} />
-    </div>
+      <footer className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-4 px-6 py-12 text-[13px] text-slate-500 md:flex-row">
+        <div className="flex items-center gap-3"><SiteLogo className="h-7 w-auto text-site-ink" /> © {new Date().getFullYear()} {PRODUCT.name}. All rights reserved.</div>
+        <div className="flex gap-6">
+          <Link href="/privacy" className="hover:text-site-ink">Privacy</Link>
+          <Link href="/terms" className="hover:text-site-ink">Terms</Link>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-site-ink">Contact</a>
+        </div>
+      </footer>
+    </main>
   );
 }

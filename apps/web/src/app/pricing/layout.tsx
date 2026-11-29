@@ -1,17 +1,15 @@
 import type { Metadata } from 'next';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
 export const metadata: Metadata = {
-  title: 'Pricing — 1herosocial.ai',
-  description: 'Affordable pricing plans for fitness studios of all sizes. Choose the perfect plan to automate your leads, messaging, and member management.',
+  title: `Pricing — ${PRODUCT.name}`,
+  description: 'Simple plans for businesses of every size: one inbox, AI agents, pipelines and payments. Upgrade, downgrade or cancel any time.',
   keywords: [
-    'gym software pricing',
-    'fitness studio software cost',
-    'CRM pricing',
-    'lead management pricing',
-    'affordable gym management',
-    'multi-studio pricing',
-    '1herosocial pricing',
-    'fitness business software'
+    `${PRODUCT.name} pricing`,
+    'unified inbox pricing',
+    'AI customer messaging pricing',
+    'social inbox software cost',
+    'multi-location business software pricing',
   ],
 };
 

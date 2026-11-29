@@ -1,5 +1,13 @@
 export type Role = 'super_admin' | 'studio_admin' | 'studio_staff';
 
+// Keep in sync with apps/api/internal/identity/domain.go's
+// ValidThemeModes/ValidAccentColors and apps/web/src/lib/theme/accents.ts.
+export type ThemeMode = 'light' | 'dark' | 'glass-light' | 'glass-dark';
+export type AccentColorKey =
+  | 'ocean-blue' | 'teal' | 'terracotta' | 'linear-violet' | 'warm-paper-forest'
+  | 'boutique-rose' | 'royal-navy' | 'burgundy' | 'mustard-gold' | 'plum'
+  | 'copper' | 'moss-olive' | 'neon-green' | 'monochrome';
+
 export interface StudioBrand {
   slug: string;
   name: string;
@@ -8,6 +16,9 @@ export interface StudioBrand {
   active: boolean;
   socialPlannerEnabled?: boolean;
   subscriptionTier?: string;
+  // Not sent by the API yet (see web-developer-handoff/BACKEND-NEEDS.md §2.1) — undefined
+  // reads as false, which correctly hides the Attendance nav item until the backend adds it.
+  glofoxConnected?: boolean;
 }
 
 export interface Me {
@@ -21,6 +32,8 @@ export interface Me {
   // nav-section keys for studio_staff — see AppShell's nav filter.
   permissions: string[] | null;
   mustResetPassword: boolean;
+  themeMode: ThemeMode;
+  accentColor: AccentColorKey;
 }
 
 export interface Permission {
@@ -265,7 +278,7 @@ export interface StudioSheetsSettings {
 
 // ===== Messaging =====
 
-export type ChannelKind = 'whatsapp_meta' | 'whatsapp_web' | 'instagram_meta' | 'messenger_meta' | 'x_dm' | 'sms' | 'google_ads' | 'telegram' | 'telegram_mtproto' | 'email_smtp';
+export type ChannelKind = 'whatsapp_meta' | 'whatsapp_web' | 'instagram_meta' | 'messenger_meta' | 'x_dm' | 'sms' | 'google_ads' | 'telegram' | 'telegram_mtproto' | 'email_smtp' | 'line';
 
 export type ChannelStatus = 'active' | 'paused' | 'disconnected' | 'error';
 

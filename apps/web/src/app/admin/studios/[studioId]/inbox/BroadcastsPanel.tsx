@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ApiError, api, readCSRFCookie } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { jobFailureReason } from '@/lib/jobFailureReason';
+import type { MessageTemplate } from '@/lib/types';
 
 interface BroadcastList {
   id: string;
@@ -117,6 +118,8 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const [channel, setChannel] = useState<'whatsapp' | 'email'>('whatsapp');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [templateId, setTemplateId] = useState('');
   const [attachedUrl, setAttachedUrl] = useState<string | null>(null);
   const [attachedName, setAttachedName] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -127,14 +130,16 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [listsRes, campaignsRes, channelsRes] = await Promise.all([
+      const [listsRes, campaignsRes, channelsRes, templatesRes] = await Promise.all([
         api<{ lists: BroadcastList[] }>(`/api/v1/studios/${studioId}/messaging/broadcasts/lists`),
         api<{ campaigns: BroadcastCampaign[] }>(`/api/v1/studios/${studioId}/messaging/broadcasts/campaigns`),
         api<{ channels: ChannelAccount[] }>(`/api/v1/studios/${studioId}/messaging/channels`),
+        api<{ templates: MessageTemplate[] }>(`/api/v1/studios/${studioId}/messaging/templates`),
       ]);
       setLists(listsRes.lists || []);
       setCampaigns(campaignsRes.campaigns || []);
       setChannels(channelsRes.channels || []);
+      setTemplates(templatesRes.templates || []);
     } catch {
       // best-effort — surfaced implicitly by empty lists, no need for a toast here
     } finally {
@@ -267,6 +272,13 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
     }
   }
 
+  function applyTemplate(id: string) {
+    setTemplateId(id);
+    if (!id) return;
+    const tmpl = templates.find((t) => t.id === id);
+    if (tmpl) setBody(tmpl.body);
+  }
+
   async function scheduleCampaign() {
     setComposeError(null);
     if (!selectedListId) {
@@ -299,6 +311,7 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
       setChannel('whatsapp');
       setSubject('');
       setBody('');
+      setTemplateId('');
       setAttachedUrl(null);
       setAttachedName(null);
       setScheduledFor('');
@@ -475,6 +488,27 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
                 <div>
                   <Label htmlFor="bc-subject">Subject</Label>
                   <Input id="bc-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. This week's class schedule" />
+                </div>
+              )}
+              {templates.length > 0 && (
+                <div>
+                  <Label htmlFor="bc-template">Template (optional)</Label>
+                  <select
+                    id="bc-template"
+                    value={templateId}
+                    onChange={(e) => applyTemplate(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm"
+                  >
+                    <option value="">Write message from scratch…</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10px] text-zinc-400">
+                    Fills the message below — edit it freely afterward (Templates manager: Inbox → Snippets).
+                  </p>
                 </div>
               )}
               <div>

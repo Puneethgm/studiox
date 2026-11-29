@@ -12,14 +12,19 @@ deploy/
   api.Dockerfile          # multi-stage Go build → distroless (~30 MB)
   web.Dockerfile          # multi-stage Next.js → standalone (~150 MB)
   nginx/default.conf      # reverse proxy: /api/* → api,  /* → web
-  setup-ec2.sh            # one-time: install Docker, swap, dirs, nightly backup cron
+  setup-ec2.sh            # one-time: install Docker, swap, dirs, backup/restore-test crons
   deploy.sh               # day-to-day: pull → build → migrate → seed → up
   backup.sh               # nightly pg_dump + offsite S3 copy (installed into cron by setup-ec2.sh)
+  backup_volumes.sh       # nightly uploads_data + wa_auth_data volume backup + offsite S3 copy (installed into cron by setup-ec2.sh)
+  restore_test.sh         # quarterly automated restore drill (installed into cron by setup-ec2.sh)
   .env.example            # production env template
   .env                    # YOUR real values (gitignored)
   secrets/                # mounted at /secrets in the api container
-  backups/                # gzipped pg_dump output
+  backups/                # gzipped pg_dump + tar'd volume backups
 ```
+
+See [`docs/disaster-recovery.md`](../docs/disaster-recovery.md) for the full
+retention policy and RTO/RPO targets per data class.
 
 > **Note:** `docker-compose.prod.yml` is a stale duplicate of `docker-compose.yml`
 > and is not referenced by any script here — `docker-compose.yml` is the only
@@ -45,8 +50,26 @@ bash deploy/setup-ec2.sh
 ```
 
 This installs Docker + Compose plugin, adds `ubuntu` to the `docker` group,
-and provisions a 2GB swapfile. **Log out + back in afterward** so the group
+provisions a 2GB swapfile, and installs the five disaster-recovery backup
+cron jobs (nightly DB + volume backups, quarterly restore test, heartbeat
+check, secondary offsite sync). **Log out + back in afterward** so the group
 membership takes effect.
+
+**Adding a second (or third, ...) instance for high availability?** Those
+five cron jobs all run against the *same shared* RDS instance and S3
+bucket — running them from every instance would mean N backup/retention
+runs racing each other on the same keys, not just wasted duplicate work.
+Pick exactly one instance as the "primary" for backup purposes and bootstrap
+every other one with:
+
+```bash
+bash deploy/setup-ec2.sh --secondary
+```
+
+This skips installing all five backup-related cron jobs; everything else
+(Docker, swapfile, dirs) is installed as normal. It's a command-line flag,
+not a `deploy/.env` setting, because this script runs before `deploy/.env`
+exists on a fresh box (see step 4 below).
 
 ### 3. Open port 80 in the EC2 security group
 
@@ -149,32 +172,86 @@ docker compose -f deploy/docker-compose.yml --profile tools run --rm seed
 
 ```bash
 # Manual on-demand backup
-bash deploy/backup.sh
+bash deploy/backup.sh          # database
+bash deploy/backup_volumes.sh  # uploads_data + wa_auth_data
 
-# Nightly cron is installed automatically by setup-ec2.sh (idempotent —
+# Nightly crons are installed automatically by setup-ec2.sh (idempotent —
 # safe to re-run setup-ec2.sh after an upgrade, it won't double-install):
-#   0 3 * * * /home/ubuntu/studiox/deploy/backup.sh >> /var/log/projectx-backup.log 2>&1
-# Check it's there:
-crontab -l | grep backup.sh
+#   0 3 * * *  /home/ubuntu/studiox/deploy/backup.sh          >> /var/log/projectx-backup.log 2>&1
+#   15 3 * * * /home/ubuntu/studiox/deploy/backup_volumes.sh  >> /var/log/projectx-backup-volumes.log 2>&1
+# Check they're there:
+crontab -l | grep -E 'backup\.sh|backup_volumes\.sh'
 
-# Restore
-gunzip -c deploy/backups/<file>.sql.gz | \
-  docker compose -f deploy/docker-compose.yml exec -T postgres \
-    psql -U "$POSTGRES_USER" "$POSTGRES_DB"
+# Restore — one command, via deploy/restore_db.sh. Defaults to the
+# newest backup; --yes-i-am-sure is required or it only describes what
+# it would do and exits non-zero (it overwrites $POSTGRES_HOST for real).
+bash deploy/restore_db.sh --yes-i-am-sure
+bash deploy/restore_db.sh --yes-i-am-sure deploy/backups/<file>.sql.gz.enc   # restore a specific backup
 ```
 
-Backups land in `deploy/backups/` (gitignored), keeping the last 14 days
-locally. Each run also copies the dump to
-`s3://${S3_BUCKET}/backups/db/<file>.sql.gz` (same `AWS_*`/`S3_BUCKET` creds
-already used for studio logo uploads) for offsite disaster recovery —
-requires the `aws` CLI on the host and `S3_BUCKET` set in `.env`; if
-`S3_BUCKET` is left blank, the offsite copy is skipped with a logged
-message and the local backup still succeeds.
+<details>
+<summary>Manual restore (fallback if you want to run each step yourself)</summary>
+
+```bash
+# Restore — to $POSTGRES_HOST (the real database server), not
+# `docker compose exec postgres` (that's the local, unused `postgres`
+# service's own container — not where production's data lives)
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
+    -pass env:BACKUP_ENCRYPTION_KEY \
+    -in deploy/backups/<file>.sql.gz.enc | gunzip -c | \
+  docker run --rm -i --network projectx_backend --env-file deploy/.env postgres:18-alpine \
+    sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" "$POSTGRES_DB"'
+```
+
+</details>
+
+Backups land in `deploy/backups/` (gitignored), with a tiered retention:
+14 days of every nightly backup, then one per ISO week for 12 more weeks
+instead of deleting everything past 14 days — see
+`docs/disaster-recovery.md`. Each run also copies the dump to
+`s3://${S3_BUCKET}/backups/db/<file>.sql.gz.enc` (same `AWS_*`/`S3_BUCKET`
+creds already used for studio logo uploads) for offsite disaster recovery.
+The offsite copy is **required, not optional**: a missing `S3_BUCKET` or a
+failed `aws s3 cp` is a hard failure (with a `BACKUP_ALERT_WEBHOOK_URL`
+alert if configured), not a silent skip — requires the `aws` CLI on the
+host (`sudo apt-get install -y awscli`; not installed by `setup-ec2.sh`).
+
+`backup_volumes.sh` follows the exact same pattern (encrypt → tiered
+retention → mandatory S3 copy → alert on failure) for the two volumes
+`backup.sh` doesn't cover: `uploads_data` (studio logos/attachments) and
+`wa_auth_data` (WhatsApp session/auth state, so studios don't have to
+re-scan a QR code after a restore). `tg-web` has no volume of its own — its
+session is a single string already stored encrypted in Postgres.
+
+Restoring either volume is also one command, via `deploy/restore_volumes.sh
+<uploads|wa_auth> --yes-i-am-sure [backup-file]` — same
+dry-run-without-confirmation behavior as `restore_db.sh`. **Stop the
+dependent service first** so nothing is reading/writing the volume
+mid-extract: `docker compose stop api` before restoring `uploads`,
+`docker compose stop wa-web` before restoring `wa_auth` — then start it
+back up once the restore completes.
+
+```bash
+bash deploy/restore_volumes.sh uploads --yes-i-am-sure    # defaults to the newest uploads backup
+bash deploy/restore_volumes.sh wa_auth --yes-i-am-sure deploy/backups/wa_auth_<ts>.tar.gz.enc
+```
 
 ### Restore drill
 
-Backups are only as good as your last successful restore. Periodically
-(e.g. monthly), confirm the latest backup is actually valid:
+Backups are only as good as your last successful restore.
+`deploy/restore_test.sh` runs this automatically — installed into cron by
+`setup-ec2.sh` (quarterly: 1st of Jan/Apr/Jul/Oct, 04:00 UTC) — covering all
+three data classes, each reported as a distinct pass/fail: the DB backup is
+decrypted and restored into a scratch database with row counts compared
+against the source, and the `uploads`/`wa_auth` volume backups are decrypted
+and extracted into a scratch directory to confirm they're still good. Run it
+manually any time with `bash deploy/restore_test.sh [backup-file]` (the DB
+backup file defaults to the newest in `deploy/backups/`; the volume checks
+always use the newest matching file for each label).
+
+The steps below are the manual, step-by-step version of the same check —
+useful if you want to eyeball the restored data yourself rather than just
+trust the row-count comparison:
 
 1. Pick the newest file in `deploy/backups/` (or pull the latest from
    `s3://${S3_BUCKET}/backups/db/`).
@@ -187,7 +264,9 @@ Backups are only as good as your last successful restore. Periodically
      -e POSTGRES_DB="$POSTGRES_DB" \
      pgvector/pgvector:pg16
    sleep 5   # wait for it to accept connections
-   gunzip -c deploy/backups/<file>.sql.gz | \
+   openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
+       -pass env:BACKUP_ENCRYPTION_KEY \
+       -in deploy/backups/<file>.sql.gz.enc | gunzip -c | \
      docker exec -i px-restore-drill psql -U "$POSTGRES_USER" "$POSTGRES_DB"
    docker exec px-restore-drill psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c '\dt' # sanity-check tables came back
    docker rm -f px-restore-drill
@@ -195,9 +274,55 @@ Backups are only as good as your last successful restore. Periodically
 3. If the restore errors or the row/table counts look wrong, the backup
    (or the backup process) is broken — fix it before you need it for real.
 
-This is a manual runbook step, not an automated job — an automated drill
-would mean something periodically restoring over a real target, which is
-its own risk and is explicitly out of scope here.
+### Backup dead-man's-switch
+
+`deploy/backup_heartbeat_check.sh` — installed into cron by `setup-ec2.sh`
+every 6 hours — checks that a fresh backup (within the last 36 hours) exists
+in S3 for each of `db`, `uploads`, and `wa_auth`. This is deliberately
+separate from `backup.sh`'s/`backup_volumes.sh`'s own failure alerts: those
+can only fire while the script is actually running, so if the cron entry
+that invokes them gets removed, or cron itself stops running on the box,
+neither script is around to complain. This check notices that silence
+instead, alerting via the same `BACKUP_ALERT_WEBHOOK_URL` and naming every
+missing/stale class in one message. Run it manually any time with
+`bash deploy/backup_heartbeat_check.sh`.
+
+### Secondary offsite destination (optional)
+
+`deploy/secondary_backup_sync.sh` — installed into cron by `setup-ec2.sh` —
+optionally mirrors whatever primary backups already exist locally to a
+**second** S3 bucket/account or a second EC2 host over SSH, protecting
+against losing the primary `S3_BUCKET`/AWS account itself. It does **not**
+shrink the RPO — the data-loss window after a disaster is still "since the
+last successful primary backup run," with or without this mirror.
+
+Off by default: with `SECONDARY_BACKUP_TARGET_TYPE` unset in `.env`, this
+script is a no-op, safe to leave installed in cron even before anyone opts
+in. To enable it, set in `.env`:
+
+```bash
+# Either:
+SECONDARY_BACKUP_TARGET_TYPE=s3
+SECONDARY_S3_BUCKET=your-second-bucket
+SECONDARY_AWS_ACCESS_KEY_ID=...
+SECONDARY_AWS_SECRET_ACCESS_KEY=...
+SECONDARY_AWS_REGION=...
+
+# Or:
+SECONDARY_BACKUP_TARGET_TYPE=ssh
+SECONDARY_SSH_HOST=your-second-host
+SECONDARY_SSH_USER=ubuntu
+SECONDARY_SSH_KEY_PATH=deploy/secrets/secondary-backup-key   # under deploy/secrets/, same convention as other key material
+SECONDARY_SSH_REMOTE_DIR=/home/ubuntu/offsite-backups
+
+# Either way:
+SECONDARY_BACKUP_RETENTION_COUNT=30   # "keep last N" at the secondary, independent of the primary's tiered retention
+```
+
+There's no separate frequency setting — this runs on whatever schedule its
+one crontab line says (`30 3 * * *` by default, installed by
+`setup-ec2.sh`); change how often it runs by editing that line directly,
+the same way every other schedule in this deployment works.
 
 ## Read replica
 

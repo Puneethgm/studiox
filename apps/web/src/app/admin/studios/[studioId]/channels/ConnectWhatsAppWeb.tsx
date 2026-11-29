@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Smartphone, CheckCircle2, XCircle, RefreshCw, Wifi, History } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { api } from '@/lib/api';
 
 type QRState =
@@ -193,11 +192,10 @@ export function ConnectWhatsAppWeb({
   }, []);
 
   return (
-    <Card
-      id="connect-whatsapp-web"
-      title="Connect WhatsApp (QR Code)"
-      subtitle="Link any WhatsApp number by scanning a QR code — no Meta API setup needed."
-    >
+    <div className="space-y-4">
+      <p className="text-sm text-[color:var(--text-secondary,#6b6862)]">
+        Link any WhatsApp number by scanning a QR code — no Meta API setup needed.
+      </p>
       <div className="space-y-5">
         {/* Instructions */}
         {state.status !== 'connected' && (
@@ -342,6 +340,6 @@ export function ConnectWhatsAppWeb({
           </Button>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

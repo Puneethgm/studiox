@@ -1,8 +1,17 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { User, Loader2, BellOff, Bot, Plus, X, Globe, Mail, Phone, Shield, FileText, Check, Search } from 'lucide-react';
+import { User, Loader2, Plus, X, Globe, Mail, Phone, Shield, FileText, Check, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/Switch';
+import { Tabs } from '@/components/ui/Tabs';
+import { Textarea } from '@/components/ui/Textarea';
+import { TextField } from '@/components/ui/Field';
 import { brandInitials } from '@/lib/color';
 import { ApiError, api } from '@/lib/api';
 import type { Conversation, Lead } from '@/lib/types';
@@ -31,6 +40,17 @@ function getLeadStatusStyles(status: string): string {
       return 'bg-zinc-500/15 text-zinc-600 dark:bg-zinc-500/25 dark:text-zinc-400';
     default:
       return 'bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-400';
+  }
+}
+
+// Same statuses as getLeadStatusStyles, mapped onto the shared Badge tones (semantic colours only).
+function getLeadStatusTone(status: string): BadgeTone {
+  switch (status) {
+    case 'new': return 'info';
+    case 'trial_booked': return 'success';
+    case 'member': return 'warning';
+    case 'dropped': return 'danger';
+    default: return 'neutral';
   }
 }
 
@@ -226,49 +246,27 @@ export function ContactDetailsPanel({
   // Generate system-derived tags from lead fields
   const systemTags = lead
     ? [
-        { label: getLeadStatusLabel(lead.status), style: getLeadStatusStyles(lead.status) },
-        lead.fitnessPlan ? { label: lead.fitnessPlan, style: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/25 dark:text-emerald-400' } : null,
-        lead.source ? { label: `Source: ${lead.source}`, style: 'bg-blue-500/15 text-blue-600 dark:bg-blue-500/25 dark:text-blue-400' } : null,
-        lead.referrer ? { label: `Referrer: ${lead.referrer}`, style: 'bg-amber-500/15 text-amber-600 dark:bg-amber-500/25 dark:text-amber-400' } : null,
-      ].filter(Boolean) as { label: string; style: string }[]
+        { label: getLeadStatusLabel(lead.status), tone: getLeadStatusTone(lead.status) },
+        lead.fitnessPlan ? { label: lead.fitnessPlan, tone: 'success' } : null,
+        lead.source ? { label: `Source: ${lead.source}`, tone: 'info' } : null,
+        lead.referrer ? { label: `Referrer: ${lead.referrer}`, tone: 'warning' } : null,
+      ].filter(Boolean) as { label: string; tone: BadgeTone }[]
     : [];
 
   const totalTagsCount = systemTags.length + leadTags.length;
 
   return (
-    <aside className="fixed inset-0 z-40 flex w-full flex-col bg-white dark:bg-neutral-950 lg:static lg:z-auto lg:w-80 lg:shrink-0 lg:border-l lg:border-zinc-200 lg:bg-white/5 lg:dark:border-white/5 lg:dark:bg-neutral-950/10">
+    <aside
+      className="fixed inset-0 z-40 flex w-full flex-col bg-[var(--bg-card)] lg:absolute lg:left-auto lg:z-20 lg:w-80 lg:border-l lg:border-[var(--border-default)] lg:shadow-2xl xl:static xl:z-auto xl:shrink-0 xl:shadow-none"
+    >
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-100 px-5 dark:border-white/5">
         <h2 className="text-sm font-black uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
           Contact Details
         </h2>
         <div className="flex items-center gap-2">
-          {lead && (
-            <div className="relative">
-              <select
-                value={lead.assignedTo || ''}
-                onChange={(e) => updateLeadField({ assignedTo: e.target.value })}
-                className="appearance-none pl-2.5 pr-6 py-1 rounded border border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
-                title="Select Owner"
-              >
-                <option value="">Unassigned</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.email}>
-                    {u.email.split('@')[0]}
-                  </option>
-                ))}
-                {lead.assignedTo && !users.some(u => u.email === lead.assignedTo) && (
-                  <option value={lead.assignedTo}>{lead.assignedTo.split('@')[0]}</option>
-                )}
-              </select>
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[6px] text-zinc-400 pointer-events-none">▼</span>
-            </div>
-          )}
-          <button
-            onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-lg hover:bg-white/10 transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <IconButton label="Close" onClick={onClose}>
+            <X />
+          </IconButton>
         </div>
       </div>
 
@@ -281,7 +279,7 @@ export function ContactDetailsPanel({
                 and don't require a lead. */}
             <div className="flex items-center gap-4">
               <span
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-violet-500 text-sm font-black text-white shadow-md"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-site-sand text-[14px] font-medium text-site-ink2"
                 aria-hidden
               >
                 {brandInitials(conversation.contactDisplayName || displayContact(conversation.contactValue))}
@@ -291,47 +289,29 @@ export function ContactDetailsPanel({
                   {conversation.contactDisplayName || displayContact(conversation.contactValue)}
                 </div>
                 {conversation.contactDisplayName && (
-                  <div className="truncate text-xs font-semibold text-zinc-400">
+                  <div className="truncate text-[13px] font-semibold text-zinc-400">
                     {displayContact(conversation.contactValue)}
                   </div>
                 )}
               </div>
             </div>
-            <p className="text-[11px] font-semibold text-zinc-400">
+            <p className="text-[12px] font-semibold text-zinc-400">
               No lead linked to this conversation.
             </p>
 
             <div className="space-y-2">
               <div className="flex items-center gap-3 rounded-2xl border border-white/20 bg-white/20 p-3 dark:border-white/5 dark:bg-white/5">
-                <button
-                  onClick={toggleAI}
+                <Switch
+                  checked={aiEnabled}
+                  onChange={toggleAI}
                   disabled={aiSaving}
-                  className={cn(
-                    'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                    aiEnabled ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700',
-                  )}
-                  role="switch"
-                  aria-checked={aiEnabled}
-                  title={aiEnabled ? 'Turn off AI auto-reply' : 'Turn on AI auto-reply'}
-                >
-                  <span
-                    className={cn(
-                      'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out',
-                      aiEnabled ? 'translate-x-5' : 'translate-x-0.5',
-                    )}
-                  >
-                    {aiSaving ? (
-                      <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-                    ) : (
-                      <Bot className={cn('h-2.5 w-2.5', aiEnabled ? 'text-emerald-600' : 'text-zinc-400')} />
-                    )}
-                  </span>
-                </button>
+                  label={aiEnabled ? 'Turn off AI auto-reply' : 'Turn on AI auto-reply'}
+                />
                 <div className="min-w-0">
-                  <div className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
+                  <div className="text-[13px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
                     AI Auto-Reply
                   </div>
-                  <p className="text-[10px] font-semibold leading-snug text-zinc-400">
+                  <p className="text-[12px] font-semibold leading-snug text-zinc-400">
                     {aiEnabled
                       ? 'AI is actively replying to this contact.'
                       : 'AI is OFF — you reply manually.'}
@@ -339,35 +319,17 @@ export function ContactDetailsPanel({
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-2xl border border-white/20 bg-white/20 p-3 dark:border-white/5 dark:bg-white/5">
-                <button
-                  onClick={toggleConversationDND}
+                <Switch
+                  checked={convDndEnabled}
+                  onChange={toggleConversationDND}
                   disabled={convDndSaving}
-                  className={cn(
-                    'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                    convDndEnabled ? 'bg-rose-500' : 'bg-zinc-300 dark:bg-zinc-700',
-                  )}
-                  role="switch"
-                  aria-checked={convDndEnabled}
-                  title={convDndEnabled ? 'Turn off Do Not Disturb' : 'Turn on Do Not Disturb'}
-                >
-                  <span
-                    className={cn(
-                      'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out',
-                      convDndEnabled ? 'translate-x-5' : 'translate-x-0.5',
-                    )}
-                  >
-                    {convDndSaving ? (
-                      <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-                    ) : (
-                      <BellOff className={cn('h-2.5 w-2.5', convDndEnabled ? 'text-rose-600' : 'text-zinc-400')} />
-                    )}
-                  </span>
-                </button>
+                  label={convDndEnabled ? 'Turn off Do Not Disturb' : 'Turn on Do Not Disturb'}
+                />
                 <div className="min-w-0">
-                  <div className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
+                  <div className="text-[13px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
                     Do Not Disturb
                   </div>
-                  <p className="text-[10px] font-semibold leading-snug text-zinc-400">
+                  <p className="text-[12px] font-semibold leading-snug text-zinc-400">
                     {convDndEnabled
                       ? 'Automated messages are silenced.'
                       : 'Stops automated follow-ups and AI replies.'}
@@ -385,7 +347,7 @@ export function ContactDetailsPanel({
             {/* Top Identity Block with Circle Avatar */}
             <div className="flex items-center gap-4">
               <span
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-violet-500 text-sm font-black text-white shadow-md"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-site-sand text-[14px] font-medium text-site-ink2"
                 aria-hidden
               >
                 {brandInitials(lead.name)}
@@ -395,26 +357,6 @@ export function ContactDetailsPanel({
                   <h3 className="truncate text-base font-black text-zinc-900 dark:text-zinc-100">
                     {lead.name}
                   </h3>
-                  {/* Owner selection control next to name */}
-                  <div className="relative shrink-0">
-                    <select
-                      value={lead.assignedTo || ''}
-                      onChange={(e) => updateLeadField({ assignedTo: e.target.value })}
-                      className="appearance-none pl-2.5 pr-6 py-0.5 rounded border border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
-                      title="Lead Owner"
-                    >
-                      <option value="">No Owner</option>
-                      {users.map((u) => (
-                        <option key={u.id} value={u.email}>
-                          {u.email.split('@')[0]}
-                        </option>
-                      ))}
-                      {lead.assignedTo && !users.some(u => u.email === lead.assignedTo) && (
-                        <option value={lead.assignedTo}>{lead.assignedTo.split('@')[0]}</option>
-                      )}
-                    </select>
-                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[6px] text-zinc-400 pointer-events-none">▼</span>
-                  </div>
                 </div>
                 {/* Editable Status dropdown */}
                 <div className="mt-1 flex items-center">
@@ -423,7 +365,7 @@ export function ContactDetailsPanel({
                       value={lead.status}
                       onChange={(e) => updateLeadField({ status: e.target.value as any })}
                       className={cn(
-                        "appearance-none pl-2 pr-5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border-0 cursor-pointer",
+                        "appearance-none pl-2 pr-5 py-0.5 rounded text-[12px] font-black uppercase tracking-wider border-0 cursor-pointer",
                         getLeadStatusStyles(lead.status)
                       )}
                     >
@@ -434,193 +376,128 @@ export function ContactDetailsPanel({
                       <option value="dropped">Dropped</option>
                       <option value="paused">Paused</option>
                     </select>
-                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[7px] pointer-events-none opacity-60">▼</span>
+                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[12px] pointer-events-none opacity-60">▼</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Owner & Follower Selector matching Grow CRM screenshot */}
-            <div className="grid grid-cols-2 gap-4 border-t border-b border-zinc-100 py-3 dark:border-white/5">
+            {/* Followers (the owner is chosen in the chat header only) */}
+            <div className="border-t border-b border-zinc-100 py-3 dark:border-white/5">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-1">Owner</span>
-                <div className="relative">
-                  <select
-                    value={lead.assignedTo || ''}
-                    onChange={(e) => updateLeadField({ assignedTo: e.target.value })}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 bg-white/5 hover:bg-white/10 transition-colors w-full justify-between appearance-none pr-8 cursor-pointer"
-                  >
-                    <option value="">Unassigned</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.email}>
-                        {u.email}
-                      </option>
-                    ))}
-                    {lead.assignedTo && !users.some(u => u.email === lead.assignedTo) && (
-                      <option value={lead.assignedTo}>{lead.assignedTo}</option>
-                    )}
-                  </select>
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[8px] text-zinc-400 pointer-events-none">▼</span>
-                </div>
-              </div>
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-1">Followers</span>
-                <div className="relative">
-                  <select
-                    value={follower}
-                    onChange={(e) => {
-                      setFollower(e.target.value);
-                      localStorage.setItem(`projectx_lead_follower_${lead.id}`, e.target.value);
-                    }}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 bg-white/5 hover:bg-white/10 transition-colors w-full justify-between appearance-none pr-8 cursor-pointer"
-                  >
-                    <option value="">None</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.email}>
-                        {u.email}
-                      </option>
-                    ))}
-                    {follower && !users.some(u => u.email === follower) && (
-                      <option value={follower}>{follower}</option>
-                    )}
-                  </select>
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[8px] text-zinc-400 pointer-events-none">▼</span>
-                </div>
+                <span className="text-[12px] font-black uppercase tracking-wider text-zinc-400 block mb-1">Followers</span>
+                <Select
+                  value={follower}
+                  onChange={(e) => {
+                    setFollower(e.target.value);
+                    localStorage.setItem(`projectx_lead_follower_${lead.id}`, e.target.value);
+                  }}
+                  aria-label="Followers"
+                >
+                  <option value="">None</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.email}>
+                      {u.email}
+                    </option>
+                  ))}
+                  {follower && !users.some(u => u.email === follower) && (
+                    <option value={follower}>{follower}</option>
+                  )}
+                </Select>
               </div>
             </div>
 
             {/* Tags section matching Grow CRM style */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-[0.1em] text-zinc-400">
+                <span className="text-[12px] font-black uppercase tracking-[0.1em] text-zinc-400">
                   Tags ({totalTagsCount})
                 </span>
                 {!isAddingTag && (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setIsAddingTag(true)}
-                    className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-brand-500 hover:bg-brand-500/10 transition-colors"
+                    leftIcon={<Plus className="h-3.5 w-3.5" />}
                   >
-                    <Plus className="h-2.5 w-2.5" />
                     Add
-                  </button>
+                  </Button>
                 )}
               </div>
 
               {isAddingTag && (
-                <form onSubmit={handleAddTag} className="flex gap-1 animate-in fade-in duration-200">
-                  <input
+                <form onSubmit={handleAddTag} className="flex items-center gap-1.5 animate-in fade-in duration-200">
+                  <Input
                     type="text"
                     value={newTagInput}
                     onChange={(e) => setNewTagInput(e.target.value)}
                     placeholder="New tag..."
-                    className="flex-1 rounded border border-white/20 bg-white/35 px-2 py-1 text-[10px] font-semibold text-zinc-800 placeholder-zinc-400 focus:border-brand-500/40 focus:outline-none dark:border-white/5 dark:bg-white/5 dark:text-zinc-100"
+                    className="min-w-0 flex-1"
                     autoFocus
                   />
-                  <button
-                    type="submit"
-                    className="rounded bg-brand-500 px-2 py-1 text-[10px] font-bold text-white hover:bg-brand-600 transition-colors"
-                  >
+                  <Button type="submit" size="sm">
                     Add
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingTag(false)}
-                    className="rounded bg-zinc-200 px-1.5 py-1 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
-                  >
-                    <X className="h-3.5 w-3.5 text-zinc-500" />
-                  </button>
+                  </Button>
+                  <IconButton label="Cancel" onClick={() => setIsAddingTag(false)}>
+                    <X />
+                  </IconButton>
                 </form>
               )}
 
               <div className="flex flex-wrap gap-1.5">
                 {/* System Tags */}
                 {systemTags.map((t, idx) => (
-                  <span
-                    key={`sys-${idx}`}
-                    className={cn(
-                      "px-2 py-0.5 rounded text-[9px] font-bold tracking-wide uppercase shrink-0 shadow-sm border border-black/5 dark:border-white/5",
-                      t.style
-                    )}
-                  >
+                  <Badge key={`sys-${idx}`} tone={t.tone}>
                     {t.label}
-                  </span>
+                  </Badge>
                 ))}
                 {/* Custom User-Added Tags (persisted on lead.tags) */}
                 {leadTags.map((tag) => (
-                  <span
-                    key={`custom-${tag}`}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-bold tracking-wide uppercase bg-sky-500/15 text-sky-600 dark:bg-sky-500/25 dark:text-sky-400 shadow-sm border border-black/5 dark:border-white/5"
-                  >
+                  <Badge key={`custom-${tag}`} tone="neutral">
                     {tag}
                     <button
                       onClick={() => handleRemoveTag(tag)}
                       className="hover:text-rose-500 transition-colors"
                       title="Remove tag"
                     >
-                      <X className="h-2 w-2" />
+                      <X className="h-2.5 w-2.5" />
                     </button>
-                  </span>
+                  </Badge>
                 ))}
                 {totalTagsCount === 0 && (
-                  <span className="text-[10px] font-medium text-zinc-400 italic">No tags</span>
+                  <span className="text-[12px] font-medium text-zinc-400 italic">No tags</span>
                 )}
               </div>
             </div>
 
             {/* Horizontal sub-tabs for All Fields, DND, Actions (Segmented Control style) */}
-            <div className="bg-zinc-100 dark:bg-neutral-800/80 p-0.5 rounded-lg flex items-center justify-between gap-0.5">
-              <button
-                onClick={() => setActiveSubTab('fields')}
-                className={cn(
-                  "flex-1 py-1 rounded-md text-[10px] font-black uppercase tracking-wider text-center transition-all",
-                  activeSubTab === 'fields'
-                    ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-                )}
-              >
-                All fields
-              </button>
-              <button
-                onClick={() => setActiveSubTab('dnd')}
-                className={cn(
-                  "flex-1 py-1 rounded-md text-[10px] font-black uppercase tracking-wider text-center transition-all",
-                  activeSubTab === 'dnd'
-                    ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-                )}
-              >
-                DND
-              </button>
-              <button
-                onClick={() => setActiveSubTab('actions')}
-                className={cn(
-                  "flex-1 py-1 rounded-md text-[10px] font-black uppercase tracking-wider text-center transition-all",
-                  activeSubTab === 'actions'
-                    ? "bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-                )}
-              >
-                Actions
-              </button>
-            </div>
+            <Tabs
+              label="Contact sections"
+              size="sm"
+              className="w-full justify-between"
+              items={[
+                { key: 'fields' as const, label: 'All fields' },
+                { key: 'dnd' as const, label: 'DND' },
+                { key: 'actions' as const, label: 'Actions' },
+              ]}
+              value={activeSubTab}
+              onChange={setActiveSubTab}
+            />
 
             {/* Sub-tab content */}
             <div className="space-y-4 min-h-[120px]">
               {activeSubTab === 'fields' && (
                 <div className="space-y-3 animate-in fade-in duration-200">
                   {/* Search box */}
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400">
-                      <Search className="h-3.5 w-3.5" />
-                    </span>
-                    <input
-                      type="text"
-                      placeholder="Search fields and folders"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white/30 dark:bg-white/5 text-[11px] font-medium text-zinc-800 placeholder-zinc-400 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-brand-500"
-                    />
-                  </div>
+                  <TextField
+                    fieldSize="md"
+                    type="text"
+                    placeholder="Search fields and folders"
+                    aria-label="Search fields and folders"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    prefix={<Search className="ml-3 h-3.5 w-3.5 shrink-0 text-zinc-400" />}
+                  />
 
                   {/* Accordion list */}
                   <div className="space-y-2">
@@ -629,10 +506,10 @@ export function ContactDetailsPanel({
                       <button
                         type="button"
                         onClick={() => setExpandedSection(expandedSection === 'contact' ? null : 'contact')}
-                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[10px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
+                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[12px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
                       >
                         <span>Contact</span>
-                        <span className="text-[9px] text-zinc-400">{expandedSection === 'contact' ? '▲' : '▼'}</span>
+                        <span className="text-[12px] text-zinc-400">{expandedSection === 'contact' ? '▲' : '▼'}</span>
                       </button>
                       {expandedSection === 'contact' && (
                         <div className="p-3 bg-white/5 dark:bg-neutral-900/10 space-y-1">
@@ -667,10 +544,10 @@ export function ContactDetailsPanel({
                       <button
                         type="button"
                         onClick={() => setExpandedSection(expandedSection === 'social' ? null : 'social')}
-                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[10px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
+                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[12px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
                       >
-                        <span>Social Fitness Offer Details</span>
-                        <span className="text-[9px] text-zinc-400">{expandedSection === 'social' ? '▲' : '▼'}</span>
+                        <span>Offer details</span>
+                        <span className="text-[12px] text-zinc-400">{expandedSection === 'social' ? '▲' : '▼'}</span>
                       </button>
                       {expandedSection === 'social' && (
                         <div className="p-3 bg-white/5 dark:bg-neutral-900/10 space-y-1">
@@ -680,7 +557,7 @@ export function ContactDetailsPanel({
                             placeholder="No active offers found."
                             onSave={(v) => updateLeadField({ offer: v })}
                           />
-                          <RowField label="Fitness Goals" value={lead.goals} />
+                          <RowField label="Goals" value={lead.goals} />
                           <EditableRowField
                             label="Notes"
                             value={lead.notes}
@@ -702,15 +579,15 @@ export function ContactDetailsPanel({
                       <button
                         type="button"
                         onClick={() => setExpandedSection(expandedSection === 'hapana' ? null : 'hapana')}
-                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[10px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
+                        className="w-full flex items-center justify-between py-2 px-3 bg-zinc-50 dark:bg-zinc-800/50 text-[12px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200"
                       >
                         <span>Hapana Fields</span>
-                        <span className="text-[9px] text-zinc-400">{expandedSection === 'hapana' ? '▲' : '▼'}</span>
+                        <span className="text-[12px] text-zinc-400">{expandedSection === 'hapana' ? '▲' : '▼'}</span>
                       </button>
                       {expandedSection === 'hapana' && (
                         <div className="p-3 bg-white/5 dark:bg-neutral-900/10 space-y-1">
                           <EditableRowField
-                            label="Fitness Plan"
+                            label="Plan"
                             value={lead.fitnessPlan}
                             placeholder="--"
                             onSave={(v) => updateLeadField({ fitnessPlan: v })}
@@ -725,35 +602,17 @@ export function ContactDetailsPanel({
               {activeSubTab === 'dnd' && (
                 <div className="space-y-2 animate-in fade-in duration-200">
                 <div className="flex items-center gap-3 rounded-2xl border border-white/20 bg-white/20 p-3 dark:border-white/5 dark:bg-white/5">
-                  <button
-                    onClick={toggleAI}
+                  <Switch
+                    checked={aiEnabled}
+                    onChange={toggleAI}
                     disabled={aiSaving}
-                    className={cn(
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                      aiEnabled ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700',
-                    )}
-                    role="switch"
-                    aria-checked={aiEnabled}
-                    title={aiEnabled ? 'Turn off AI auto-reply' : 'Turn on AI auto-reply'}
-                  >
-                    <span
-                      className={cn(
-                        'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out',
-                        aiEnabled ? 'translate-x-5' : 'translate-x-0.5',
-                      )}
-                    >
-                      {aiSaving ? (
-                        <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-                      ) : (
-                        <Bot className={cn('h-2.5 w-2.5', aiEnabled ? 'text-emerald-600' : 'text-zinc-400')} />
-                      )}
-                    </span>
-                  </button>
+                    label={aiEnabled ? 'Turn off AI auto-reply' : 'Turn on AI auto-reply'}
+                  />
                   <div className="min-w-0">
-                    <div className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
+                    <div className="text-[13px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
                       AI Auto-Reply
                     </div>
-                    <p className="text-[10px] font-semibold leading-snug text-zinc-400">
+                    <p className="text-[12px] font-semibold leading-snug text-zinc-400">
                       {aiEnabled
                         ? 'AI is actively replying to this contact.'
                         : 'AI is OFF — you reply manually.'}
@@ -761,35 +620,17 @@ export function ContactDetailsPanel({
                   </div>
                 </div>
                 <div className="flex items-center gap-3 rounded-2xl border border-white/20 bg-white/20 p-3 dark:border-white/5 dark:bg-white/5">
-                  <button
-                    onClick={toggleDND}
+                  <Switch
+                    checked={!!lead.dndEnabled}
+                    onChange={toggleDND}
                     disabled={dndSaving}
-                    className={cn(
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                      lead.dndEnabled ? 'bg-rose-500' : 'bg-zinc-300 dark:bg-zinc-700',
-                    )}
-                    role="switch"
-                    aria-checked={lead.dndEnabled}
-                    title={lead.dndEnabled ? 'Turn off Do Not Disturb' : 'Turn on Do Not Disturb'}
-                  >
-                    <span
-                      className={cn(
-                        'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-md ring-0 transition-transform duration-300 ease-out',
-                        lead.dndEnabled ? 'translate-x-5' : 'translate-x-0.5',
-                      )}
-                    >
-                      {dndSaving ? (
-                        <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
-                      ) : (
-                        <BellOff className={cn('h-2.5 w-2.5', lead.dndEnabled ? 'text-rose-600' : 'text-zinc-400')} />
-                      )}
-                    </span>
-                  </button>
+                    label={lead.dndEnabled ? 'Turn off Do Not Disturb' : 'Turn on Do Not Disturb'}
+                  />
                   <div className="min-w-0">
-                    <div className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
+                    <div className="text-[13px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
                       Do Not Disturb
                     </div>
-                    <p className="text-[10px] font-semibold leading-snug text-zinc-400">
+                    <p className="text-[12px] font-semibold leading-snug text-zinc-400">
                       {lead.dndEnabled
                         ? 'Automated messages are silenced.'
                         : 'Stops automated follow-ups and AI replies.'}
@@ -801,24 +642,22 @@ export function ContactDetailsPanel({
 
               {activeSubTab === 'actions' && (
                 <div className="space-y-2 animate-in fade-in duration-200">
-                  <button className="w-full rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/5 dark:hover:bg-white/10 px-4 py-2.5 text-left text-xs font-bold text-zinc-700 dark:text-zinc-200 flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <Button variant="secondary" className="w-full justify-start" leftIcon={<Check className="h-4 w-4" />}>
                     Mark Closed
-                  </button>
-                  <button className="w-full rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/5 dark:hover:bg-white/10 px-4 py-2.5 text-left text-xs font-bold text-zinc-700 dark:text-zinc-200 flex items-center gap-2">
-                    <User className="h-3.5 w-3.5 text-blue-500" />
+                  </Button>
+                  <Button variant="secondary" className="w-full justify-start" leftIcon={<User className="h-4 w-4" />}>
                     Reassign Owner
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
 
             {error && (
-              <p className="text-[11px] font-bold text-rose-500 dark:text-rose-400">{error}</p>
+              <p className="text-[12px] font-bold text-rose-500 dark:text-rose-400">{error}</p>
             )}
           </div>
         ) : (
-          <p className="py-10 text-center text-xs font-semibold text-zinc-400">
+          <p className="py-10 text-center text-[13px] font-semibold text-zinc-400">
             Select a contact to view details.
           </p>
         )}
@@ -830,10 +669,10 @@ export function ContactDetailsPanel({
 function RowField({ label, value, placeholder }: { label: string; value?: string; placeholder?: string }) {
   return (
     <div className="py-1.5 border-b border-zinc-100 dark:border-white/5 last:border-none">
-      <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400 block">
+      <span className="text-[12px] font-extrabold uppercase tracking-wider text-zinc-400 block">
         {label}
       </span>
-      <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 block mt-0.5">
+      <span className="text-[13px] font-bold text-zinc-800 dark:text-zinc-200 block mt-0.5">
         {value || placeholder || '--'}
       </span>
     </div>
@@ -874,17 +713,14 @@ function EditableRowField({
     }
   }
 
-  const inputClass =
-    'w-full mt-0.5 rounded border border-brand-500/50 bg-white/40 px-1.5 py-0.5 text-xs font-bold text-zinc-800 dark:bg-white/10 dark:text-zinc-100 focus:outline-none';
-
   return (
     <div className="py-1.5 border-b border-zinc-100 dark:border-white/5 last:border-none">
-      <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400 block">
+      <span className="text-[12px] font-extrabold uppercase tracking-wider text-zinc-400 block">
         {label}
       </span>
       {editing ? (
         multiline ? (
-          <textarea
+          <Textarea
             autoFocus
             rows={3}
             value={draft}
@@ -896,10 +732,10 @@ function EditableRowField({
                 setEditing(false);
               }
             }}
-            className={inputClass}
+            className="mt-0.5"
           />
         ) : (
-          <input
+          <Input
             type="text"
             autoFocus
             value={draft}
@@ -912,7 +748,7 @@ function EditableRowField({
                 setEditing(false);
               }
             }}
-            className={inputClass}
+            className="mt-0.5"
           />
         )
       ) : (
@@ -920,7 +756,7 @@ function EditableRowField({
           type="button"
           onClick={() => setEditing(true)}
           disabled={saving}
-          className="w-full -mx-0.5 block rounded px-0.5 py-0 text-left text-xs font-bold text-zinc-800 transition-colors hover:bg-white/10 dark:text-zinc-200"
+          className="w-full -mx-0.5 block rounded px-0.5 py-0 text-left text-[13px] font-bold text-zinc-800 transition-colors hover:bg-white/10 dark:text-zinc-200"
         >
           {saving ? (
             <Loader2 className="mt-0.5 h-3 w-3 animate-spin text-zinc-400" />

@@ -1,188 +1,76 @@
-import Link from 'next/link';
-import { Megaphone, Users, Link as LinkIcon, ExternalLink, Zap } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
-import { Card } from '@/components/ui/Card';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { serverFetch } from '@/lib/auth';
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import { requireSession, serverFetch } from '@/lib/auth';
+import { TZ_COOKIE } from '@/lib/datetime';
+import { isMockMode } from '@/lib/mock/mockFetch';
 import type { Campaign } from '@/lib/types';
-import { CopyLink } from '../studios/[studioId]/campaigns/CopyLink';
-import { cn } from '@/lib/cn';
+import { getStudios } from '../analytics/data';
+import { CampaignsView } from './CampaignsView';
+import { MAX_CLIENT, PAGE_SIZE, applyFilters, lastPage, overviewRows, parseOverviewFilters, parsePage, parseView, withPage, type Clock } from './data';
+import { PRODUCT } from '@/config/InfAIraSocial';
 
-interface ListResp {
-  campaigns: Campaign[];
-  total: number;
-}
+export const metadata: Metadata = { title: `Campaigns · ${PRODUCT.name} admin` };
 
-export default async function GlobalCampaignsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}) {
-  const sParams = await searchParams;
-  const currentPage = Math.max(1, parseInt(sParams.page ?? '1', 10));
-  const limit = 6;
-  const offset = (currentPage - 1) * limit;
+interface ListResp { campaigns?: Campaign[]; total?: number }
+const asList = (r: ListResp) => (Array.isArray(r.campaigns) ? r.campaigns : []);
 
-  const { campaigns, total = 0 } = await serverFetch<ListResp>(
-    `/api/v1/admin/campaigns?limit=${limit}&offset=${offset}`,
-  );
+export default async function CampaignsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const me = await requireSession();
+  // Super admin only (the API enforces it too). A business user goes to their own campaigns.
+  if (me.role !== 'super_admin') redirect(me.studioId ? `/admin/studios/${me.studioId}/campaigns` : '/admin');
 
-  return (
-    <div className="space-y-8">
-      {/* Premium Glass Header */}
-      <div
-        className="relative overflow-hidden rounded-[26px] border border-white/30 p-6 backdrop-blur-2xl dark:border-white/5 bg-white/30 dark:bg-neutral-900/30"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.2), 0 8px 32px rgba(139,92,246,0.07)',
-        }}
-      >
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-500/10 blur-[70px]" />
-        
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-lg shadow-brand-500/25">
-              <Megaphone className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">Global Campaigns</h1>
-              <p className="mt-0.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                A consolidated list of all active marketing campaigns running across all studio locations.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+  const raw = await searchParams;
+  const sp = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+  // Demo only: ?demo=paged pretends there are more campaigns than the browser may hold (see MAX_CLIENT); ?demo=error fails
+  // the load; ?demo=slow holds the page back so the loading state can be seen.
+  const max = isMockMode() && sp.demo === 'paged' ? 5 : MAX_CLIENT;
+  const failing = isMockMode() && sp.demo === 'error' ? '&demo=error' : '';
+  const page = parsePage(sp.page);
+  if (isMockMode() && sp.demo === 'slow') await new Promise((done) => setTimeout(done, 8000));
+  // "This month" and "a week old" are the viewer's calendar; fixed here so the server and the browser agree.
+  const clock: Clock = { now: Date.now(), timeZone: (await cookies()).get(TZ_COOKIE)?.value };
 
-      {campaigns.length === 0 ? (
-        <Card className="border border-white/30 bg-white/30 backdrop-blur-2xl dark:border-white/5 dark:bg-neutral-900/30">
-          <EmptyState
-            icon={<Megaphone className="h-8 w-8 text-slate-400" />}
-            title="No campaigns found"
-            description="Campaigns created by individual studios will appear here."
-          />
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {campaigns.map((c, i) => (
-              <CampaignCard key={c.id} campaign={c} index={i} />
-            ))}
-          </div>
+  // ponytail: the campaigns API is only known to take limit/offset, so while there are ≤ 500 campaigns we fetch
+  // them all once and filter, search and sort in the browser. Above 500 we fall back to plain server paging with the
+  // filters switched off. Upgrade: pass status/business/q/sort to the API once it supports them (backend need).
+  let campaigns: Campaign[] = [];
+  let total = 0;
+  let mode: 'all' | 'paged' = 'all';
+  let loadError: string | null = null;
+  try {
+    const first = await serverFetch<ListResp>(`/api/v1/admin/campaigns?limit=${max}&offset=0${failing}`);
+    campaigns = asList(first);
+    total = typeof first.total === 'number' ? first.total : campaigns.length;
+    if (total <= max) {
+      // The API may cap `limit`: keep asking until we have them all (or it stops giving us more).
+      while (campaigns.length < total) {
+        const more = asList(await serverFetch<ListResp>(`/api/v1/admin/campaigns?limit=${max}&offset=${campaigns.length}`));
+        if (more.length === 0) break;
+        campaigns = campaigns.concat(more);
+      }
+    } else {
+      mode = 'paged';
+    }
+  } catch (e) {
+    unstable_rethrow(e); // a 401 redirect to /login must not be swallowed
+    loadError = 'Could not load the campaigns.';
+  }
 
-          {total > limit && (
-            <div className="flex items-center justify-between border-t border-zinc-200/50 pt-6 dark:border-zinc-800/50">
-              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                Showing {offset + 1} to {Math.min(offset + campaigns.length, total)} of {total} campaigns
-              </span>
-              <div className="flex gap-2">
-                <Link
-                  href={currentPage > 1 ? `?page=${currentPage - 1}` : '#'}
-                  className={cn(
-                    "inline-flex h-9 items-center justify-center rounded-xl bg-white/80 px-4 text-xs font-black shadow-sm backdrop-blur-md border border-zinc-200/50 transition-all dark:bg-zinc-900/80 dark:border-zinc-800/50",
-                    currentPage === 1 ? "pointer-events-none opacity-50" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                  )}
-                >
-                  Previous
-                </Link>
-                <Link
-                  href={offset + campaigns.length < total ? `?page=${currentPage + 1}` : '#'}
-                  className={cn(
-                    "inline-flex h-9 items-center justify-center rounded-xl bg-white/80 px-4 text-xs font-black shadow-sm backdrop-blur-md border border-zinc-200/50 transition-all dark:bg-zinc-900/80 dark:border-zinc-800/50",
-                    offset + campaigns.length >= total ? "pointer-events-none opacity-50" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                  )}
-                >
-                  Next
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+  if (!loadError) {
+    // Out-of-range or invalid pages go to the nearest real one (page 1 = no ?page=).
+    const f = parseOverviewFilters(sp);
+    const last = lastPage(mode === 'all' ? applyFilters(overviewRows(campaigns, f, clock), f).length : total);
+    // The By business view has no pages.
+    if (page === null || (page > last && parseView(sp.view) === 'list')) redirect(`/admin/campaigns${withPage(sp, page === null ? 1 : last)}`);
+    if (mode === 'paged') {
+      campaigns = asList(await serverFetch<ListResp>(`/api/v1/admin/campaigns?limit=${PAGE_SIZE}&offset=${((page ?? 1) - 1) * PAGE_SIZE}`));
+    }
+  }
 
-function CampaignCard({ campaign, index }: { campaign: Campaign; index: number }) {
-  const delay = `${index * 0.1}s`;
-  
-  return (
-    <div 
-      className="group relative animate-in"
-      style={{ animationDelay: delay }}
-    >
-      <div className="absolute -inset-1 rounded-[36px] bg-gradient-to-br from-brand-500/20 to-sky-500/20 opacity-0 blur-xl transition duration-500 group-hover:opacity-100" />
-      
-      <Card className="relative h-full border border-white/30 bg-white/30 shadow-xl backdrop-blur-2xl dark:border-white/5 dark:bg-neutral-900/30" noPadding elevated>
-        <div className="flex h-full flex-col p-8">
-          <div className="mb-6 flex items-start justify-between">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-lg shadow-brand-500/20">
-              <Zap className="h-6 w-6" />
-            </div>
-            <Badge tone={campaign.active ? 'success' : 'neutral'} className="rounded-xl px-3 py-1 text-[10px] font-black uppercase tracking-widest shadow-sm">
-              {campaign.active ? 'Active' : 'Draft'}
-            </Badge>
-          </div>
+  // Only the businesses' logos: the page works without them (initials stand in).
+  let logos: Record<string, string> = {};
+  try { logos = Object.fromEntries((await getStudios()).filter((s) => s.logoUrl).map((s) => [s.id, s.logoUrl])); } catch (e) { unstable_rethrow(e); }
 
-          <div className="mb-2">
-            <Link 
-              href={`/admin/studios/${campaign.studioId}/campaigns/${campaign.id}`}
-              className="text-xl font-black tracking-tight text-slate-900 hover:text-brand-500 dark:text-white dark:hover:text-brand-400"
-            >
-              {campaign.name}
-            </Link>
-            <div className="flex flex-col gap-1 mt-1.5">
-              <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <LinkIcon className="h-3 w-3" />
-                /{campaign.slug}
-              </div>
-              <div className="text-[10px] font-black text-brand-500 dark:text-brand-400 uppercase tracking-wider mt-0.5">
-                Studio: {campaign.studioName || 'Unknown Studio'}
-              </div>
-            </div>
-          </div>
-
-          <p className="mb-6 line-clamp-2 text-xs font-medium leading-relaxed text-slate-500 dark:text-slate-400">
-            {campaign.description || "Start collecting leads with this premium capture form."}
-          </p>
-
-          <div className="mb-8 grid grid-cols-2 gap-4">
-            <div className="rounded-3xl bg-white/40 p-4 backdrop-blur-md dark:bg-neutral-950/40">
-              <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                <Users className="h-3.5 w-3.5" />
-                Leads
-              </div>
-              <div className="mt-1 text-2xl font-black text-zinc-900 dark:text-white">
-                {campaign.leadCount ?? 0}
-              </div>
-            </div>
-            <div className="rounded-3xl bg-white/40 p-4 backdrop-blur-md dark:bg-neutral-950/40">
-              <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                <Zap className="h-3.5 w-3.5" />
-                Plans
-              </div>
-              <div className="mt-1 text-2xl font-black text-zinc-900 dark:text-white">
-                {campaign.fitnessPlans?.length || 0}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-auto pt-6 border-t border-slate-100 dark:border-white/5">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <CopyLink url={campaign.shareUrl} />
-              </div>
-              <Link 
-                href={campaign.shareUrl} 
-                target="_blank"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 transition-all hover:bg-slate-200 hover:text-slate-900 dark:bg-neutral-800 dark:text-zinc-400 dark:hover:bg-neutral-700 dark:hover:text-white"
-                title="Preview live page"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </Card>
-    </div>
-  );
+  return <CampaignsView campaigns={campaigns} total={total} mode={mode} loadError={loadError} clock={clock} logos={logos} />;
 }

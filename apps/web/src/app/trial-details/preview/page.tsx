@@ -1,14 +1,15 @@
-import { Suspense } from 'react';
-import { TrialPaymentPage } from '../[leadId]/TrialPaymentPage';
+import type { Metadata } from 'next';
+import { paymentMetadata } from '../_payment/metadata';
+import { PaymentPage } from '../[leadId]/TrialPaymentPage';
 
-// A studio-scoped, no-lead-required preview of the trial payment page —
-// renders exactly what a customer would see (real branding, real saved
-// layout, real Stripe card fields) but with the Pay button disabled, so it's
-// safe to open without a real lead attached. Linked from the builder page.
-export default function TrialDetailsPreviewPage() {
-  return (
-    <Suspense>
-      <TrialPaymentPage preview />
-    </Suspense>
-  );
+type Props = { searchParams: Promise<{ studio?: string }> };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  return paymentMetadata('preview', (await searchParams).studio);
+}
+
+// What a customer would see (branding, saved page, card fields) with payments off, so it is safe without a lead.
+// Opened by the page builder and by Settings › Trial page.
+export default async function TrialPreviewPage({ searchParams }: Props) {
+  return <PaymentPage mode="preview" studioSlug={(await searchParams).studio} />;
 }

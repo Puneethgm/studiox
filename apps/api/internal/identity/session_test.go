@@ -34,7 +34,7 @@ func testRawRedisClient(t *testing.T) *rediscache.Client {
 	if port == "" {
 		port = "6379"
 	}
-	client := rediscache.New(fmt.Sprintf("%s:%s", host, port), password, 0)
+	client := rediscache.New(fmt.Sprintf("%s:%s", host, port), password, 0, false)
 	t.Cleanup(func() { _ = client.Close() })
 	return client
 }

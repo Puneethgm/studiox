@@ -797,6 +797,7 @@ func (s *Service) ImportLeads(ctx context.Context, studioID uuid.UUID, defaultCa
 		name := getVal("name", -1)
 		glofoxMemberID := getVal("glofoxMemberId", -1)
 		membershipExpiry := getVal("membershipExpiry", -1)
+		dobRaw := getVal("dateOfBirth", -1)
 
 		if email == "" && phone == "" {
 			// Skip rows without any contact info
@@ -879,6 +880,9 @@ func (s *Service) ImportLeads(ctx context.Context, studioID uuid.UUID, defaultCa
 			Source:         "import",
 			GlofoxMemberID: glofoxMemberID,
 		}
+		if dob, ok := parseImportDOB(dobRaw); ok {
+			l.DateOfBirth = &dob
+		}
 
 		if err := s.repo.CreateLeadWithOutbox(ctx, l, sheetsDestination, true); err != nil {
 			return importedCount, fmt.Errorf("row %d import: %w", rIdx, err)
@@ -938,6 +942,8 @@ func mapHeaders(headerRow []string) map[string]int {
 			set("plan", i)
 		case strings.Contains(h, "expiry") || strings.Contains(h, "expire"):
 			set("membershipExpiry", i)
+		case strings.Contains(h, "birth") || strings.Contains(h, "dob"):
+			set("dateOfBirth", i)
 		case strings.Contains(h, "goal"):
 			set("goals", i)
 		case strings.Contains(h, "note"):
@@ -983,6 +989,26 @@ func parseGlofoxExpiryDate(raw string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t, true
+}
+
+// parseImportDOB parses a lead-birthday-column cell from a lead import —
+// used for the birthday-reminder feature (see leads.BirthdayApprovalWorker)
+// so a studio can populate date_of_birth in bulk via the same Leads >
+// Import flow, from either the platform's own CSV export (ISO) or a Glofox
+// member export (DD/MM/YYYY, same format parseGlofoxExpiryDate already
+// handles for Membership Expiry Date). Returns ok=false for a blank or
+// unrecognized value rather than guessing.
+func parseImportDOB(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{"2006-01-02", "02/01/2006"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // EnableAutoContactForLeadsByStatuses is the Leads page's "Enable AI" control: connects

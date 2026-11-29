@@ -1,22 +1,62 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { CreditCard, User, Calendar, DollarSign, Image as ImageIcon, Video as VideoIcon, GripHorizontal } from 'lucide-react';
+import { CreditCard, User, Mail, Users, Calendar, Image as ImageIcon, Video as VideoIcon, Play, GripHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type {
   PageBlock, TextBlockContent, ImageBlockContent, VideoBlockContent, FieldBlockContent,
   AmountBlockContent, PayButtonBlockContent,
 } from '@/lib/types';
-import { FONT_FAMILY_STACKS } from '@/lib/types';
+import { readableOn } from '@/lib/brand';
+import { payLabel, textFont } from '@/lib/trialPageDefaults';
+import { BLOCK_LABEL, MIN_H, MIN_W, youtubeId } from './blocks';
 
-function BlockPreview({ block }: { block: PageBlock }) {
+const GREY = '#9ca3af';
+
+/**
+ * An image or video as the page shows it: the picture, a video that plays muted and looped, or, for a YouTube link, its poster
+ * with a play icon. Empty or broken links show a quiet tile. Fills its parent.
+ */
+export function MediaView({ kind, url }: { kind: 'image' | 'video'; url: string }) {
+  const [broken, setBroken] = useState('');
+  const src = url.trim();
+  const yt = kind === 'video' ? youtubeId(src) : null;
+  if (!src || (broken === src && !yt)) {
+    return (
+      <div className="grid h-full w-full place-items-center bg-zinc-100 text-zinc-400">
+        {kind === 'image' ? <ImageIcon className="h-6 w-6" /> : <VideoIcon className="h-6 w-6" />}
+      </div>
+    );
+  }
+  if (yt) {
+    return (
+      <div className="relative h-full w-full bg-zinc-900">
+        {broken !== src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} alt="" draggable={false} className="h-full w-full object-cover" onError={() => setBroken(src)} />
+        )}
+        <span className="absolute inset-0 grid place-items-center">
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white"><Play className="h-5 w-5 fill-current" aria-hidden="true" /></span>
+        </span>
+      </div>
+    );
+  }
+  if (kind === 'image') {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" draggable={false} className="h-full w-full object-cover" onError={() => setBroken(src)} />;
+  }
+  return <video src={src} muted loop autoPlay playsInline preload="metadata" className="h-full w-full object-cover" onError={() => setBroken(src)} />;
+}
+
+/** What a block looks like on the canvas. Mirrors the public page (src/app/trial-details), so the canvas is what customers get. */
+export function BlockPreview({ block, amountText }: { block: PageBlock; amountText?: string | null }) {
   switch (block.type) {
     case 'text': {
       const c = block.content as TextBlockContent;
       return (
         <div
-          className="h-full w-full truncate px-1"
+          className="h-full w-full"
           style={{
             fontSize: c.fontSize,
             color: c.color,
@@ -24,48 +64,30 @@ function BlockPreview({ block }: { block: PageBlock }) {
             fontStyle: c.italic ? 'italic' : 'normal',
             textDecoration: c.underline ? 'underline' : 'none',
             textAlign: c.align ?? 'left',
-            fontFamily: FONT_FAMILY_STACKS[c.fontFamily] ?? FONT_FAMILY_STACKS.system,
+            fontFamily: textFont(block.id, c.fontFamily),
+            lineHeight: 1.3,
           }}
         >
-          {c.text || 'Text block'}
+          {c.text || <span style={{ opacity: 0.5 }}>Text block</span>}
         </div>
       );
     }
-    case 'image': {
-      const c = block.content as ImageBlockContent;
-      return c.url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={c.url} alt="" className="h-full w-full object-cover" draggable={false} />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gray-100 text-gray-400">
-          <ImageIcon className="h-6 w-6" />
-        </div>
-      );
-    }
-    case 'video': {
-      const c = block.content as VideoBlockContent;
-      return c.url ? (
-        <video src={c.url} muted className="h-full w-full object-cover" />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gray-100 text-gray-400">
-          <VideoIcon className="h-6 w-6" />
-        </div>
-      );
-    }
+    case 'image':
+      return <div className="h-full w-full overflow-hidden rounded-lg"><MediaView kind="image" url={(block.content as ImageBlockContent).url} /></div>;
+    case 'video':
+      return <div className="h-full w-full overflow-hidden rounded-lg"><MediaView kind="video" url={(block.content as VideoBlockContent).url} /></div>;
     case 'name_field':
+    case 'email_field':
     case 'gender_field':
     case 'dob_field': {
       const c = block.content as FieldBlockContent;
-      const Icon = block.type === 'dob_field' ? Calendar : User;
+      const Icon = { name_field: User, email_field: Mail, gender_field: Users, dob_field: Calendar }[block.type];
       return (
-        <div className="flex h-full w-full flex-col justify-center gap-1 px-2">
-          <span className="text-[9px] font-bold uppercase tracking-wide" style={{ color: c.labelColor ?? '#9ca3af' }}>{c.label}</span>
-          <div
-            className="flex items-center gap-1.5 rounded border border-gray-300 px-2 py-1.5"
-            style={{ backgroundColor: c.backgroundColor ?? '#ffffff' }}
-          >
-            <Icon className="h-3 w-3" style={{ color: c.textColor ?? '#1f2937', opacity: 0.5 }} />
-            <span className="text-xs" style={{ color: c.textColor ?? '#1f2937', opacity: 0.5 }}>…</span>
+        <div className="flex h-full w-full flex-col justify-center gap-1">
+          <span className="truncate text-[12px] font-medium leading-4" style={{ color: c.labelColor ?? '#4a4742' }}>{c.label}</span>
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2" style={{ backgroundColor: c.backgroundColor ?? '#ffffff' }}>
+            <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: c.textColor ?? '#1f2937', opacity: 0.5 }} />
+            <span className="text-sm" style={{ color: c.textColor ?? '#1f2937', opacity: 0.5 }}>…</span>
           </div>
         </div>
       );
@@ -73,31 +95,29 @@ function BlockPreview({ block }: { block: PageBlock }) {
     case 'amount_display': {
       const c = block.content as AmountBlockContent;
       return (
-        <div className="flex h-full w-full items-center justify-between rounded px-2.5" style={{ backgroundColor: c.backgroundColor ?? '#f9fafb' }}>
-          <span className="text-xs font-semibold" style={{ color: c.labelColor ?? '#6b7280' }}>{c.label}</span>
-          <span className="flex items-center gap-1 text-xs font-black" style={{ color: c.textColor ?? '#9ca3af' }}>
-            <DollarSign className="h-3 w-3" />dynamic
-          </span>
+        <div className="flex h-full w-full items-center justify-between gap-3 rounded-lg border border-[#030302]/[.1] px-3" style={{ backgroundColor: c.backgroundColor ?? '#ffffff' }}>
+          <span className="min-w-0 truncate text-[13px] font-medium" style={{ color: c.labelColor ?? '#6b6862' }}>{c.label}</span>
+          {amountText ? (
+            <span className="shrink-0 text-[15px] font-semibold tabular-nums" style={{ color: c.textColor ?? '#030302' }}>{amountText}</span>
+          ) : (
+            <span className="text-xs" style={{ color: GREY }}>Lowest plan price</span>
+          )}
         </div>
       );
     }
     case 'pay_button': {
       const c = block.content as PayButtonBlockContent;
       return (
-        <button
-          type="button"
-          className="h-full w-full rounded text-xs font-bold text-white"
-          style={{ background: c.color }}
-        >
-          {c.label || 'Pay'}
-        </button>
+        <div className="flex h-full w-full items-center justify-center rounded-lg px-3 text-[15px] font-semibold" style={{ background: c.color, color: readableOn(c.color) }}>
+          <span className="truncate">{payLabel(c.label, amountText)}</span>
+        </div>
       );
     }
     case 'card_fields':
       return (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1 rounded border-2 border-dashed border-violet-200 bg-violet-50/50 text-violet-400">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-zinc-300 bg-zinc-50 text-zinc-500">
           <CreditCard className="h-5 w-5" />
-          <span className="text-[10px] font-bold uppercase tracking-wide">Secure card fields</span>
+          <span className="text-xs font-medium">Secure card fields</span>
         </div>
       );
     default:
@@ -105,27 +125,31 @@ function BlockPreview({ block }: { block: PageBlock }) {
   }
 }
 
+const box = (b: PageBlock, z = b.zIndex): React.CSSProperties => ({ position: 'absolute', left: b.x, top: b.y, width: b.width, height: b.height, zIndex: z });
+
+/** A block with no editing, for the read-only canvas. */
+export function StaticBlock({ block, amountText }: { block: PageBlock; amountText?: string | null }) {
+  return <div style={box(block)}><BlockPreview block={block} amountText={amountText} /></div>;
+}
+
 export function DraggableBlock({
   block,
   isSelected,
   onSelect,
   onResize,
+  amountText,
 }: {
   block: PageBlock;
   isSelected: boolean;
   onSelect: () => void;
   onResize: (width: number, height: number) => void;
+  amountText?: string | null;
 }) {
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: block.id });
   const resizing = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null);
 
   const style: React.CSSProperties = {
-    position: 'absolute',
-    left: block.x,
-    top: block.y,
-    width: block.width,
-    height: block.height,
-    zIndex: block.zIndex,
+    ...box(block, isSelected ? 1000 : block.zIndex), // the selected block (and its handle) sits above the rest
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
   };
 
@@ -134,10 +158,9 @@ export function DraggableBlock({
     e.preventDefault();
     resizing.current = { startX: e.clientX, startY: e.clientY, startW: block.width, startH: block.height };
     function onMove(ev: PointerEvent) {
-      if (!resizing.current) return;
-      const dx = ev.clientX - resizing.current.startX;
-      const dy = ev.clientY - resizing.current.startY;
-      onResize(Math.max(40, resizing.current.startW + dx), Math.max(24, resizing.current.startH + dy));
+      const r = resizing.current;
+      if (!r) return;
+      onResize(Math.max(MIN_W, r.startW + ev.clientX - r.startX), Math.max(MIN_H, r.startH + ev.clientY - r.startY));
     }
     function onUp() {
       resizing.current = null;
@@ -154,23 +177,28 @@ export function DraggableBlock({
       style={style}
       {...listeners}
       {...attributes}
+      aria-label={`${BLOCK_LABEL[block.type]} block`}
+      onFocus={onSelect}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
       }}
       className={cn(
-        'cursor-move touch-none overflow-hidden rounded border-2 bg-white',
-        isSelected ? 'border-violet-500' : 'border-transparent hover:border-violet-200',
+        'cursor-grab touch-none rounded-lg active:cursor-grabbing',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-site-ink2',
+        isSelected ? 'outline outline-2 outline-offset-2 outline-site-ink2' : 'hover:outline hover:outline-1 hover:outline-offset-2 hover:outline-zinc-300',
       )}
     >
-      <BlockPreview block={block} />
+      <div className="pointer-events-none h-full w-full">
+        <BlockPreview block={block} amountText={amountText} />
+      </div>
       {isSelected && (
         <div
           onPointerDown={onResizeStart}
           title="Drag to resize"
-          className="nodrag absolute -bottom-2 -right-2 z-10 flex h-7 w-7 cursor-se-resize items-center justify-center rounded-full border-2 border-white bg-violet-500 text-white shadow-md hover:bg-violet-600"
+          className="absolute -bottom-3 -right-3 z-10 grid h-6 w-6 cursor-se-resize place-items-center rounded-full border-2 border-white bg-site-ink2 text-white shadow-sm"
         >
-          <GripHorizontal className="h-3.5 w-3.5 rotate-45" />
+          <GripHorizontal className="h-3 w-3 rotate-45" aria-hidden="true" />
         </div>
       )}
     </div>

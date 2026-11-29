@@ -23,7 +23,8 @@ type Repo struct {
 func NewRepo(pool *pgxpool.Pool) *Repo { return &Repo{pool: pool} }
 
 const userColumns = `id, studio_id, email, password_hash, role, username, first_name,
-	last_name, role_id, must_reset_password, active, deleted_at, deleted_by, created_at, updated_at`
+	last_name, role_id, must_reset_password, active, deleted_at, deleted_by, created_at, updated_at,
+	theme_mode, accent_color`
 
 // FindByEmail excludes deactivated (soft-deleted) users — a deactivated
 // teammate can no longer log in (spec: identity/studio-users).
@@ -60,6 +61,28 @@ func (r *Repo) UpdatePasswordHash(ctx context.Context, id uuid.UUID, passwordHas
 	`, id, passwordHash, actorID)
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)
+	}
+	if cmd.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateAppearance saves the account-level theme mode + accent color shown
+// in AppShell.tsx's account menu. Caller validates against
+// ValidThemeModes/ValidAccentColors first — the DB CHECK constraints are a
+// second line of defense, not the primary validation path.
+func (r *Repo) UpdateAppearance(ctx context.Context, id uuid.UUID, themeMode, accentColor string, actorID *uuid.UUID) error {
+	cmd, err := r.pool.Exec(ctx, `
+		UPDATE users
+		SET theme_mode = $2,
+		    accent_color = $3,
+		    updated_by = $4,
+		    updated_at = now()
+		WHERE id = $1
+	`, id, themeMode, accentColor, actorID)
+	if err != nil {
+		return fmt.Errorf("update appearance: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
 		return ErrNotFound
@@ -218,7 +241,7 @@ func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	if err := row.Scan(&u.ID, &u.StudioID, &u.Email, &u.PasswordHash, &u.Role, &u.Username,
 		&u.FirstName, &u.LastName, &u.RoleID, &u.MustResetPassword, &u.Active, &u.DeletedAt, &u.DeletedBy,
-		&u.CreatedAt, &u.UpdatedAt); err != nil {
+		&u.CreatedAt, &u.UpdatedAt, &u.ThemeMode, &u.AccentColor); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}

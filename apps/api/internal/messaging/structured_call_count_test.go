@@ -171,7 +171,7 @@ func setupStructuredCallCountTest(t *testing.T, completer *fakeStructuredComplet
 	gwRepo := llmgateway.NewRepo(pool)
 	llmGateway := llmgateway.NewForTest(completer, llmRepo, studiosRepo, gwRepo, slog.Default())
 
-	worker = NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, llmGateway, slog.Default())
+	worker = NewAIWorker(msgBus, msgRepo, msgSvc, studiosRepo, leadsRepo, nil, nil, nil, llmRepo, llmGateway, slog.Default(), nil)
 	return ctx, pool, worker, studioID, convID, msgID
 }
 

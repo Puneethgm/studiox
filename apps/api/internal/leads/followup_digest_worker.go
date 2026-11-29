@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/projectx/api/internal/platform/leaderlock"
 	"github.com/projectx/api/internal/platform/mail"
 	"github.com/projectx/api/internal/studios"
 )
@@ -37,10 +38,21 @@ type FollowupDigestWorker struct {
 	mailer      *mail.Sender
 	frontendURL string
 	log         *slog.Logger
+	elector     *leaderlock.Elector
 }
 
-func NewFollowupDigestWorker(leadsRepo *Repo, studiosRepo *studios.Repo, mailer *mail.Sender, frontendURL string, log *slog.Logger) *FollowupDigestWorker {
-	return &FollowupDigestWorker{leadsRepo: leadsRepo, studiosRepo: studiosRepo, mailer: mailer, frontendURL: frontendURL, log: log}
+func NewFollowupDigestWorker(leadsRepo *Repo, studiosRepo *studios.Repo, mailer *mail.Sender, frontendURL string, log *slog.Logger, elector *leaderlock.Elector) *FollowupDigestWorker {
+	return &FollowupDigestWorker{leadsRepo: leadsRepo, studiosRepo: studiosRepo, mailer: mailer, frontendURL: frontendURL, log: log, elector: elector}
+}
+
+// leaderElectedTick runs tick only if this instance currently holds (or
+// just acquired) this worker's leader lock (multi-instance-high-
+// availability task 1.2) — without it, N API instances could each decide a
+// reminder hasn't been notified yet and send the same digest email.
+func (w *FollowupDigestWorker) leaderElectedTick(ctx context.Context) {
+	if w.elector.Elected(ctx, "followup_digest") {
+		w.tick(ctx)
+	}
 }
 
 func (w *FollowupDigestWorker) Run(ctx context.Context) {
@@ -51,7 +63,7 @@ func (w *FollowupDigestWorker) Run(ctx context.Context) {
 	w.log.Info("Followup digest worker started", "component", "followup_digest",
 		"poll_interval", followupDigestPollInterval, "lead_time", followupReminderLeadTime)
 
-	w.tick(ctx)
+	w.leaderElectedTick(ctx)
 
 	t := time.NewTicker(followupDigestPollInterval)
 	defer t.Stop()
@@ -61,7 +73,7 @@ func (w *FollowupDigestWorker) Run(ctx context.Context) {
 			w.log.Info("Followup digest worker stopping", "component", "followup_digest")
 			return
 		case <-t.C:
-			w.tick(ctx)
+			w.leaderElectedTick(ctx)
 		}
 	}
 }

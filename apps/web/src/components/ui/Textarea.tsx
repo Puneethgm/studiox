@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 const fieldBase = cn(
   'w-full rounded-lg border bg-white text-slate-900 shadow-sm transition-colors',
   'border-slate-300 placeholder:text-slate-400',
-  'focus-visible:outline-none focus-visible:border-[color:var(--brand,#7c3aed)] focus-visible:ring-2 focus-visible:ring-[color:var(--brand-softer,rgba(124,58,237,0.18))]',
+  'focus-visible:outline-none focus-visible:border-[color:var(--brand,#121318)] focus-visible:ring-2 focus-visible:ring-[color:var(--brand-softer,rgba(124,58,237,0.18))]',
   'dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 dark:placeholder:text-slate-500',
     'disabled:cursor-not-allowed disabled:opacity-60',
 );

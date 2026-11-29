@@ -1,3 +1,3 @@
-First Name,Last Name,Email,Phone,Plan,Goals,Notes,Status
-Jane,Doe,jane.doe@example.com,+15559876543,Monthly Membership,Lose weight,Prefers morning classes,new
-Bob,Smith,bob.smith@example.com,555-456-7890,Trial Pass,Build muscle,Referred by Jane,trial_booked
+First Name,Last Name,Email,Phone,Date of Birth,Plan,Goals,Notes,Status
+Jane,Doe,jane.doe@example.com,+15559876543,1990-05-14,Monthly Membership,Lose weight,Prefers morning classes,new
+Bob,Smith,bob.smith@example.com,555-456-7890,1988-11-02,Trial Pass,Build muscle,Referred by Jane,trial_booked
