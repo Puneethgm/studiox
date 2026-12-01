@@ -596,6 +596,22 @@ func (w *AIWorker) handleMessage(ctx context.Context, studioID uuid.UUID, messag
 		// numeric/keyword choices; anything else (questions, greetings) falls to AI.
 		stage := lead.AutoContactStage
 		w.log.Info("ai worker: lead stage check", "lead_id", lead.ID, "stage", stage, "lead_status", string(lead.Status), "message", msg.Body)
+		// "initial" is CreateLead's default for a lead AutoContactWorker never
+		// picked up (e.g. a cold inbound message with no prior campaign) — it
+		// isn't a real mid-flow stage the stage machine (service.go) has any
+		// branch for, so treating it as bot-owned left such leads silently
+		// unanswered forever despite ai_enabled being true (see
+		// enable_ai_for_leads.go's identical self-heal for the manual-send
+		// path). Advance it the same way so the structured awaiting_interest
+		// menu is available on the lead's next reply too, then fall through
+		// to AI for this one.
+		if stage == "initial" {
+			if err := w.leadsRepo.UpdateAutoContactStage(ctx, studioID, lead.ID, "awaiting_interest"); err != nil {
+				w.log.Warn("ai worker: failed to advance lead out of initial stage", "lead_id", lead.ID, "err", err)
+			} else {
+				stage = "awaiting_interest"
+			}
+		}
 		botOwnedStage := stage != "" &&
 			stage != "completed" &&
 			stage != "awaiting_options" &&
