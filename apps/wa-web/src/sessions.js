@@ -6,7 +6,7 @@
 // time; makeWASocket etc. just come back `undefined`, which only surfaces
 // later as "useMultiFileAuthState is not a function"). Named imports work
 // correctly on both.
-import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import { makeWASocket, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import { rmSync } from 'fs';
 import path from 'path';
@@ -559,13 +559,14 @@ export class SessionManager {
   async _startSession(studioId, { reconnectAttempts = 0 } = {}) {
     const dataPath = path.join(AUTH_DIR, studioId);
     const { state, saveCreds } = await useEncryptedMultiFileAuthState(dataPath, this.sessionEncryptionKey);
-    // The WA Web version baked into a given @whiskeysockets/baileys release
-    // goes stale as WhatsApp ships updates — a stale version gets the
-    // handshake rejected with a 405 "Connection Failure" right after
-    // "not logged in, attempting registration...", before a QR is ever
-    // emitted. Ask WhatsApp's version endpoint for the current one instead
-    // of trusting the library default.
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    // fetchLatestBaileysVersion() only reflects whatever version is hardcoded
+    // in the Baileys repo's last commit — it goes stale between Baileys
+    // releases and gets the handshake rejected with a 405 "Connection
+    // Failure" right after "not logged in, attempting registration...",
+    // before a QR is ever emitted. fetchLatestWaWebVersion() instead reads
+    // the version WhatsApp Web itself is currently serving, so it stays
+    // correct even when Baileys hasn't caught up yet.
+    const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: undefined }));
 
     // WhatsApp only ever pushes the post-pairing history dump once, right
     // after a device is freshly linked — not on every plain reconnect of an
