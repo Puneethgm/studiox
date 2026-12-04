@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -37,12 +38,32 @@ type LineCredentials struct {
 // LineSender talks to the LINE Messaging API.
 type LineSender struct {
 	httpClient *http.Client
+	// publicBaseURL prefixes attachment URLs that come back from the upload
+	// endpoint as a path relative to this API (e.g. "/uploads/<file>") —
+	// LINE's push API requires a real externally-reachable https:// URL for
+	// media, unlike Telegram's multipart upload; a relative path gets
+	// rejected outright ("request body has N error(s)").
+	publicBaseURL string
 }
 
-func NewLineSender() *LineSender {
+// NewLineSender builds a LineSender. publicBaseURL is this API's externally
+// reachable base URL (cfg.PublicAPIBaseURL), used to turn a stored upload
+// path into a URL LINE can actually fetch.
+func NewLineSender(publicBaseURL string) *LineSender {
 	return &LineSender{
-		httpClient: &http.Client{Timeout: 20 * time.Second},
+		httpClient:    &http.Client{Timeout: 20 * time.Second},
+		publicBaseURL: strings.TrimRight(publicBaseURL, "/"),
 	}
+}
+
+// resolveAttachmentURL absolutizes a stored attachment URL against
+// publicBaseURL if it's a same-API-relative path; an already-absolute URL
+// (e.g. a third-party CDN link) is left untouched.
+func (s *LineSender) resolveAttachmentURL(rawURL string) string {
+	if s.publicBaseURL == "" || strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") {
+		return rawURL
+	}
+	return s.publicBaseURL + "/" + strings.TrimLeft(rawURL, "/")
 }
 
 type lineAPIError struct {
@@ -66,11 +87,29 @@ func (s *LineSender) SendText(ctx context.Context, accessToken, _, recipient, _,
 	if body != "" {
 		messages = append(messages, map[string]any{"type": "text", "text": body})
 	}
+	var unsupportedLinks []string
 	for _, att := range attachments {
-		msg, ok := lineAttachmentMessage(att)
+		if att.URL == "" {
+			continue
+		}
+		resolved := s.resolveAttachmentURL(att.URL)
+		msg, ok := lineAttachmentMessage(Attachment{Type: att.Type, URL: resolved, Name: att.Name})
 		if ok {
 			messages = append(messages, msg)
+			continue
 		}
+		// LINE has no generic document/file message type (unlike WhatsApp
+		// or Telegram) — rather than silently dropping it, fall back to a
+		// plain-text link; LINE's client auto-linkifies URLs in text
+		// messages, so the recipient can still open/download it.
+		label := att.Name
+		if label == "" {
+			label = "Attachment"
+		}
+		unsupportedLinks = append(unsupportedLinks, fmt.Sprintf("%s: %s", label, resolved))
+	}
+	if len(unsupportedLinks) > 0 {
+		messages = append(messages, map[string]any{"type": "text", "text": strings.Join(unsupportedLinks, "\n")})
 	}
 	if len(messages) == 0 {
 		return nil, fmt.Errorf("line send: empty message")
@@ -114,10 +153,9 @@ func (s *LineSender) SendText(ctx context.Context, accessToken, _, recipient, _,
 
 // lineAttachmentMessage maps our generic Attachment to a LINE message
 // object. LINE requires externally-reachable URLs for media (unlike
-// Telegram, it has no multipart-upload path for push messages), so a local
-// /uploads/ attachment must already have been rewritten to an absolute URL
-// by the caller — same convention HandleInboundLineMessage's outbound
-// counterpart relies on elsewhere in this codebase.
+// Telegram, it has no multipart-upload path for push messages) — att.URL
+// must already be absolute by this point (see SendText's
+// resolveAttachmentURL call).
 func lineAttachmentMessage(att Attachment) (map[string]any, bool) {
 	switch att.Type {
 	case "image":
