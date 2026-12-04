@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Upload, Send, Trash2, X, RotateCw, Image as ImageIcon, Mail, MessageCircle, Sparkles } from 'lucide-react';
+import { Upload, Send, Trash2, X, RotateCw, FileText, Mail, MessageCircle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -11,6 +11,12 @@ import { ApiError, api, readCSRFCookie } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { jobFailureReason } from '@/lib/jobFailureReason';
 import type { MessageTemplate } from '@/lib/types';
+import { attachmentKind, fileSize } from './logic';
+
+// Matches the 1:1 Composer's own file picker (Composer.tsx) and the
+// backend upload endpoint's allowlist (apps/api .../uploadMedia) — images,
+// video, and the common document types, not images-only.
+const ATTACH_ACCEPT = 'image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.json,.md';
 
 interface BroadcastList {
   id: string;
@@ -122,6 +128,8 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const [templateId, setTemplateId] = useState('');
   const [attachedUrl, setAttachedUrl] = useState<string | null>(null);
   const [attachedName, setAttachedName] = useState<string | null>(null);
+  const [attachedMime, setAttachedMime] = useState<string | undefined>(undefined);
+  const [attachedSize, setAttachedSize] = useState<number | undefined>(undefined);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [scheduledFor, setScheduledFor] = useState('');
   const [scheduling, setScheduling] = useState(false);
@@ -281,7 +289,7 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
     }
   }
 
-  async function handleAttachImage(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleAttachFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
@@ -300,8 +308,10 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
       const data = (await res.json()) as { url: string; filename: string };
       setAttachedUrl(data.url);
       setAttachedName(data.filename || file.name);
+      setAttachedMime(file.type || undefined);
+      setAttachedSize(file.size);
     } catch {
-      alert('Image upload failed.');
+      alert('File upload failed.');
     } finally {
       setUploadingImage(false);
     }
@@ -359,7 +369,9 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
           channel,
           subject: channel === 'email' ? subject.trim() : undefined,
           body: body.trim(),
-          attachments: attachedUrl ? [{ type: 'image', url: attachedUrl, name: attachedName || undefined }] : [],
+          attachments: attachedUrl
+            ? [{ type: attachmentKind({ type: '', mime: attachedMime }), url: attachedUrl, name: attachedName || undefined }]
+            : [],
           scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : undefined,
         },
       });
@@ -371,6 +383,8 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
       setTemplateId('');
       setAttachedUrl(null);
       setAttachedName(null);
+      setAttachedMime(undefined);
+      setAttachedSize(undefined);
       setScheduledFor('');
       setAiPrompt('');
       setAiError(null);
@@ -602,19 +616,30 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
                 />
               </div>
               <div>
-                <Label>Image (optional)</Label>
+                <Label>Attachment (optional)</Label>
                 {attachedUrl ? (
-                  <div className="flex items-center gap-2 text-xs">
-                    <ImageIcon className="h-4 w-4 text-violet-500" />
-                    <span className="truncate flex-1">{attachedName}</span>
-                    <button onClick={() => { setAttachedUrl(null); setAttachedName(null); }}><X className="h-3.5 w-3.5 text-zinc-400" /></button>
+                  <div className="flex items-center gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 p-2">
+                    {attachmentKind({ type: '', mime: attachedMime }) === 'image' ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- the upload's own preview, same pattern as Composer.tsx
+                      <img src={attachedUrl} alt="" className="h-10 w-10 shrink-0 rounded-[7px] object-cover" />
+                    ) : (
+                      <FileText className="h-6 w-6 shrink-0 text-violet-500" />
+                    )}
+                    <span className="min-w-0 flex-1 text-xs">
+                      <span className="block truncate font-semibold text-zinc-700 dark:text-zinc-200">{attachedName}</span>
+                      {fileSize(attachedSize) && <span className="block text-zinc-400">{fileSize(attachedSize)}</span>}
+                    </span>
+                    <button onClick={() => { setAttachedUrl(null); setAttachedName(null); setAttachedMime(undefined); setAttachedSize(undefined); }}>
+                      <X className="h-3.5 w-3.5 text-zinc-400" />
+                    </button>
                   </div>
                 ) : (
                   <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold text-violet-600 dark:text-violet-400">
-                    <input type="file" accept="image/*" className="hidden" onChange={handleAttachImage} disabled={uploadingImage} />
-                    <Upload className="h-3.5 w-3.5" /> {uploadingImage ? 'Uploading…' : 'Attach image'}
+                    <input type="file" accept={ATTACH_ACCEPT} className="hidden" onChange={handleAttachFile} disabled={uploadingImage} />
+                    <Upload className="h-3.5 w-3.5" /> {uploadingImage ? 'Uploading…' : 'Attach image or document'}
                   </label>
                 )}
+                <p className="mt-1 text-[10px] text-zinc-400">Images, videos, PDFs, and docs (jpg, png, gif, webp, mp4, mov, pdf, doc, docx, txt, csv, json, md).</p>
               </div>
               <div>
                 <Label htmlFor="bc-schedule">Send time (leave blank for as-soon-as-possible)</Label>
@@ -653,24 +678,34 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
                 onClick={() => openCampaign(c)}
                 className="flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 cursor-pointer hover:border-violet-300 hover:bg-violet-50/50 dark:hover:border-violet-800 dark:hover:bg-violet-950/20 transition-colors"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{c.listName}</span>
-                    <Badge tone="neutral">
-                      <span className="inline-flex items-center gap-1">
-                        {c.channel === 'email' ? <Mail className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
-                        {c.channel === 'email' ? 'Email' : 'WhatsApp'}
-                      </span>
-                    </Badge>
-                    <Badge tone={STATUS_TONE[c.status]}>{c.status}</Badge>
-                  </div>
-                  {c.channel === 'email' && c.subject && (
-                    <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 truncate mt-0.5">{c.subject}</p>
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  {c.attachments[0] && (
+                    attachmentKind({ type: c.attachments[0].type, mime: undefined }) === 'image' ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- small list thumbnail of an already-uploaded attachment
+                      <img src={c.attachments[0].url} alt="" className="h-9 w-9 shrink-0 rounded-[7px] object-cover" />
+                    ) : (
+                      <FileText className="h-9 w-9 shrink-0 rounded-[7px] bg-zinc-100 p-2 text-violet-500 dark:bg-zinc-800" />
+                    )
                   )}
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{c.body || '(image only)'}</p>
-                  <p className="text-[10px] text-zinc-400 mt-0.5">
-                    {c.enqueuedCount} of {c.totalCount} queued &middot; scheduled {formatDateTime(c.scheduledFor)} &middot; click for per-contact status
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{c.listName}</span>
+                      <Badge tone="neutral">
+                        <span className="inline-flex items-center gap-1">
+                          {c.channel === 'email' ? <Mail className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
+                          {c.channel === 'email' ? 'Email' : 'WhatsApp'}
+                        </span>
+                      </Badge>
+                      <Badge tone={STATUS_TONE[c.status]}>{c.status}</Badge>
+                    </div>
+                    {c.channel === 'email' && c.subject && (
+                      <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 truncate mt-0.5">{c.subject}</p>
+                    )}
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{c.body || (c.attachments[0]?.name ?? '(attachment only)')}</p>
+                    <p className="text-[10px] text-zinc-400 mt-0.5">
+                      {c.enqueuedCount} of {c.totalCount} queued &middot; scheduled {formatDateTime(c.scheduledFor)} &middot; click for per-contact status
+                    </p>
+                  </div>
                 </div>
                 {(c.status === 'scheduled' || c.status === 'sending') && (
                   <button
@@ -755,6 +790,29 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
               </button>
             </div>
             <div className="overflow-y-auto flex-1">
+              {(viewingCampaign.body || viewingCampaign.attachments[0]) && (
+                <div className="px-5 pt-4 space-y-2 border-b border-zinc-100 dark:border-zinc-800/60 pb-4">
+                  {viewingCampaign.channel === 'email' && viewingCampaign.subject && (
+                    <p className="text-xs font-black text-zinc-700 dark:text-zinc-200">{viewingCampaign.subject}</p>
+                  )}
+                  {viewingCampaign.body && <p className="text-xs text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap">{viewingCampaign.body}</p>}
+                  {viewingCampaign.attachments[0] && (
+                    attachmentKind({ type: viewingCampaign.attachments[0].type, mime: undefined }) === 'image' ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- preview of the attachment this broadcast sent
+                      <img src={viewingCampaign.attachments[0].url} alt="" className="max-h-40 rounded-xl object-cover" />
+                    ) : (
+                      <a
+                        href={viewingCampaign.attachments[0].url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> {viewingCampaign.attachments[0].name || 'Attachment'}
+                      </a>
+                    )
+                  )}
+                </div>
+              )}
               {loadingRecipients ? (
                 <p className="text-xs text-zinc-400 py-8 text-center">Loading…</p>
               ) : viewingRecipients.length === 0 ? (
