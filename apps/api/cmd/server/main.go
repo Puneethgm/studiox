@@ -335,7 +335,7 @@ func main() {
 	twilioClient := channels.NewTwilioSMS()
 	xClient := channels.NewXSender()
 	telegramClient := channels.NewTelegramSender()
-	emailClient := channels.NewSMTPSender(cfg.PublicAPIBaseURL)
+	emailClient := channels.NewSMTPSender(cfg.PublicAPIBaseURL, "./uploads")
 	lineClient := channels.NewLineSender()
 	msgWorker := messaging.NewOutboundWorker(msgRepo, msgBus, whatsappClient, messengerClient, instagramClient, twilioClient, xClient, telegramClient, emailClient, lineClient,
 		log.With("component", "messaging_worker"))

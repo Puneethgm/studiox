@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
+	"mime"
 	"net"
 	"net/smtp"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -95,13 +99,40 @@ type SMTPSender struct {
 	// relative path means nothing inside an email, which has no page to
 	// resolve it against.
 	publicBaseURL string
+	// uploadsDir is the local filesystem directory uploadMedia (http.go)
+	// saves files into — the same process can read a just-uploaded
+	// attachment straight off disk and embed it as a real MIME attachment,
+	// rather than sending recipients a bare link to click.
+	uploadsDir string
 }
 
 // NewSMTPSender builds an SMTPSender. publicBaseURL is this API's externally
-// reachable base URL (cfg.PublicAPIBaseURL), used to turn a stored upload
-// path into a link/image an email client can actually load.
-func NewSMTPSender(publicBaseURL string) *SMTPSender {
-	return &SMTPSender{publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
+// reachable base URL (cfg.PublicAPIBaseURL), used as a fallback link for
+// attachments it can't read locally (e.g. a third-party URL). uploadsDir is
+// the local directory uploadMedia saves uploads into.
+func NewSMTPSender(publicBaseURL, uploadsDir string) *SMTPSender {
+	return &SMTPSender{publicBaseURL: strings.TrimRight(publicBaseURL, "/"), uploadsDir: uploadsDir}
+}
+
+// localAttachmentPath returns the on-disk path for an attachment URL that
+// points at this API's own /uploads/<file>, and whether it does — a
+// third-party CDN URL doesn't, and falls back to a plain link instead.
+func (s *SMTPSender) localAttachmentPath(rawURL string) (string, bool) {
+	if s.uploadsDir == "" {
+		return "", false
+	}
+	idx := strings.Index(rawURL, "/uploads/")
+	if idx == -1 {
+		return "", false
+	}
+	name := rawURL[idx+len("/uploads/"):]
+	// Reject anything that isn't a bare filename — uploadMedia only ever
+	// generates "<uuid>.<ext>", so a slash here means a malformed/crafted
+	// URL, not a real upload; walking into it would escape uploadsDir.
+	if name == "" || strings.ContainsAny(name, "/\\") {
+		return "", false
+	}
+	return filepath.Join(s.uploadsDir, name), true
 }
 
 // resolveAttachmentURL absolutizes a stored attachment URL against
@@ -150,6 +181,19 @@ func (s *SMTPSender) SendText(ctx context.Context, accessToken, _, recipient, su
 	}
 	messageID := fmt.Sprintf("<%d.%s@%s>", time.Now().UnixNano(), randomHex(8), creds.Host)
 
+	// Non-image attachments we can read off local disk (our own uploads)
+	// get embedded as real MIME file attachments, the way every other
+	// email client's "Attach File" produces them — not just a link the
+	// recipient has to click out to. An image, or a document we can't
+	// read locally (e.g. a third-party URL), still falls back to the
+	// inline <img>/<a> treatment below.
+	type fileAttachment struct {
+		name string
+		path string
+		mime string
+	}
+	var fileAttachments []fileAttachment
+
 	plainBody := body
 	htmlBody := "<p>" + strings.ReplaceAll(html.EscapeString(body), "\n", "<br>") + "</p>"
 	for _, att := range attachments {
@@ -157,34 +201,80 @@ func (s *SMTPSender) SendText(ctx context.Context, accessToken, _, recipient, su
 			continue
 		}
 		resolved := s.resolveAttachmentURL(att.URL)
-		plainBody += "\n\n" + resolved
 		if att.Type == "image" {
+			plainBody += "\n\n" + resolved
 			htmlBody += fmt.Sprintf(`<p><img src="%s" alt="%s" style="max-width:100%%;"></p>`, html.EscapeString(resolved), html.EscapeString(att.Name))
-		} else {
-			linkText := att.Name
-			if linkText == "" {
-				linkText = resolved
-			}
-			htmlBody += fmt.Sprintf(`<p><a href="%s">%s</a></p>`, html.EscapeString(resolved), html.EscapeString(linkText))
+			continue
 		}
+		if path, ok := s.localAttachmentPath(att.URL); ok {
+			name := att.Name
+			if name == "" {
+				name = filepath.Base(path)
+			}
+			ct := mime.TypeByExtension(filepath.Ext(path))
+			if ct == "" {
+				ct = "application/octet-stream"
+			}
+			fileAttachments = append(fileAttachments, fileAttachment{name: name, path: path, mime: ct})
+			continue
+		}
+		// Not one of our own uploads (e.g. a third-party URL) — nothing
+		// to attach bytes for, so fall back to a plain link.
+		linkText := att.Name
+		if linkText == "" {
+			linkText = resolved
+		}
+		plainBody += "\n\n" + resolved
+		htmlBody += fmt.Sprintf(`<p><a href="%s">%s</a></p>`, html.EscapeString(resolved), html.EscapeString(linkText))
 	}
 
-	boundary := "smtp-" + randomHex(16)
+	altBoundary := "smtp-alt-" + randomHex(16)
+	var alt strings.Builder
+	alt.WriteString("--" + altBoundary + "\r\n")
+	alt.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
+	alt.WriteString(plainBody)
+	alt.WriteString("\r\n\r\n--" + altBoundary + "\r\n")
+	alt.WriteString("Content-Type: text/html; charset=UTF-8\r\n\r\n")
+	alt.WriteString(htmlBody)
+	alt.WriteString("\r\n\r\n--" + altBoundary + "--\r\n")
+
 	var msg strings.Builder
 	msg.WriteString("From: " + creds.From + "\r\n")
 	msg.WriteString("To: " + recipient + "\r\n")
 	msg.WriteString("Subject: " + subject + "\r\n")
 	msg.WriteString("Message-ID: " + messageID + "\r\n")
 	msg.WriteString("MIME-Version: 1.0\r\n")
-	msg.WriteString("Content-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n")
-	msg.WriteString("\r\n")
-	msg.WriteString("--" + boundary + "\r\n")
-	msg.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-	msg.WriteString(plainBody)
-	msg.WriteString("\r\n\r\n--" + boundary + "\r\n")
-	msg.WriteString("Content-Type: text/html; charset=UTF-8\r\n\r\n")
-	msg.WriteString(htmlBody)
-	msg.WriteString("\r\n\r\n--" + boundary + "--\r\n")
+
+	if len(fileAttachments) == 0 {
+		msg.WriteString("Content-Type: multipart/alternative; boundary=\"" + altBoundary + "\"\r\n\r\n")
+		msg.WriteString(alt.String())
+	} else {
+		mixedBoundary := "smtp-mixed-" + randomHex(16)
+		msg.WriteString("Content-Type: multipart/mixed; boundary=\"" + mixedBoundary + "\"\r\n\r\n")
+		msg.WriteString("--" + mixedBoundary + "\r\n")
+		msg.WriteString("Content-Type: multipart/alternative; boundary=\"" + altBoundary + "\"\r\n\r\n")
+		msg.WriteString(alt.String())
+		for _, fa := range fileAttachments {
+			data, err := os.ReadFile(fa.path) // #nosec G304 -- path built by localAttachmentPath, which rejects any filename containing a path separator
+			if err != nil {
+				continue // couldn't read it (e.g. since-deleted) — skip rather than fail the whole send
+			}
+			msg.WriteString("\r\n--" + mixedBoundary + "\r\n")
+			msg.WriteString("Content-Type: " + fa.mime + "; name=\"" + fa.name + "\"\r\n")
+			msg.WriteString("Content-Disposition: attachment; filename=\"" + fa.name + "\"\r\n")
+			msg.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+			encoded := base64.StdEncoding.EncodeToString(data)
+			for i := 0; i < len(encoded); i += 76 {
+				end := i + 76
+				if end > len(encoded) {
+					end = len(encoded)
+				}
+				msg.WriteString(encoded[i:end])
+				msg.WriteString("\r\n")
+			}
+		}
+		msg.WriteString("--" + mixedBoundary + "--\r\n")
+	}
 
 	if _, err := w.Write([]byte(msg.String())); err != nil {
 		return nil, fmt.Errorf("smtp write body: %w", err)
