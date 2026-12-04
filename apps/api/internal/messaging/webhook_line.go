@@ -1,10 +1,12 @@
 package messaging
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/projectx/api/internal/messaging/channels"
 	"github.com/projectx/api/internal/platform/httpx"
@@ -84,11 +86,23 @@ func (h *LineWebhookHandler) HandleInbound(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	for _, evt := range payload.Events {
-		if err := h.svc.HandleInboundLineMessage(r.Context(), channel, evt); err != nil {
-			log.Error("handle inbound line message", "err", err)
-		}
-	}
-
+	// Answer LINE right away: processing an event can involve several
+	// sequential outbound calls back to LINE itself (a profile lookup, then
+	// a media download for an image/video/audio/file message) on top of the
+	// DB work, which can run long enough that LINE's own webhook client
+	// gives up and drops the connection — that cancels r.Context(), and
+	// with it every operation still using it, including the DB insert.
+	// Processing on a background context (not tied to this now-already-
+	// answered request) avoids that entirely.
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+
+	bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	go func() {
+		defer cancel()
+		for _, evt := range payload.Events {
+			if err := h.svc.HandleInboundLineMessage(bgCtx, channel, evt); err != nil {
+				log.Error("handle inbound line message", "err", err)
+			}
+		}
+	}()
 }
