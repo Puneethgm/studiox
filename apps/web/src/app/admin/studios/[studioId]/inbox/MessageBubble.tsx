@@ -2,7 +2,8 @@
 
 // One message: who wrote it (by colour and label), its attachments, its ticks, and why it wasn't sent.
 
-import { Check, CheckCheck, Clock, FileText, MoreHorizontal, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, CheckCheck, Clock, Download, FileText, MoreHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { Menu } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/datetime';
@@ -33,6 +34,7 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
   const files = (msg.attachments ?? []) as InboxAttachment[];
   const images = files.filter((a) => attachmentKind(a) === 'image');
   const others = files.filter((a) => attachmentKind(a) !== 'image');
+  const [lightbox, setLightbox] = useState<InboxAttachment | null>(null);
 
   return (
     <li className={cn('group flex flex-col', out ? 'items-end' : 'items-start')}>
@@ -50,10 +52,10 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
           {!deleted && images.length > 0 && (
             <div className={cn('mt-1.5 grid gap-1', images.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
               {images.map((a, i) => (
-                <a key={`${a.url}-${i}`} href={a.url} target="_blank" rel="noopener noreferrer" aria-label={`Open image ${attachmentName(a)}`} className="block overflow-hidden rounded-[10px] bg-site-ink/[0.05]">
+                <button key={`${a.url}-${i}`} type="button" onClick={() => setLightbox(a)} aria-label={`Open image ${attachmentName(a)}`} className="block overflow-hidden rounded-[10px] bg-site-ink/[0.05]">
                   {/* eslint-disable-next-line @next/next/no-img-element -- a customer's own upload, any host */}
                   <img src={a.url} alt={a.name || 'Attached image'} className={cn('w-full object-cover', images.length > 1 ? 'h-28' : 'max-h-56 min-w-[180px]')} />
-                </a>
+                </button>
               ))}
             </div>
           )}
@@ -87,6 +89,40 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
           <span>Not sent · {sendFailureText(msg.failureReason)}</span>
           <button type="button" onClick={onRetry} className="font-medium underline underline-offset-2 hover:text-red-800">Retry</button>
         </p>
+      )}
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={attachmentName(lightbox)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightbox(null)}
+            aria-label="Close"
+            className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <a
+            href={lightbox.url}
+            download={attachmentName(lightbox)}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Download ${attachmentName(lightbox)}`}
+            className="absolute right-16 top-4 grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+          >
+            <Download className="h-5 w-5" />
+          </a>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a customer's own upload, any host */}
+          <img
+            src={lightbox.url}
+            alt={lightbox.name || 'Attached image'}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[90vw] rounded-[10px] object-contain"
+          />
+        </div>
       )}
     </li>
   );
