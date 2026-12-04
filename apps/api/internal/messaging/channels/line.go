@@ -132,6 +132,50 @@ func lineAttachmentMessage(att Attachment) (map[string]any, bool) {
 	}
 }
 
+// LineProfile is the subset of GET /v2/bot/profile/{userId} we need to show
+// a sender's real name in the inbox instead of their raw LINE user ID.
+type LineProfile struct {
+	DisplayName string `json:"displayName"`
+}
+
+// LineGetProfile fetches a specific user's profile — unlike LineGetBotInfo
+// (the bot's own identity), this is the sender's identity, and LINE's
+// inbound webhook payload never includes it (just the raw userId), so this
+// is the only way to learn a contact's display name. Only works for users
+// who have added the bot as a friend, which every inbound-message sender has
+// by definition.
+func LineGetProfile(ctx context.Context, httpClient *http.Client, channelAccessToken, userID string) (LineProfile, error) {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 10 * time.Second}
+	}
+
+	url := fmt.Sprintf("%s/v2/bot/profile/%s", LineAPIBaseURL, userID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return LineProfile{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+channelAccessToken)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return LineProfile{}, fmt.Errorf("line profile http: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode >= 300 {
+		var parsed lineAPIError
+		_ = json.Unmarshal(body, &parsed)
+		return LineProfile{}, fmt.Errorf("line profile: %s", parsed.Message)
+	}
+
+	var profile LineProfile
+	if err := json.Unmarshal(body, &profile); err != nil {
+		return LineProfile{}, fmt.Errorf("line profile decode: %w", err)
+	}
+	return profile, nil
+}
+
 // LineBotInfo is the subset of GET /v2/bot/info we need at connect time.
 type LineBotInfo struct {
 	UserID      string `json:"userId"`

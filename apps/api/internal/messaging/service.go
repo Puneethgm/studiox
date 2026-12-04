@@ -1304,6 +1304,22 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 	msg := evt.Message
 	userID := evt.Source.UserID
 
+	// LINE's webhook payload never includes the sender's name (just their
+	// raw userId) — unlike Telegram, it has to be fetched separately via
+	// the profile API. FindOrCreateIdentity only ever writes this once (see
+	// its write-once-then-lock comment), so a failure here just means this
+	// identity stays displayed by its raw userId rather than blocking the
+	// message.
+	var lineDisplayName string
+	var creds channels.LineCredentials
+	if err := json.Unmarshal([]byte(channel.AccessToken), &creds); err == nil && creds.ChannelAccessToken != "" {
+		if profile, err := channels.LineGetProfile(ctx, nil, creds.ChannelAccessToken, userID); err == nil {
+			lineDisplayName = profile.DisplayName
+		} else {
+			slog.Warn("line profile lookup failed", "err", err, "user_id", userID)
+		}
+	}
+
 	tx, err := s.repo.Pool().BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -1312,7 +1328,7 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 
 	// 1. Identity: the LINE userId (stable per bot — LINE issues a
 	// different userId for the same person on each separate channel).
-	identity, err := s.repo.FindOrCreateIdentity(ctx, tx, channel.StudioID, IdentityLineUserID, userID, "")
+	identity, err := s.repo.FindOrCreateIdentity(ctx, tx, channel.StudioID, IdentityLineUserID, userID, lineDisplayName)
 	if err != nil {
 		return err
 	}
@@ -1369,8 +1385,7 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 	body := msg.Text
 	var atts []Attachment
 	if messageID, attType, mimeHint := msg.Media(); messageID != "" {
-		var creds channels.LineCredentials
-		if err := json.Unmarshal([]byte(channel.AccessToken), &creds); err == nil && creds.ChannelAccessToken != "" {
+		if creds.ChannelAccessToken != "" {
 			url, name, dlErr := channels.LineDownloadContent(ctx, nil, creds.ChannelAccessToken, messageID, mimeHint)
 			if dlErr != nil {
 				slog.Warn("line media download failed", "err", dlErr, "message_id", messageID)
