@@ -35,6 +35,7 @@ import (
 	"github.com/projectx/api/internal/integrations/google"
 	"github.com/projectx/api/internal/integrations/llm"
 	"github.com/projectx/api/internal/integrations/llmgateway"
+	"github.com/projectx/api/internal/integrations/localocr"
 	"github.com/projectx/api/internal/integrations/sheets"
 	"github.com/projectx/api/internal/integrations/sheets/inbound"
 	"github.com/projectx/api/internal/leads"
@@ -273,9 +274,18 @@ func main() {
 	studiosSvc := studios.NewService(studiosRepo, identityRepo, glofoxClient, crmExecutor, embeddingsClient, mailer, frontendURL, s3Uploader, auditLogger)
 	reviewsHandler := reviews.NewHandler(reviewsRepo)
 
+	// ocr-service's address on the Docker network — see deploy/
+	// docker-compose.yml's "ocr-service" entry and deploy/ocr-service.Dockerfile.
+	ocrServiceURL := os.Getenv("OCR_SERVICE_URL")
+	if ocrServiceURL == "" {
+		ocrServiceURL = "http://ocr-service:8100"
+	}
+	ocrClient := localocr.New(ocrServiceURL)
+
 	studiosHandler := studios.NewHandler(studiosSvc, cfg.Sheets.CredentialsPath, s3Uploader, llmRepo, bifrostClient).
 		WithSecAudit(secAuditLogger).
-		WithRiskAlerting(mailer, os.Getenv("PLATFORM_SECURITY_ALERT_EMAIL"))
+		WithRiskAlerting(mailer, os.Getenv("PLATFORM_SECURITY_ALERT_EMAIL")).
+		WithOCRClient(ocrClient)
 
 	// Identity needs to enrich /me + /login responses with the user's studio
 	// brand info. Wire studios in via a callback to keep the import direction one-way.
@@ -323,7 +333,8 @@ func main() {
 	// --- messaging (channels + inbox) ---
 	msgRepo := messaging.NewRepo(pool, cipher)
 	msgBus := messaging.NewInProcBus()
-	msgSvc := messaging.NewService(msgRepo, msgBus, cfg.PublicFormBaseURL, cfg.PublicAPIBaseURL, studiosRepo, mailer, frontendURL)
+	msgSvc := messaging.NewService(msgRepo, msgBus, cfg.PublicFormBaseURL, cfg.PublicAPIBaseURL, studiosRepo, mailer, frontendURL).
+		WithOCRClient(ocrClient)
 
 	// Wire DND job-cancellation callback into leads, keeping the import
 	// direction one-way (leads doesn't import messaging).

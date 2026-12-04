@@ -21,6 +21,7 @@ import (
 	"github.com/projectx/api/internal/identity"
 	"github.com/projectx/api/internal/integrations/bifrost"
 	"github.com/projectx/api/internal/integrations/llm"
+	"github.com/projectx/api/internal/integrations/localocr"
 	"github.com/projectx/api/internal/platform/billing"
 	"github.com/projectx/api/internal/platform/httpx"
 	"github.com/projectx/api/internal/platform/mail"
@@ -48,6 +49,10 @@ type Handler struct {
 	// fields of the same purpose/name.
 	mailer             *mail.Sender
 	platformAlertEmail string
+	// ocrClient is the local self-hosted OCR backend (see
+	// internal/integrations/localocr) — Knowledge Base image OCR used to
+	// call Mistral's cloud API; this keeps it on our own server instead.
+	ocrClient *localocr.Client
 }
 
 // WithRiskAlerting wires task 3.7's alert sender + recipient into h.
@@ -73,6 +78,12 @@ func NewHandler(svc *Service, credentialsPath string, s3Uploader *s3.Uploader, l
 // WithSecAudit wires the security-audit-log writer into h (task 3.3).
 func (h *Handler) WithSecAudit(l *secaudit.Logger) *Handler {
 	h.secAudit = l
+	return h
+}
+
+// WithOCRClient wires the local OCR backend into h — see ocrClient.
+func (h *Handler) WithOCRClient(c *localocr.Client) *Handler {
+	h.ocrClient = c
 	return h
 }
 

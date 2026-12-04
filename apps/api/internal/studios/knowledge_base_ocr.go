@@ -10,7 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"github.com/projectx/api/internal/integrations/mistral"
 	"github.com/projectx/api/internal/platform/httpx"
 )
 
@@ -21,7 +20,7 @@ var ocrAllowedExt = map[string]bool{
 // OCRKnowledgeBaseImage godoc
 //
 //	@Summary		Extract text from an image for the Knowledge Base
-//	@Description	Runs Mistral OCR on an uploaded image and returns the extracted text. Does NOT save anything to the knowledge base or trigger embedding — this is the review step; the admin confirms the (editable) text client-side before it's added via the normal knowledge-base save, which is what actually triggers embedding.
+//	@Description	Runs local OCR (LiteParse + OCRia-nano-1, self-hosted — see internal/integrations/localocr) on an uploaded image and returns the extracted text. Does NOT save anything to the knowledge base or trigger embedding — this is the review step; the admin confirms the (editable) text client-side before it's added via the normal knowledge-base save, which is what actually triggers embedding.
 //	@Tags			Knowledge Base
 //	@Security		CookieAuth
 //	@Accept			multipart/form-data
@@ -29,13 +28,12 @@ var ocrAllowedExt = map[string]bool{
 //	@Param			studioId	path		string	true	"Studio ID"
 //	@Param			file		formData	file	true	"Image to OCR (jpg/jpeg/png/webp)"
 //	@Success		200			{object}	map[string]interface{}
-//	@Failure		400			{object}	httpx.ErrorResponse	"missing Mistral API key, unsupported file type, or missing file"
+//	@Failure		400			{object}	httpx.ErrorResponse	"unsupported file type or missing file"
 //	@Failure		500			{object}	httpx.ErrorResponse
 //	@Failure		502			{object}	httpx.ErrorResponse	"OCR request failed"
 //	@Router			/api/v1/studios/{studioId}/knowledge-base/ocr [post]
 func (h *Handler) OCRKnowledgeBaseImage(w http.ResponseWriter, r *http.Request) {
-	studioID, err := uuid.Parse(chi.URLParam(r, "studioId"))
-	if err != nil {
+	if _, err := uuid.Parse(chi.URLParam(r, "studioId")); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_id", "invalid id")
 		return
 	}
@@ -75,17 +73,12 @@ func (h *Handler) OCRKnowledgeBaseImage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	studio, err := h.svc.GetByID(r.Context(), studioID)
-	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to load studio config")
-		return
-	}
-	if studio.MistralAPIKey == "" {
-		httpx.WriteError(w, http.StatusBadRequest, "missing_api_key", "Please configure your Mistral API Key in Settings → AI Assistant to extract text from images.")
+	if h.ocrClient == nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "OCR service not configured")
 		return
 	}
 
-	text, err := mistral.New().OCRImage(r.Context(), studio.MistralAPIKey, imageBytes, contentType)
+	text, err := h.ocrClient.OCRImage(r.Context(), imageBytes, header.Filename)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "ocr_failed", "Text extraction failed: "+err.Error())
 		return

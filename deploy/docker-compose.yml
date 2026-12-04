@@ -300,6 +300,22 @@ services:
     networks:
       - backend
 
+  ocr-service:
+    build:
+      context: ..
+      dockerfile: deploy/ocr-service.Dockerfile
+    image: projectx-ocr-service:local
+    restart: always
+    # OCRia-nano-1 is an 8.1M-parameter model — one core is genuinely
+    # enough, confirmed in local testing (~100-200ms per image). Pinning it
+    # here keeps that true under load too, rather than letting this one
+    # lightweight service eat CPU the API/web containers need.
+    cpus: "1"
+    depends_on:
+      - api
+    networks:
+      - backend
+
   embeddings:
     build:
       context: ..

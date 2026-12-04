@@ -3,7 +3,7 @@
 // One message: who wrote it (by colour and label), its attachments, its ticks, and why it wasn't sent.
 
 import { useState } from 'react';
-import { Check, CheckCheck, Clock, Download, FileText, MoreHorizontal, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, CheckCheck, Clock, Download, FileText, MoreHorizontal, ScanText, Sparkles, Trash2, X } from 'lucide-react';
 import { Menu } from '@/components/ui/Menu';
 import { cn } from '@/lib/cn';
 import { formatTime } from '@/lib/datetime';
@@ -35,6 +35,8 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
   const images = files.filter((a) => attachmentKind(a) === 'image');
   const others = files.filter((a) => attachmentKind(a) !== 'image');
   const [lightbox, setLightbox] = useState<InboxAttachment | null>(null);
+  const [showOcr, setShowOcr] = useState(false);
+  const ocrTexts = images.map((a) => a.ocrText?.trim()).filter((t): t is string => !!t);
 
   return (
     <li className={cn('group flex flex-col', out ? 'items-end' : 'items-start')}>
@@ -57,6 +59,23 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
                   <img src={a.url} alt={a.name || 'Attached image'} className={cn('w-full object-cover', images.length > 1 ? 'h-28' : 'max-h-56 min-w-[180px]')} />
                 </button>
               ))}
+            </div>
+          )}
+          {!deleted && ocrTexts.length > 0 && (
+            <div className="mt-1.5">
+              <button
+                type="button"
+                onClick={() => setShowOcr((v) => !v)}
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-site-ink/60 hover:text-site-ink/80"
+              >
+                <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+                {showOcr ? 'Hide extracted text' : 'Extracted text'}
+              </button>
+              {showOcr && (
+                <div className="mt-1 whitespace-pre-wrap break-words rounded-[10px] bg-site-ink/[0.05] px-2.5 py-2 text-[13px] leading-5 text-site-ink2 [overflow-wrap:anywhere]">
+                  {ocrTexts.join('\n\n')}
+                </div>
+              )}
             </div>
           )}
           {!deleted && others.map((a, i) => (attachmentKind(a) === 'video' ? (

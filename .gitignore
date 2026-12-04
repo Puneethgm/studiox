@@ -50,6 +50,10 @@ apps/api/tmp/
 *.out
 coverage.txt
 
+# Python (apps/ocr-service)
+__pycache__/
+*.pyc
+
 # OS / editor
 .DS_Store
 .idea/

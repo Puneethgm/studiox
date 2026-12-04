@@ -180,6 +180,10 @@ type Attachment struct {
 	URL  string `json:"url"`
 	Mime string `json:"mime,omitempty"`
 	Name string `json:"name,omitempty"`
+	// OcrText is text extracted from an image attachment by the local OCR
+	// backend (see internal/integrations/localocr) — set best-effort at
+	// inbound time, empty when OCR wasn't run or found nothing.
+	OcrText string `json:"ocrText,omitempty"`
 }
 
 type Message struct {

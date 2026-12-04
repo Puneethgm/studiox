@@ -336,6 +336,8 @@ export interface Attachment {
   url?: string;
   mime?: string;
   name?: string;
+  /** Text extracted by the local OCR backend, when this is an image — unset if OCR wasn't run or found nothing. */
+  ocrText?: string;
 }
 
 export interface Message {

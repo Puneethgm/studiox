@@ -1,0 +1,4 @@
+fastapi==0.120.1
+uvicorn==0.38.0
+python-multipart==0.0.20
+liteparse==2.22.0

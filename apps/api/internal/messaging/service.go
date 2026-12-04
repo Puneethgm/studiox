@@ -21,6 +21,7 @@ import (
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/client"
 
+	"github.com/projectx/api/internal/integrations/localocr"
 	"github.com/projectx/api/internal/leads"
 	"github.com/projectx/api/internal/messaging/channels"
 	"github.com/projectx/api/internal/platform/billing"
@@ -41,6 +42,18 @@ type Service struct {
 	studiosRepo *studios.Repo
 	mailer      *mail.Sender
 	frontendURL string
+	// ocrClient is the local self-hosted OCR backend (LiteParse +
+	// OCRia-nano-1 — see internal/integrations/localocr), run over every
+	// inbound image attachment to pull out its text (receipts, screenshots,
+	// etc). nil-safe: ocrImageAttachment below is a no-op without it, same
+	// as this package's other optional integrations.
+	ocrClient *localocr.Client
+}
+
+// WithOCRClient wires the local OCR backend into s — see ocrClient.
+func (s *Service) WithOCRClient(c *localocr.Client) *Service {
+	s.ocrClient = c
+	return s
 }
 
 func NewService(repo *Repo, bus Bus, publicFormBaseURL, publicAPIBaseURL string, studiosRepo *studios.Repo, mailer *mail.Sender, frontendURL string) *Service {
@@ -639,7 +652,9 @@ func (s *Service) HandleInboundWhatsAppMessage(ctx context.Context,
 				url = strings.TrimRight(s.publicFormBaseURL, "/") + url
 			}
 		}
-		atts = append(atts, Attachment{Type: "image", URL: url, Mime: msg.Image.MimeType, Name: name})
+		att := Attachment{Type: "image", URL: url, Mime: msg.Image.MimeType, Name: name}
+		s.ocrImageAttachment(ctx, &att)
+		atts = append(atts, att)
 		if body == "" {
 			body = msg.Image.Caption
 		}
@@ -848,6 +863,51 @@ func sanitizeUploadToken(s string) string {
 		s = "unknown"
 	}
 	return s
+}
+
+// ocrImageAttachment runs local OCR (see localocr) on an inbound image
+// attachment and fills in its OcrText in place — every inbound-media
+// handler (WhatsApp Meta, WhatsApp Web, LINE) calls this right after
+// building the attachment, same way they already resolve its URL. A
+// failure here (OCR service down, file already gone, etc.) is logged and
+// swallowed rather than returned: the attachment itself already downloaded
+// fine, and the OCR text is a bonus, not something worth failing the whole
+// inbound message over.
+func (s *Service) ocrImageAttachment(ctx context.Context, att *Attachment) {
+	if s.ocrClient == nil || att == nil || att.Type != "image" || att.URL == "" {
+		return
+	}
+	path, ok := localUploadPath(att.URL)
+	if !ok {
+		return // a third-party-hosted URL, not one of our own /uploads/ files — nothing local to read
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- path built by localUploadPath, which rejects any filename containing a path separator
+	if err != nil {
+		return
+	}
+	text, err := s.ocrClient.OCRImage(ctx, data, filepath.Base(path))
+	if err != nil {
+		slog.Warn("local ocr failed", "err", err, "url", att.URL)
+		return
+	}
+	att.OcrText = text
+}
+
+// localUploadPath returns the on-disk path for an attachment URL that
+// points at this API's own /uploads/<file>, and whether it does — mirrors
+// channels.SMTPSender.localAttachmentPath's same safety reasoning (a
+// filename containing a path separator means a malformed/crafted URL, not
+// a real upload, and would otherwise escape the uploads directory).
+func localUploadPath(rawURL string) (string, bool) {
+	idx := strings.Index(rawURL, "/uploads/")
+	if idx == -1 {
+		return "", false
+	}
+	name := rawURL[idx+len("/uploads/"):]
+	if name == "" || strings.ContainsAny(name, "/\\") {
+		return "", false
+	}
+	return filepath.Join("uploads", name), true
 }
 
 // HandleInboundMessaging processes a DM from Instagram or Facebook Messenger.
@@ -1407,7 +1467,9 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 				if msg.FileName != "" {
 					name = msg.FileName
 				}
-				atts = append(atts, Attachment{Type: attType, URL: url, Mime: mimeHint, Name: name})
+				att := Attachment{Type: attType, URL: url, Mime: mimeHint, Name: name}
+				s.ocrImageAttachment(ctx, &att)
+				atts = append(atts, att)
 			}
 		}
 	}
@@ -1477,6 +1539,10 @@ func randomHex(n int) (string, error) {
 // HandleInboundSMS, and the same inbound/outbound branching
 // handleWAWebBackfillOne already used for historical import.
 func (s *Service) HandleInboundWAWeb(ctx context.Context, studioID uuid.UUID, from, body, externalID string, fromMe bool, sentAt time.Time, pushName, participantJID, participantName string, attachments []Attachment) error {
+	for i := range attachments {
+		s.ocrImageAttachment(ctx, &attachments[i])
+	}
+
 	// 1. Resolve the whatsapp_web channel for this studio.
 	channel, err := s.repo.GetActiveChannelByKind(ctx, studioID, KindWhatsAppWeb)
 	if err != nil || channel == nil {
