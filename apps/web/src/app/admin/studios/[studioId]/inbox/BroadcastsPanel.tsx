@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Upload, Send, Trash2, X, RotateCw, Image as ImageIcon, Mail, MessageCircle } from 'lucide-react';
+import { Upload, Send, Trash2, X, RotateCw, Image as ImageIcon, Mail, MessageCircle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -127,6 +127,11 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const [scheduling, setScheduling] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
 
+  // AI compose
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [generatingAI, setGeneratingAI] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -150,6 +155,36 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Auto-refresh while a broadcast is actively going out, so "X of Y sent"
+  // updates on its own instead of needing a manual page refresh — the
+  // worker itself only ticks once a minute, so a short poll here is enough
+  // to catch each tick without hammering the API.
+  const hasActiveCampaign = campaigns.some((c) => c.status === 'scheduled' || c.status === 'sending');
+  useEffect(() => {
+    if (!hasActiveCampaign) return;
+    const id = setInterval(load, 5000);
+    return () => clearInterval(id);
+  }, [hasActiveCampaign, load]);
+
+  // Keep the open campaign modal's own copy in sync with the background
+  // poll above — otherwise its status/count would freeze at whatever it
+  // was when the modal opened, including the "scheduled"/"sending" check
+  // the next effect uses to decide whether to keep polling recipients.
+  useEffect(() => {
+    if (!viewingCampaign) return;
+    const fresh = campaigns.find((c) => c.id === viewingCampaign.id);
+    if (fresh && fresh !== viewingCampaign) setViewingCampaign(fresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaigns]);
+
+  // Same idea for the open campaign detail modal's per-recipient table.
+  useEffect(() => {
+    if (!viewingCampaign || (viewingCampaign.status !== 'scheduled' && viewingCampaign.status !== 'sending')) return;
+    const id = setInterval(() => openCampaign(viewingCampaign), 5000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewingCampaign?.id, viewingCampaign?.status]);
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -279,6 +314,28 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
     if (tmpl) setBody(tmpl.body);
   }
 
+  async function generateWithAI() {
+    if (!aiPrompt.trim()) {
+      setAiError('Describe what you want the message to say first.');
+      return;
+    }
+    setAiError(null);
+    setGeneratingAI(true);
+    try {
+      const res = await api<{ subject: string; body: string }>(`/api/v1/studios/${studioId}/messaging/ai/generate`, {
+        method: 'POST',
+        json: { prompt: aiPrompt.trim(), type: 'broadcast' },
+      });
+      setBody(res.body || '');
+      if (channel === 'email' && res.subject) setSubject(res.subject);
+      setTemplateId('');
+    } catch (err) {
+      setAiError(err instanceof ApiError ? err.message : 'Could not generate a message right now.');
+    } finally {
+      setGeneratingAI(false);
+    }
+  }
+
   async function scheduleCampaign() {
     setComposeError(null);
     if (!selectedListId) {
@@ -315,6 +372,8 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
       setAttachedUrl(null);
       setAttachedName(null);
       setScheduledFor('');
+      setAiPrompt('');
+      setAiError(null);
       await load();
     } catch (err) {
       setComposeError(err instanceof ApiError ? err.message : 'Could not schedule the broadcast.');
@@ -490,6 +549,26 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
                   <Input id="bc-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. This week's class schedule" />
                 </div>
               )}
+              <div className="rounded-xl border border-violet-200/60 bg-violet-50/50 dark:border-violet-900/40 dark:bg-violet-950/20 p-3 space-y-2">
+                <Label htmlFor="bc-ai-prompt">
+                  <span className="inline-flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-violet-500" /> Write it with AI</span>
+                </Label>
+                <textarea
+                  id="bc-ai-prompt"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  rows={2}
+                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-sm"
+                  placeholder="Describe what to send, e.g. remind everyone classes are closed this Friday for the public holiday"
+                />
+                {aiError && <p className="text-xs font-semibold text-red-500">{aiError}</p>}
+                <Button size="sm" variant="ghost" loading={generatingAI} leftIcon={<Sparkles className="h-3.5 w-3.5" />} onClick={generateWithAI}>
+                  Generate {channel === 'email' ? 'subject & message' : 'message'}
+                </Button>
+                <p className="text-[10px] text-zinc-400">
+                  Writes the {channel === 'email' ? 'subject and ' : ''}message below — personalized automatically per recipient with their name and your studio's name/phone when sent.
+                </p>
+              </div>
               {templates.length > 0 && (
                 <div>
                   <Label htmlFor="bc-template">Template (optional)</Label>

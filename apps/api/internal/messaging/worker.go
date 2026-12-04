@@ -298,8 +298,8 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 	}
 
 	// Resolve template variables for the message body
-	var studioName string
-	err = w.repo.Pool().QueryRow(ctx, "SELECT name FROM studios WHERE id = $1", j.StudioID).Scan(&studioName)
+	var studioName, studioPhone string
+	err = w.repo.Pool().QueryRow(ctx, "SELECT name, COALESCE(contact_phone, '') FROM studios WHERE id = $1", j.StudioID).Scan(&studioName, &studioPhone)
 	if err != nil {
 		w.log.Error("failed to fetch studio name for template replacement", "err", err)
 	}
@@ -330,9 +330,18 @@ func (w *OutboundWorker) dispatch(ctx context.Context, j OutboundJob) {
 		contactFirstName = "there"
 	}
 
-	// Replace placeholders in the body
-	j.Body = strings.ReplaceAll(j.Body, "{{contact.first_name}}", contactFirstName)
-	j.Body = strings.ReplaceAll(j.Body, "{{studio.name}}", studioName)
+	// Replace placeholders in the body and (for email) the subject line —
+	// a subject like "Hi {{contact.first_name}}, ..." is a normal thing
+	// for an AI-generated broadcast to produce, so it needs the same
+	// substitution the body gets, not just a literal pass-through.
+	for _, pair := range [][2]string{
+		{"{{contact.first_name}}", contactFirstName},
+		{"{{studio.name}}", studioName},
+		{"{{studio.phone}}", studioPhone},
+	} {
+		j.Body = strings.ReplaceAll(j.Body, pair[0], pair[1])
+		j.Subject = strings.ReplaceAll(j.Subject, pair[0], pair[1])
+	}
 	j.Body = strings.ReplaceAll(j.Body, "{{campaign.name}}", campaignName)
 	j.Body = formatMarkdownTablesAsPlainText(j.Body)
 	// In local/dev mode, allow error status channels for testing.

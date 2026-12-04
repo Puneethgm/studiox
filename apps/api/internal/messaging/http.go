@@ -2524,13 +2524,13 @@ func platformHashtagGuidance(platform string) string {
 // aiGenerateTemplate godoc
 //
 //	@Summary		Generate message/social copy with AI
-//	@Description	Generates either a customer message template ("type" omitted/other) or social media post copy + hashtags ("type":"social") from a free-text prompt, using whichever AI provider (Groq/Gemini/Claude) this studio has configured — the same provider waterfall the chat AI uses, not one hardcoded provider.
+//	@Description	Generates a customer message template ("type" omitted/other), social media post copy + hashtags ("type":"social"), or a broadcast subject+body ("type":"broadcast") from a free-text prompt, using whichever AI provider (Groq/Gemini/Claude) this studio has configured — the same provider waterfall the chat AI uses, not one hardcoded provider.
 //	@Tags			Messaging - AI
 //	@Security		CookieAuth
 //	@Accept			json
 //	@Produce		json
 //	@Param			studioId	path		string					true	"Studio ID"
-//	@Param			body		body		map[string]interface{}	true	"Generation request: prompt, type (\"social\" or omitted), platform (for \"social\")"
+//	@Param			body		body		map[string]interface{}	true	"Generation request: prompt, type (\"social\", \"broadcast\", or omitted), platform (for \"social\")"
 //	@Success		200			{object}	map[string]interface{}
 //	@Failure		400			{object}	httpx.ErrorResponse	"no AI provider configured"
 //	@Failure		500			{object}	httpx.ErrorResponse	"failed to load studio config"
@@ -2559,7 +2559,23 @@ func (h *Handler) aiGenerateTemplate(w http.ResponseWriter, r *http.Request) {
 
 	var systemInstruction string
 	isSocial := req.Type == "social"
-	if isSocial {
+	isBroadcast := req.Type == "broadcast"
+	if isBroadcast {
+		systemInstruction = `You are writing a broadcast message a fitness studio will send to a list of its leads/customers at once (over WhatsApp or email — the same copy serves either).
+Important:
+1. Start with a greeting that uses the placeholder {{contact.first_name}} exactly as written (e.g. "Hi {{contact.first_name}},") — do not invent a name.
+2. End with a brief, warm sign-off that thanks the recipient and names the studio using the placeholder {{studio.name}} exactly as written (e.g. "Thank you,\n{{studio.name}}").
+3. If the instruction calls for a phone number or asks people to call in, use the placeholder {{studio.phone}} exactly as written instead of inventing a number.
+4. Keep the body brief and conversational — a few short sentences, not an essay.
+5. Also write a short, compelling subject line (used only if sent by email; ignored for WhatsApp).
+6. Do not invent any other placeholder — only {{contact.first_name}}, {{studio.name}}, and {{studio.phone}} are real.
+
+Write the message based on this instruction: ` + req.Prompt + `
+
+Respond in EXACTLY this format, nothing else, no markdown:
+SUBJECT: <short email subject line>
+BODY: <the full message, greeting through sign-off>`
+	} else if isSocial {
 		platform := req.Platform
 		if platform == "" {
 			platform = "social media"
@@ -2596,17 +2612,42 @@ Generate the message content based on this instruction: ` + req.Prompt
 	}
 	slog.Info("social planner ai generate", "studio_id", studioID, "source", source, "type", req.Type)
 
-	var body string
+	var body, subject string
 	var hashtags []string
-	if isSocial {
+	switch {
+	case isSocial:
 		caption, tags := parseHashtagResponse(generatedText)
 		body = caption
 		hashtags = tags
-	} else {
+	case isBroadcast:
+		subject, body = parseSubjectBodyResponse(generatedText)
+	default:
 		body = fmt.Sprintf("Hi {{contact.first_name}},\n\n%s\n\nBest,\n{{studio.name}} Team", strings.TrimSpace(generatedText))
 	}
 
-	httpx.JSON(w, http.StatusOK, map[string]any{"body": body, "text": body, "hashtags": hashtags})
+	httpx.JSON(w, http.StatusOK, map[string]any{"body": body, "text": body, "subject": subject, "hashtags": hashtags})
+}
+
+// parseSubjectBodyResponse splits a "SUBJECT: ...\nBODY: ..." response (the
+// format aiGenerateTemplate's broadcast prompt asks for) into its two
+// parts. If the model didn't follow the format (no BODY marker), the whole
+// reply is treated as the body and subject is left blank rather than
+// dropping content the studio asked for.
+func parseSubjectBodyResponse(raw string) (subject, body string) {
+	const subjectMarker = "SUBJECT:"
+	const bodyMarker = "BODY:"
+
+	bIdx := strings.Index(raw, bodyMarker)
+	if bIdx == -1 {
+		return "", strings.TrimSpace(raw)
+	}
+
+	subjectPart := strings.TrimSpace(raw[:bIdx])
+	subjectPart = strings.TrimPrefix(subjectPart, subjectMarker)
+	subject = strings.TrimSpace(subjectPart)
+
+	body = strings.TrimSpace(raw[bIdx+len(bodyMarker):])
+	return subject, body
 }
 
 // uploadMedia accepts a multipart/form-data upload (field "file"), saves it
