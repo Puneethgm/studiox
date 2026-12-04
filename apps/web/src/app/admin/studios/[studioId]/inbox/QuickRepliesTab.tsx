@@ -2,7 +2,7 @@
 
 // Quick replies (15d): the answers the composer offers, and the sheet that writes one.
 
-import { FileText, Image as ImageIcon, Pencil, Plus, Trash2, Video } from 'lucide-react';
+import { FileText, Image as ImageIcon, Music, Pencil, Plus, Trash2, Video } from 'lucide-react';
 import { useState } from 'react';
 import { KindLogo } from '@/app/admin/studios/[studioId]/channels/KindLogo';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +17,7 @@ import { logoKinds, matches } from './toolLogic';
 import type { ToolsState } from './useTools';
 
 const GRID = 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_132px_32px] xl:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_184px_32px]';
-const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText };
+const MEDIA_ICON = { image: ImageIcon, video: Video, audio: Music, document: FileText };
 
 export function QuickRepliesTab({ tools }: { tools: ToolsState }) {
   const { studioId, templates, templatesState } = tools;

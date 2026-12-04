@@ -59,6 +59,8 @@ export function MessageBubble({ msg, author, canDelete, onDelete, onRetry }: {
           )}
           {!deleted && others.map((a, i) => (attachmentKind(a) === 'video' ? (
             <video key={`${a.url}-${i}`} src={a.url} controls className="mt-1.5 max-h-56 w-full min-w-[220px] rounded-[10px] bg-black" />
+          ) : attachmentKind(a) === 'audio' ? (
+            <audio key={`${a.url}-${i}`} src={a.url} controls className="mt-1.5 w-full min-w-[220px]" />
           ) : (
             <a key={`${a.url}-${i}`} href={a.url} target="_blank" rel="noopener noreferrer" className="mt-1.5 flex min-w-[180px] items-center gap-2.5 rounded-[10px] bg-white/70 px-3 py-2 ring-1 ring-inset ring-black/[0.07] hover:bg-white">
               <FileText className="h-5 w-5 shrink-0 text-site-ink/70" strokeWidth={1.75} aria-hidden="true" />

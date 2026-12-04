@@ -228,8 +228,9 @@ export function sendFailureText(reason?: string): string {
   return jobFailureReason(r);
 }
 
-export function attachmentKind(a: InboxAttachment): 'image' | 'video' | 'document' {
+export function attachmentKind(a: InboxAttachment): 'image' | 'video' | 'audio' | 'document' {
   if (a.type === 'video' || a.mime?.startsWith('video/')) return 'video';
+  if (a.type === 'audio' || a.mime?.startsWith('audio/')) return 'audio';
   if (a.type === 'document' || (a.mime && !a.mime.startsWith('image/'))) return 'document';
   return 'image';
 }

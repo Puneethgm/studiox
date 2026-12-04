@@ -2,7 +2,7 @@
 
 // Scheduled (15b): the messages waiting to go out, and the sheet that schedules or edits one.
 
-import { FileText, Image as ImageIcon, Pencil, Plus, RotateCw, Send, Trash2, Video } from 'lucide-react';
+import { FileText, Image as ImageIcon, Music, Pencil, Plus, RotateCw, Send, Trash2, Video } from 'lucide-react';
 import { useState } from 'react';
 import { Pill } from '@/app/admin/leads/parts';
 import { KindLogo } from '@/app/admin/studios/[studioId]/channels/KindLogo';
@@ -24,7 +24,7 @@ const RETRY_HELP = 'Retries every blocked message now. A message still over toda
 // 1024–1279: the channel is its logo alone and the date takes two lines, so names and messages keep their room.
 const GRID = 'lg:grid-cols-[minmax(0,1.3fr)_56px_minmax(0,1.2fr)_100px_92px_64px_32px] xl:grid-cols-[minmax(0,1.1fr)_128px_minmax(0,1.7fr)_144px_140px_64px_32px]';
 const TONE = { butter: 'bg-site-butter text-site-ink2', blush: 'bg-site-blush text-site-ink2' };
-const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText };
+const MEDIA_ICON = { image: ImageIcon, video: Video, audio: Music, document: FileText };
 
 export function ScheduledTab({ tools, studio, channels }: { tools: ToolsState; studio?: Studio; channels: ChannelKind[] | null }) {
   const { studioId, jobs, jobsState } = tools;
