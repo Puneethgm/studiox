@@ -1380,18 +1380,29 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 	}
 
 	// 3. Media, if any — LINE sends one attachment per message (no album
-	// concept), downloaded via the single content endpoint shared by every
-	// media type (see channels.LineDownloadContent).
+	// concept). Images/video/audio/files download via the single content
+	// endpoint shared by every one of those types (see
+	// channels.LineDownloadContent); a sticker is a pre-hosted CDN asset
+	// instead (see StickerImageURL), not per-message binary content, so it
+	// never goes through that download path.
 	body := msg.Text
 	var atts []Attachment
-	if messageID, attType, mimeHint := msg.Media(); messageID != "" {
+	if stickerURL := msg.StickerImageURL(); stickerURL != "" {
+		atts = append(atts, Attachment{Type: "image", URL: stickerURL, Name: "sticker.png"})
+	} else if messageID, attType, mimeHint := msg.Media(); messageID != "" {
 		if creds.ChannelAccessToken != "" {
-			url, name, dlErr := channels.LineDownloadContent(ctx, nil, creds.ChannelAccessToken, messageID, mimeHint)
+			url, name, dlErr := channels.LineDownloadContent(ctx, nil, creds.ChannelAccessToken, messageID, mimeHint, msg.FileName)
 			if dlErr != nil {
 				slog.Warn("line media download failed", "err", dlErr, "message_id", messageID)
 			} else {
 				if s.publicFormBaseURL != "" {
 					url = strings.TrimRight(s.publicFormBaseURL, "/") + url
+				}
+				// name is LineDownloadContent's generated on-disk filename
+				// (e.g. "line-<id>.pdf") — for a "file" message, LINE's own
+				// original filename reads far better in the inbox.
+				if msg.FileName != "" {
+					name = msg.FileName
 				}
 				atts = append(atts, Attachment{Type: attType, URL: url, Mime: mimeHint, Name: name})
 			}

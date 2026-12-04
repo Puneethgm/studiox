@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -249,7 +250,12 @@ func VerifyLineSignature(header string, body []byte, channelSecret string) bool 
 // LINE's single content-download endpoint (one URL shape for every media
 // type, unlike Telegram's two-step getFile+download). Saved under
 // ./uploads, same convention every other channel's inbound media uses.
-func LineDownloadContent(ctx context.Context, httpClient *http.Client, channelAccessToken, messageID, mimeHint string) (localURL, savedName string, err error) {
+// filenameHint, when non-empty (LINE's "file" message type is the only one
+// that carries an original filename), takes priority over mimeHint for
+// picking the saved extension — mimeHint's own mapping only covers a
+// handful of image/video/audio types and falls back to a useless ".bin" for
+// anything else, which would strip a document's real extension.
+func LineDownloadContent(ctx context.Context, httpClient *http.Client, channelAccessToken, messageID, mimeHint, filenameHint string) (localURL, savedName string, err error) {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
@@ -279,7 +285,10 @@ func LineDownloadContent(ctx context.Context, httpClient *http.Client, channelAc
 		return "", "", fmt.Errorf("create uploads dir: %w", err)
 	}
 
-	ext := mimeToExt(mimeHint)
+	ext := filepath.Ext(filenameHint)
+	if ext == "" {
+		ext = mimeToExt(mimeHint)
+	}
 	savedName = fmt.Sprintf("line-%s%s", sanitizeUploadToken(messageID), sanitizeUploadExt(ext))
 	outPath := filepath.Join("uploads", savedName)
 	outFile, err := os.Create(outPath) // #nosec G304 -- outPath built from sanitizeUploadToken(messageID)+sanitizeUploadExt(ext), both stripped of path separators/".." above
@@ -336,15 +345,18 @@ type LineMessage struct {
 	ID              string `json:"id"`
 	Type            string `json:"type"` // "text", "image", "video", "audio", "file", "sticker", "location"
 	Text            string `json:"text,omitempty"`
-	FileName        string `json:"fileName,omitempty"` // "file" messages only
+	FileName        string `json:"fileName,omitempty"`  // "file" messages only
+	PackageID       string `json:"packageId,omitempty"` // "sticker" messages only
+	StickerID       string `json:"stickerId,omitempty"` // "sticker" messages only
 	ContentProvider struct {
 		Type string `json:"type"` // "line" (hosted, download via LineDownloadContent) or "external" (has OriginalContentURL)
 	} `json:"contentProvider,omitempty"`
 }
 
 // Media returns (messageID, attachmentType, mimeHint) for an inbound media
-// message, or ("", "", "") for anything else (text/sticker/location — none
-// of which this integration stores as an attachment).
+// message downloadable via LineDownloadContent, or ("", "", "") for
+// anything else (text/location, or "sticker" — see StickerImageURL, which
+// isn't retrievable through the content-download endpoint).
 func (m *LineMessage) Media() (messageID, attachmentType, mimeHint string) {
 	switch m.Type {
 	case "image":
@@ -353,7 +365,29 @@ func (m *LineMessage) Media() (messageID, attachmentType, mimeHint string) {
 		return m.ID, "video", "video/mp4"
 	case "audio":
 		return m.ID, "audio", "audio/m4a"
+	case "file":
+		return m.ID, "document", mimeFromFilename(m.FileName)
 	default:
 		return "", "", ""
 	}
+}
+
+func mimeFromFilename(name string) string {
+	if ct := mime.TypeByExtension(filepath.Ext(name)); ct != "" {
+		return ct
+	}
+	return "application/octet-stream"
+}
+
+// StickerImageURL returns the public LINE CDN URL for a sticker message's
+// static image, or "" if this isn't a sticker. Stickers are the one media
+// type LINE's content-download endpoint (LineDownloadContent) doesn't serve
+// — they're pre-hosted assets identified by package+sticker ID, not
+// per-message binary content, so this builds the documented CDN URL
+// directly instead. https://developers.line.biz/en/docs/messaging-api/sticker-list/
+func (m *LineMessage) StickerImageURL() string {
+	if m.Type != "sticker" || m.PackageID == "" || m.StickerID == "" {
+		return ""
+	}
+	return fmt.Sprintf("https://stickershop.line-scdn.net/stickershop/v1/sticker/%s/android/sticker.png", m.StickerID)
 }
