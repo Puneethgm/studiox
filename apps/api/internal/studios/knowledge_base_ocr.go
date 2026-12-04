@@ -94,7 +94,14 @@ func (h *Handler) OCRKnowledgeBaseImage(w http.ResponseWriter, r *http.Request) 
 		prompt := "The following is raw OCR output from an image (it may be a schedule, table, flyer, or document). " +
 			"Reconstruct it into clean, accurate, readable text: fix obvious OCR misreads using context, restore structure " +
 			"(e.g. rebuild a schedule grid as a clear day-by-day list), and preserve every piece of real information — " +
-			"don't summarize or omit anything. Output only the cleaned text, no commentary.\n\n" + text
+			"don't summarize or omit anything.\n\n" +
+			"CRITICAL: only reconstruct what is actually present in the raw OCR text below. Do not add, infer, continue, " +
+			"extrapolate, or complete any date, entry, row, or pattern that is not explicitly present in the source — " +
+			"if the source data ends partway through a week/table/list, your output must end there too, even if it looks " +
+			"incomplete. Never invent plausible-looking content to fill in a pattern.\n\n" +
+			"Output PLAIN TEXT ONLY — this is displayed as-is in a plain text box, not rendered as markdown. Do not use " +
+			"markdown syntax (**bold**, # headings, --- separators, | table pipes, etc). Use plain line breaks, indentation, " +
+			"and simple labels (e.g. \"Oct 26: Original — Legs + Pull\") instead. Output only the cleaned text, no commentary.\n\n" + text
 		if cleaned, _, cleanErr := h.llmGateway.Complete(r.Context(), "ocr_cleanup", studioID, prompt); cleanErr == nil && strings.TrimSpace(cleaned) != "" {
 			text = cleaned
 		}
