@@ -86,7 +86,16 @@ func (e *Elector) Close(ctx context.Context) {
 func lockKey(name string) int64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(name))
-	return int64(h.Sum64())
+	return signedLockKey(h.Sum64())
+}
+
+func signedLockKey(value uint64) int64 {
+	const maxInt64 = uint64(1<<63 - 1)
+	key := int64(value & maxInt64)
+	if value&(1<<63) != 0 {
+		return -1<<63 + key
+	}
+	return key
 }
 
 type lock struct {

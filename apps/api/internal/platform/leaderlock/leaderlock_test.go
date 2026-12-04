@@ -7,6 +7,27 @@ import (
 	"time"
 )
 
+func TestSignedLockKeyPreservesUint64Bits(t *testing.T) {
+	tests := []struct {
+		name  string
+		value uint64
+		want  int64
+	}{
+		{name: "zero", value: 0, want: 0},
+		{name: "maximum signed", value: 1<<63 - 1, want: 1<<63 - 1},
+		{name: "minimum signed", value: 1 << 63, want: -1 << 63},
+		{name: "maximum unsigned", value: ^uint64(0), want: -1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := signedLockKey(tt.value); got != tt.want {
+				t.Fatalf("signedLockKey(%d) = %d, want %d", tt.value, got, tt.want)
+			}
+		})
+	}
+}
+
 // testDSN requires a real reachable Postgres — advisory locks are a
 // server-side feature with no meaningful in-memory fake. Set
 // LEADERLOCK_TEST_DSN to run these tests; they're skipped otherwise
