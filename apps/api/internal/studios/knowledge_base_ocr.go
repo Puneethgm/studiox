@@ -33,7 +33,8 @@ var ocrAllowedExt = map[string]bool{
 //	@Failure		502			{object}	httpx.ErrorResponse	"OCR request failed"
 //	@Router			/api/v1/studios/{studioId}/knowledge-base/ocr [post]
 func (h *Handler) OCRKnowledgeBaseImage(w http.ResponseWriter, r *http.Request) {
-	if _, err := uuid.Parse(chi.URLParam(r, "studioId")); err != nil {
+	studioID, err := uuid.Parse(chi.URLParam(r, "studioId"))
+	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_id", "invalid id")
 		return
 	}
@@ -82,6 +83,21 @@ func (h *Handler) OCRKnowledgeBaseImage(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "ocr_failed", "Text extraction failed: "+err.Error())
 		return
+	}
+
+	// A dense layout (a class-schedule grid, a table) often comes back from
+	// raw OCR with misread words and lost structure — an LLM pass can fix
+	// obvious misreads using context a plain OCR model can't. Best-effort:
+	// if this fails or isn't configured, the admin still gets the raw OCR
+	// text to review/edit rather than an error.
+	if h.llmGateway != nil && strings.TrimSpace(text) != "" {
+		prompt := "The following is raw OCR output from an image (it may be a schedule, table, flyer, or document). " +
+			"Reconstruct it into clean, accurate, readable text: fix obvious OCR misreads using context, restore structure " +
+			"(e.g. rebuild a schedule grid as a clear day-by-day list), and preserve every piece of real information — " +
+			"don't summarize or omit anything. Output only the cleaned text, no commentary.\n\n" + text
+		if cleaned, _, cleanErr := h.llmGateway.Complete(r.Context(), "ocr_cleanup", studioID, prompt); cleanErr == nil && strings.TrimSpace(cleaned) != "" {
+			text = cleaned
+		}
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{"text": text})

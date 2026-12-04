@@ -74,6 +74,18 @@ import (
 // @in							cookie
 // @name						px_session
 // @description				JWT session cookie set by POST /api/v1/auth/login (cookie name configurable via COOKIE_NAME).
+
+// llmGatewayAdapter satisfies studios.llmCompleter with the real
+// *llmgateway.Client — studios can't import llmgateway directly (it
+// already imports studios, for *studios.Repo), so its interface takes a
+// plain string feature name instead of llmgateway.Feature; this just does
+// the conversion at the one place both packages are already in scope.
+type llmGatewayAdapter struct{ gw *llmgateway.Client }
+
+func (a llmGatewayAdapter) Complete(ctx context.Context, feature string, studioID uuid.UUID, prompt string) (string, string, error) {
+	return a.gw.Complete(ctx, llmgateway.Feature(feature), studioID, prompt)
+}
+
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -285,7 +297,8 @@ func main() {
 	studiosHandler := studios.NewHandler(studiosSvc, cfg.Sheets.CredentialsPath, s3Uploader, llmRepo, bifrostClient).
 		WithSecAudit(secAuditLogger).
 		WithRiskAlerting(mailer, os.Getenv("PLATFORM_SECURITY_ALERT_EMAIL")).
-		WithOCRClient(ocrClient)
+		WithOCRClient(ocrClient).
+		WithLLMGateway(llmGatewayAdapter{llmGateway})
 
 	// Identity needs to enrich /me + /login responses with the user's studio
 	// brand info. Wire studios in via a callback to keep the import direction one-way.

@@ -53,6 +53,21 @@ type Handler struct {
 	// internal/integrations/localocr) — Knowledge Base image OCR used to
 	// call Mistral's cloud API; this keeps it on our own server instead.
 	ocrClient *localocr.Client
+	// llmGateway runs a cleanup pass over ocrClient's raw output (see
+	// llmOCRCleanupFeature) — a dense layout (schedule grid, table) often
+	// comes back from OCR with misread words and lost structure. Declared
+	// as a local interface rather than *llmgateway.Client directly —
+	// llmgateway already imports this package (for *studios.Repo), so a
+	// direct import back here would be a cycle; main.go supplies an
+	// adapter that satisfies this with the real client.
+	llmGateway llmCompleter
+}
+
+// llmCompleter is the subset of llmgateway.Client.Complete this package
+// needs. feature is a plain string (not llmgateway.Feature) specifically to
+// avoid importing llmgateway — see llmGateway's doc comment above.
+type llmCompleter interface {
+	Complete(ctx context.Context, feature string, studioID uuid.UUID, prompt string) (text, sourceRef string, err error)
 }
 
 // WithRiskAlerting wires task 3.7's alert sender + recipient into h.
@@ -84,6 +99,12 @@ func (h *Handler) WithSecAudit(l *secaudit.Logger) *Handler {
 // WithOCRClient wires the local OCR backend into h — see ocrClient.
 func (h *Handler) WithOCRClient(c *localocr.Client) *Handler {
 	h.ocrClient = c
+	return h
+}
+
+// WithLLMGateway wires the OCR-cleanup LLM pass into h — see llmGateway.
+func (h *Handler) WithLLMGateway(g llmCompleter) *Handler {
+	h.llmGateway = g
 	return h
 }
 

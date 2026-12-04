@@ -40,6 +40,12 @@ const (
 	FeatureTestChat         Feature = "test_chat"
 	FeatureTemplateGen      Feature = "template_gen"
 	FeatureEnableAIFollowup Feature = "enable_ai_followup"
+	// FeatureOCRCleanup reconstructs raw local-OCR output (see
+	// internal/integrations/localocr) into clean, accurate text — dense
+	// layouts (schedule grids, tables) often come back with misread words
+	// and lost structure; an LLM pass fixes obvious misreads using context
+	// in a way a plain OCR model alone can't.
+	FeatureOCRCleanup Feature = "ocr_cleanup"
 )
 
 // bifrostProviderNames maps this package's plain provider identifiers
