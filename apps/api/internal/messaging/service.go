@@ -1386,6 +1386,9 @@ func (s *Service) HandleInboundLineMessage(ctx context.Context, channel *Channel
 	// instead (see StickerImageURL), not per-message binary content, so it
 	// never goes through that download path.
 	body := msg.Text
+	if locText := msg.LocationText(); locText != "" {
+		body = locText
+	}
 	var atts []Attachment
 	if stickerURL := msg.StickerImageURL(); stickerURL != "" {
 		atts = append(atts, Attachment{Type: "image", URL: stickerURL, Name: "sticker.png"})

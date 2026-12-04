@@ -380,15 +380,41 @@ type LineEventSource struct {
 }
 
 type LineMessage struct {
-	ID              string `json:"id"`
-	Type            string `json:"type"` // "text", "image", "video", "audio", "file", "sticker", "location"
-	Text            string `json:"text,omitempty"`
-	FileName        string `json:"fileName,omitempty"`  // "file" messages only
-	PackageID       string `json:"packageId,omitempty"` // "sticker" messages only
-	StickerID       string `json:"stickerId,omitempty"` // "sticker" messages only
+	ID              string  `json:"id"`
+	Type            string  `json:"type"` // "text", "image", "video", "audio", "file", "sticker", "location"
+	Text            string  `json:"text,omitempty"`
+	FileName        string  `json:"fileName,omitempty"`  // "file" messages only
+	PackageID       string  `json:"packageId,omitempty"` // "sticker" messages only
+	StickerID       string  `json:"stickerId,omitempty"` // "sticker" messages only
+	Title           string  `json:"title,omitempty"`     // "location" messages only
+	Address         string  `json:"address,omitempty"`   // "location" messages only
+	Latitude        float64 `json:"latitude,omitempty"`  // "location" messages only
+	Longitude       float64 `json:"longitude,omitempty"` // "location" messages only
 	ContentProvider struct {
 		Type string `json:"type"` // "line" (hosted, download via LineDownloadContent) or "external" (has OriginalContentURL)
 	} `json:"contentProvider,omitempty"`
+}
+
+// LocationText renders a "location" message as readable text with a tappable
+// Google Maps link, or "" for anything else — LINE has no attachment concept
+// for a shared location (just four fields on the message itself), so unlike
+// every other media type this becomes part of the body, not an Attachment.
+func (m *LineMessage) LocationText() string {
+	if m.Type != "location" || (m.Latitude == 0 && m.Longitude == 0) {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("📍 ")
+	if m.Title != "" {
+		b.WriteString(m.Title)
+	} else {
+		b.WriteString("Shared location")
+	}
+	if m.Address != "" {
+		b.WriteString("\n" + m.Address)
+	}
+	fmt.Fprintf(&b, "\nhttps://www.google.com/maps?q=%f,%f", m.Latitude, m.Longitude)
+	return b.String()
 }
 
 // Media returns (messageID, attachmentType, mimeHint) for an inbound media
