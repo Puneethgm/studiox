@@ -6,7 +6,7 @@
 // time; makeWASocket etc. just come back `undefined`, which only surfaces
 // later as "useMultiFileAuthState is not a function"). Named imports work
 // correctly on both.
-import { makeWASocket, DisconnectReason, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
+import { makeWASocket, DisconnectReason, fetchLatestWaWebVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import { rmSync } from 'fs';
 import path from 'path';
@@ -739,12 +739,30 @@ export class SessionManager {
         // directly into WhatsApp on the linked phone, and needs recording
         // just as much as a customer's reply does.
         const rawText = extractMessageText(msg.message);
-        const text = resolveMentions(rawText, msg.message, entry.historyDisplayNames);
+        let text = resolveMentions(rawText, msg.message, entry.historyDisplayNames);
         this.log.info(
           { studioId, from: msg.key?.remoteJid, fromMe: !!msg.key?.fromMe, body: text.slice(0, 50) },
           'wa-web: message received',
         );
         if (!text) continue;
+
+        // An image/video/audio(voice note)/document/sticker gets its actual
+        // bytes downloaded and forwarded as a real attachment — previously
+        // every one of these came through as nothing but a placeholder
+        // label ("[Image]" etc, see extractMessageText above) with no real
+        // content at all. A shared location has no bytes to download (just
+        // coordinates), so it's extracted separately and folded into the
+        // Go side's message body as readable text instead.
+        let attachment = null;
+        if (classifyWAMedia(msg.message)) {
+          try {
+            attachment = await this._downloadAndUploadWAMedia(sock, msg);
+            if (attachment && MEDIA_PLACEHOLDER_TEXT.has(text)) text = '';
+          } catch (err) {
+            this.log.error({ err: err.message, studioId, messageId: msg.key?.id }, 'wa-web: media download/upload failed — recording placeholder text only');
+          }
+        }
+        const location = extractWALocation(msg.message);
 
         const remoteJid = msg.key?.remoteJid || '';
         const isGroup = remoteJid.endsWith('@g.us');
@@ -805,6 +823,8 @@ export class SessionManager {
           // distinct from the group-level pushName above.
           participantJid,
           participantName,
+          attachment,
+          location,
         });
       }
     });
@@ -1054,12 +1074,39 @@ export class SessionManager {
     }, intervalMs);
   }
 
-  async _forwardInbound(studioId, { from, text, messageId, timestamp, fromMe, pushName, participantJid, participantName }) {
+  // Downloads an inbound attachment via Baileys (the only side that can
+  // reach WhatsApp's media CDN) and pushes the bytes to the Go API to be
+  // saved under ./uploads, getting back the URL to reference from the
+  // message row — mirrors tg-web's _downloadAndUploadMedia.
+  async _downloadAndUploadWAMedia(sock, msg) {
+    const media = classifyWAMedia(msg.message);
+    if (!media) return null;
+
+    const buffer = await downloadMediaMessage(msg, 'buffer', {}, { logger: this.log, reuploadRequest: sock.updateMediaMessage });
+    if (!buffer || buffer.length === 0) return null;
+
+    const form = new FormData();
+    form.append('mimeType', media.mimeType || '');
+    form.append('file', new Blob([buffer]), media.fileName || 'file');
+
+    const res = await fetch(`${this.projectxApiUrl}/internal/wa-web/media`, { method: 'POST', body: form });
+    if (!res.ok) throw new Error(`media upload failed: HTTP ${res.status}`);
+    const body = await res.json();
+    return { url: body.url, type: media.type, mime: media.mimeType, name: body.name };
+  }
+
+  async _forwardInbound(studioId, { from, text, messageId, timestamp, fromMe, pushName, participantJid, participantName, attachment, location }) {
     try {
       const res = await fetch(`${this.projectxApiUrl}/internal/wa-web/inbound`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studioId, from, text, messageId, timestamp, fromMe: !!fromMe, pushName, participantJid, participantName }),
+        body: JSON.stringify({
+          studioId, from, text, messageId, timestamp, fromMe: !!fromMe, pushName, participantJid, participantName,
+          attachmentUrl: attachment?.url, attachmentType: attachment?.type,
+          attachmentMime: attachment?.mime, attachmentName: attachment?.name,
+          latitude: location?.latitude, longitude: location?.longitude,
+          locationName: location?.name, locationAddress: location?.address,
+        }),
       });
       const body = await res.text();
       this.log.info({ studioId, from, status: res.status, body }, 'wa-web: forwarded inbound');
@@ -1130,6 +1177,55 @@ function extractMessageText(message) {
     message.viewOnceMessageV2Extension?.message ||
     message.documentWithCaptionMessage?.message;
   return wrapped ? extractMessageText(wrapped) : '';
+}
+
+// Placeholder bodies extractMessageText returns for a media type we now
+// actually download — once the real attachment comes through, showing both
+// the attachment AND a redundant "[Image]" line above it is just noise;
+// cleared to '' by the caller once the download succeeds (an unknown/failed
+// download keeps the placeholder, so the turn doesn't look like it vanished).
+const MEDIA_PLACEHOLDER_TEXT = new Set(['[Image]', '[Video]', '[Audio]', '[Voice note]', '[Sticker]', '[Document]']);
+
+// Mirrors tg-web's classifyMedia — maps a Baileys message to what to
+// download and how to label it. Returns null for a text/location/contact/
+// reaction message, i.e. nothing with actual media bytes to fetch.
+function classifyWAMedia(message) {
+  if (!message) return null;
+  if (message.imageMessage) return { type: 'image', mimeType: message.imageMessage.mimetype || 'image/jpeg', fileName: 'image.jpg' };
+  if (message.videoMessage) return { type: 'video', mimeType: message.videoMessage.mimetype || 'video/mp4', fileName: 'video.mp4' };
+  if (message.audioMessage) {
+    const voice = !!message.audioMessage.ptt;
+    return { type: 'audio', mimeType: message.audioMessage.mimetype || 'audio/ogg', fileName: voice ? 'voice-note.ogg' : 'audio.ogg' };
+  }
+  if (message.documentMessage) return { type: 'document', mimeType: message.documentMessage.mimetype, fileName: message.documentMessage.fileName || 'file' };
+  // A sticker is a static/animated webp image — same 'image' Attachment
+  // type as a photo, which the Go/web side already knows how to render.
+  if (message.stickerMessage) return { type: 'image', mimeType: message.stickerMessage.mimetype || 'image/webp', fileName: 'sticker.webp' };
+  const wrapped =
+    message.ephemeralMessage?.message ||
+    message.viewOnceMessage?.message ||
+    message.viewOnceMessageV2?.message ||
+    message.viewOnceMessageV2Extension?.message ||
+    message.documentWithCaptionMessage?.message;
+  return wrapped ? classifyWAMedia(wrapped) : null;
+}
+
+// WhatsApp has no attachment concept for a shared location — just
+// coordinates (+ optional name/address) on the message itself — so this
+// returns plain data for the caller to fold into the message body as text,
+// not something routed through _downloadAndUploadWAMedia.
+function extractWALocation(message) {
+  if (!message) return null;
+  const loc = message.locationMessage || message.liveLocationMessage;
+  if (loc && (loc.degreesLatitude || loc.degreesLongitude)) {
+    return { latitude: loc.degreesLatitude, longitude: loc.degreesLongitude, name: loc.name || '', address: loc.address || '' };
+  }
+  const wrapped =
+    message.ephemeralMessage?.message ||
+    message.viewOnceMessage?.message ||
+    message.viewOnceMessageV2?.message ||
+    message.viewOnceMessageV2Extension?.message;
+  return wrapped ? extractWALocation(wrapped) : null;
 }
 
 // WhatsApp's @-mention syntax embeds the mentioned person's raw numeric JID

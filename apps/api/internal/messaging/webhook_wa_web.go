@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -299,6 +301,21 @@ func (h *Handler) waWebInbound(w http.ResponseWriter, r *http.Request) {
 		// own subject, not any individual member's name).
 		ParticipantJID  string `json:"participantJid"`
 		ParticipantName string `json:"participantName"`
+		// Set only when sessions.js downloaded+uploaded an attachment (see
+		// waWebMedia below) for an image/video/audio(voice note)/document/
+		// sticker message — a bare text message leaves these empty.
+		AttachmentURL  string `json:"attachmentUrl"`
+		AttachmentType string `json:"attachmentType"`
+		AttachmentMime string `json:"attachmentMime"`
+		AttachmentName string `json:"attachmentName"`
+		// Set only for a shared-location message — WhatsApp has no
+		// attachment concept for this (just coordinates/name/address on the
+		// message itself), so unlike every other media type it folds into
+		// Text as a readable string, same as LINE's LocationText.
+		Latitude        float64 `json:"latitude"`
+		Longitude       float64 `json:"longitude"`
+		LocationName    string  `json:"locationName"`
+		LocationAddress string  `json:"locationAddress"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_json", err.Error())
@@ -313,11 +330,89 @@ func (h *Handler) waWebInbound(w http.ResponseWriter, r *http.Request) {
 	if p.Timestamp > 0 {
 		sentAt = time.Unix(p.Timestamp, 0).UTC()
 	}
-	if err := h.svc.HandleInboundWAWeb(r.Context(), studioID, p.From, p.Text, p.MessageID, p.FromMe, sentAt, p.PushName, p.ParticipantJID, p.ParticipantName); err != nil {
+	text := p.Text
+	if p.Latitude != 0 || p.Longitude != 0 {
+		text = waLocationText(p.LocationName, p.LocationAddress, p.Latitude, p.Longitude)
+	}
+	var atts []Attachment
+	if p.AttachmentURL != "" {
+		atts = append(atts, Attachment{Type: p.AttachmentType, URL: p.AttachmentURL, Mime: p.AttachmentMime, Name: p.AttachmentName})
+	}
+	if err := h.svc.HandleInboundWAWeb(r.Context(), studioID, p.From, text, p.MessageID, p.FromMe, sentAt, p.PushName, p.ParticipantJID, p.ParticipantName, atts); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// waLocationText renders a shared location as readable text with a tappable
+// Google Maps link — same pattern as channels.LineMessage.LocationText.
+func waLocationText(name, address string, lat, lng float64) string {
+	label := name
+	if label == "" {
+		label = "Shared location"
+	}
+	text := "📍 " + label
+	if address != "" {
+		text += "\n" + address
+	}
+	text += fmt.Sprintf("\nhttps://www.google.com/maps?q=%f,%f", lat, lng)
+	return text
+}
+
+// waWebMedia godoc
+//
+//	@Summary		Upload a downloaded WhatsApp Web media attachment
+//	@Description	Receives the raw bytes of an inbound image/video/audio(voice note)/document/sticker, downloaded by the wa-web Node service via Baileys (the only side that can reach it), and saves it under ./uploads — mirrors tg-web's /internal/tg-web/media. Internal-only (Docker-network only, not exposed via nginx).
+//	@Tags			Messaging - Internal
+//	@Accept			multipart/form-data
+//	@Produce		json
+//	@Success		200	{object}	map[string]interface{}
+//	@Failure		400	{object}	httpx.ErrorResponse
+//	@Failure		500	{object}	httpx.ErrorResponse
+//	@Router			/internal/wa-web/media [post]
+func (h *Handler) waWebMedia(w http.ResponseWriter, r *http.Request) {
+	const maxSize = 20 << 20 // 20 MB, matches uploadMedia's limit
+	r.Body = http.MaxBytesReader(w, r.Body, maxSize)
+	if err := r.ParseMultipartForm(maxSize); err != nil { // #nosec G120 -- r.Body is wrapped with http.MaxBytesReader just above, which already caps total body size; this rule can't see that
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "file too large or bad multipart form")
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "missing file field")
+		return
+	}
+	defer file.Close()
+
+	ext := filepath.Ext(header.Filename)
+	if ext == "" {
+		if exts, _ := mime.ExtensionsByType(r.FormValue("mimeType")); len(exts) > 0 {
+			ext = exts[0]
+		}
+	}
+	if ext == "" {
+		ext = ".bin"
+	}
+	ext = sanitizeUploadExt(ext)
+
+	if err := os.MkdirAll("uploads", 0o750); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not create uploads directory")
+		return
+	}
+	filename := "whatsapp-" + uuid.New().String() + ext
+	dst, err := os.Create(filepath.Join("uploads", filename)) // #nosec G304 G703 -- filename is "whatsapp-" + a fresh uuid + sanitizeUploadExt(ext), which strips "/", "\\" and ".."
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not save file")
+		return
+	}
+	defer dst.Close()
+	if _, err := io.Copy(dst, file); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not write file")
+		return
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]string{"url": "/uploads/" + filename, "name": filename})
 }
 
 // waWebMessageStatus godoc

@@ -1476,7 +1476,7 @@ func randomHex(n int) (string, error) {
 // the same identity → conversation → message → lead pattern as
 // HandleInboundSMS, and the same inbound/outbound branching
 // handleWAWebBackfillOne already used for historical import.
-func (s *Service) HandleInboundWAWeb(ctx context.Context, studioID uuid.UUID, from, body, externalID string, fromMe bool, sentAt time.Time, pushName, participantJID, participantName string) error {
+func (s *Service) HandleInboundWAWeb(ctx context.Context, studioID uuid.UUID, from, body, externalID string, fromMe bool, sentAt time.Time, pushName, participantJID, participantName string, attachments []Attachment) error {
 	// 1. Resolve the whatsapp_web channel for this studio.
 	channel, err := s.repo.GetActiveChannelByKind(ctx, studioID, KindWhatsAppWeb)
 	if err != nil || channel == nil {
@@ -1688,6 +1688,7 @@ func (s *Service) HandleInboundWAWeb(ctx context.Context, studioID uuid.UUID, fr
 		Direction:      direction,
 		SourceKind:     sourceKind,
 		Body:           body,
+		Attachments:    attachments,
 		SenderJID:      participantJID,
 		SenderName:     participantName,
 		ExternalID:     externalID,
