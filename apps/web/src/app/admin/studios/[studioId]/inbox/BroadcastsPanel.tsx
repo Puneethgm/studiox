@@ -140,8 +140,8 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const [generatingAI, setGeneratingAI] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       const [listsRes, campaignsRes, channelsRes, templatesRes] = await Promise.all([
         api<{ lists: BroadcastList[] }>(`/api/v1/studios/${studioId}/messaging/broadcasts/lists`),
@@ -171,7 +171,7 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   const hasActiveCampaign = campaigns.some((c) => c.status === 'scheduled' || c.status === 'sending');
   useEffect(() => {
     if (!hasActiveCampaign) return;
-    const id = setInterval(load, 5000);
+    const id = setInterval(() => load({ silent: true }), 5000);
     return () => clearInterval(id);
   }, [hasActiveCampaign, load]);
 
@@ -189,7 +189,7 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
   // Same idea for the open campaign detail modal's per-recipient table.
   useEffect(() => {
     if (!viewingCampaign || (viewingCampaign.status !== 'scheduled' && viewingCampaign.status !== 'sending')) return;
-    const id = setInterval(() => openCampaign(viewingCampaign), 5000);
+    const id = setInterval(() => openCampaign(viewingCampaign, { silent: true }), 5000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewingCampaign?.id, viewingCampaign?.status]);
@@ -273,10 +273,12 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
     }
   }
 
-  async function openCampaign(campaign: BroadcastCampaign) {
-    setViewingCampaign(campaign);
-    setViewingRecipients([]);
-    setLoadingRecipients(true);
+  async function openCampaign(campaign: BroadcastCampaign, opts?: { silent?: boolean }) {
+    if (!opts?.silent) {
+      setViewingCampaign(campaign);
+      setViewingRecipients([]);
+      setLoadingRecipients(true);
+    }
     try {
       const res = await api<{ recipients: BroadcastRecipientDetail[] }>(
         `/api/v1/studios/${studioId}/messaging/broadcasts/campaigns/${campaign.id}/recipients`,
@@ -416,7 +418,7 @@ export function BroadcastsPanel({ studioId }: { studioId: string }) {
           </p>
         </div>
         <button
-          onClick={load}
+          onClick={() => load()}
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/30 text-xs font-bold text-violet-600 border border-violet-200/30 hover:bg-white/50 transition-all dark:bg-white/5 dark:text-violet-400 dark:border-violet-500/10"
         >
           <RotateCw className="h-3.5 w-3.5" /> Refresh
