@@ -12,7 +12,7 @@ include .env
 export
 endif
 
-GOOSE := go run github.com/pressly/goose/v3/cmd/goose@v3.22.0
+GOOSE := go run github.com/pressly/goose/v3/cmd/goose@v3.30.2
 # Migrations bypass PgBouncer and go directly to Postgres (DDL needs session mode, not transaction mode)
 PG_DSN := postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5436/$(POSTGRES_DB)?sslmode=$(POSTGRES_SSLMODE)
 PNPM := $(shell if command -v pnpm >/dev/null 2>&1; then printf 'pnpm'; elif command -v corepack >/dev/null 2>&1; then printf 'corepack pnpm'; else printf 'npx -y pnpm@9.10.0'; fi)

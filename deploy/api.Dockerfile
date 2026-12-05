@@ -23,7 +23,7 @@ ENV CGO_ENABLED=0 GOOS=linux
 RUN go build -trimpath -ldflags="-s -w" -o /out/server              ./cmd/server \
  && go build -trimpath -ldflags="-s -w" -o /out/seed                ./cmd/seed \
  && go build -trimpath -ldflags="-s -w" -o /out/backfill-embeddings ./cmd/backfill-embeddings \
- && GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.29.0 \
+ && GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
  && mkdir -p /out/uploads
 
 # ---------- runtime ----------
