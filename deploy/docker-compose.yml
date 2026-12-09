@@ -47,6 +47,9 @@ x-api-env: &api_env
   GOOGLE_CREDENTIALS_PATH: /secrets/google-credentials.json
   GOOGLE_SHEETS_ID: ${GOOGLE_SHEETS_ID:-}
   GOOGLE_SHEETS_TAB: ${GOOGLE_SHEETS_TAB:-Leads}
+  # Operator escape hatch for one-time external-sheet backfills — see the
+  # comment on ignoreMonthFilter in inbound/worker.go. Leave unset/false.
+  SHEETS_IMPORT_IGNORE_MONTH_FILTER: ${SHEETS_IMPORT_IGNORE_MONTH_FILTER:-false}
   TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
   META_APP_ID: ${META_APP_ID:-}
   META_APP_SECRET: ${META_APP_SECRET:-}
