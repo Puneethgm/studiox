@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,13 @@ import (
 )
 
 const pollInterval = 15 * time.Second
+
+// ignoreMonthFilter is an operator escape hatch for a one-time backfill of a
+// studio's pre-existing sheet rows (all necessarily outside the current
+// calendar month). Normal operation never sets this — leave it unset so the
+// current-month guard below keeps protecting against reprocessing a studio's
+// entire sheet history on every restart.
+var ignoreMonthFilter = os.Getenv("SHEETS_IMPORT_IGNORE_MONTH_FILTER") == "true"
 
 // Worker polls every studio's active external-sheet config on an interval,
 // importing any row beyond the last-seen row number as a new lead.
@@ -166,7 +174,7 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 		// is configured. A cell that doesn't parse is imported rather than
 		// silently dropped — we'd rather over-import than lose a real lead
 		// because of an unexpected date format.
-		if dateCol >= 0 {
+		if dateCol >= 0 && !ignoreMonthFilter {
 			if rowDate, ok := parseSheetDate(cell(row, dateCol)); ok {
 				y, m, _ := rowDate.Date()
 				if y != curYear || m != curMonth {
@@ -182,20 +190,42 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 			}
 		}
 
+		// A row whose notes already say the lead was contacted (by this sheet's
+		// own notes convention, or by a separate, older automation writing
+		// into the same sheet) must never get a fresh auto-contact message —
+		// unlike HOT LEAD?/Trial Purchased?, this isn't configurable per
+		// studio because it reflects a fact about the row, not a routing rule.
+		alreadyContacted := strings.EqualFold(strings.TrimSpace(cell(row, notesCol)), "contacted")
+
+		// Some sheets accumulate more than one row for the same person over
+		// time (re-captured by an older, unrelated automation and then again
+		// through this import). Importing every row is fine for record-
+		// keeping, but auto-messaging the same phone number twice is not —
+		// skip the entire row once a lead with this phone already exists for
+		// the studio, from this importer or any other source.
+		existing, err := w.repo.ExistsLeadByPhone(ctx, cfg.StudioID, phone)
+		if err != nil {
+			w.log.Warn("Sheets | External leads import worker — failed to check for duplicate phone, importing anyway",
+				"component", "external_leads_sheet", "studio_id", cfg.StudioID, "row", sheetRowNum, "error", err.Error())
+		} else if existing {
+			continue
+		}
+
 		source := cell(row, sourceCol)
 		if source == "" {
 			source = "external_sheet"
 		}
 
 		// HOT LEAD? is HOT/WARM/COLD in the sheet, or blank if not yet
-		// categorized. Only an explicit HOT or COLD holds off auto-contact —
-		// a blank cell (uncategorized) is treated the same as WARM and
-		// still gets contacted normally. Trial-purchased leads never get
-		// auto-contacted either way.
+		// categorized. Only an explicit HOT holds off auto-contact — COLD,
+		// WARM, and a blank cell (uncategorized) all still get contacted
+		// normally, since COLD leads are exactly the ones that need an
+		// automated nudge, not a reason to skip them. Trial-purchased leads
+		// never get auto-contacted either way.
 		hotLeadRaw := strings.ToUpper(cell(row, hotLeadCol))
 		hotLead := hotLeadRaw == "HOT" || hotLeadRaw == "WARM"
 		trialPurchased := strings.EqualFold(cell(row, trialPurchasedCol), "YES")
-		skipAutoContact := !cfg.AutoContactEnabled || trialPurchased || hotLeadRaw == "HOT" || hotLeadRaw == "COLD"
+		skipAutoContact := !cfg.AutoContactEnabled || trialPurchased || hotLeadRaw == "HOT" || alreadyContacted
 
 		lead := &leads.Lead{
 			StudioID:       cfg.StudioID,

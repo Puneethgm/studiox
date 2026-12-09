@@ -22,6 +22,13 @@ const (
 	autoBatchSize          = 10
 )
 
+// errPermanentAutoContact marks a processItem failure as one retrying can
+// never fix (e.g. the lead has no phone number at all) — tick() dead-letters
+// these immediately instead of retrying every minute forever. Contrast with
+// e.g. "no active whatsapp channel", which is worth retrying since the
+// channel can reconnect.
+var errPermanentAutoContact = errors.New("permanent autocontact failure")
+
 // defaultGreetingTemplate is used when a studio hasn't set a custom greeting_message.
 const defaultGreetingTemplate = "Hi {{lead_first_name}}, we saw your interest in {{studio_name}} — would you like to get started? Please select an option:\n1. Interested\n2. Not Interested"
 
@@ -65,9 +72,12 @@ func (w *AutoContactWorker) tick(ctx context.Context) {
 	}
 	for _, it := range items {
 		if err := w.processItem(ctx, it); err != nil {
-			w.log.Error("process autocontact item", "outbox_id", it.ID, "err", err)
-			// mark failed with backoff: reuse MarkOutboxFailed helper
-			if mErr := w.leadsRepo.MarkOutboxFailed(ctx, it.ID, err.Error(), time.Minute, false); mErr != nil {
+			permanent := errors.Is(err, errPermanentAutoContact)
+			w.log.Error("process autocontact item", "outbox_id", it.ID, "err", err, "permanent", permanent)
+			// Permanent failures (e.g. no phone on file) are dead-lettered
+			// right away — nothing changes between retries, so retrying
+			// forever every minute only spams the error log.
+			if mErr := w.leadsRepo.MarkOutboxFailed(ctx, it.ID, err.Error(), time.Minute, permanent); mErr != nil {
 				w.log.Error("mark outbox failed", "err", mErr)
 			}
 		} else {
@@ -86,7 +96,7 @@ func (w *AutoContactWorker) processItem(ctx context.Context, it leads.OutboxItem
 
 	phone := sanitizePhone(l.Phone)
 	if phone == "" {
-		return fmt.Errorf("empty phone for lead %s", l.ID)
+		return fmt.Errorf("empty phone for lead %s: %w", l.ID, errPermanentAutoContact)
 	}
 	if l.DNDEnabled {
 		w.log.Info("autocontact: dnd active — skipping initial greeting", "lead", l.ID)

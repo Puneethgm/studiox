@@ -322,6 +322,22 @@ func (r *Repo) UpdateCampaignFitnessPlans(ctx context.Context, studioID, id uuid
 
 // ----- leads -----
 
+// ExistsLeadByPhone reports whether a lead with this phone number already
+// exists for the studio. Used by the external-sheet importer to avoid
+// creating (and auto-messaging) a duplicate lead when the same person
+// appears in multiple rows of a third-party sheet (e.g. re-captured by an
+// older, unrelated automation and then again via a newer one).
+func (r *Repo) ExistsLeadByPhone(ctx context.Context, studioID uuid.UUID, phone string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM leads WHERE studio_id = $1 AND phone = $2)
+	`, studioID, phone).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check existing lead by phone: %w", err)
+	}
+	return exists, nil
+}
+
 // CreateLeadWithOutbox writes the lead and a matching outbox row in a single
 // transaction so we can never have a lead in DB without a queued export, or
 // vice versa.

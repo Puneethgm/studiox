@@ -210,14 +210,20 @@ func (w *BroadcastWorker) tickCampaign(ctx context.Context, c BroadcastCampaign)
 			w.log.Warn("Broadcast worker — failed to mark recipient enqueued",
 				"component", "broadcast_worker", "campaign_id", c.ID, "error", err.Error())
 		}
-		// Turn AI on for this conversation now that a real message went
-		// out — without this, a broadcast recipient who had no prior
-		// conversation gets a message but their reply goes unanswered
-		// (ai_enabled otherwise defaults to false on a brand-new
-		// conversation, see FindOrCreateConversation).
-		if err := w.repo.SetConversationAIEnabled(ctx, c.StudioID, conv.ID, true); err != nil {
-			w.log.Warn("Broadcast worker — failed to enable AI for recipient conversation",
-				"component", "broadcast_worker", "campaign_id", c.ID, "conversation_id", conv.ID, "error", err.Error())
+		// Turn AI on only for a conversation that's genuinely brand new
+		// (never had a prior message) — without this, a first-time
+		// broadcast recipient gets a message but their reply goes
+		// unanswered, since ai_enabled otherwise defaults to false on a
+		// brand-new conversation (see FindOrCreateConversation). If
+		// LastMessageAt is already set, this conversation existed before
+		// this send, so ai_enabled being false means a human explicitly
+		// turned it off — leave that alone rather than silently
+		// re-enabling AI replies for them.
+		if conv.LastMessageAt.IsZero() && !conv.AIEnabled {
+			if err := w.repo.SetConversationAIEnabled(ctx, c.StudioID, conv.ID, true); err != nil {
+				w.log.Warn("Broadcast worker — failed to enable AI for recipient conversation",
+					"component", "broadcast_worker", "campaign_id", c.ID, "conversation_id", conv.ID, "error", err.Error())
+			}
 		}
 		enqueued++
 	}
