@@ -137,6 +137,15 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 	var defaultCampaign *leads.Campaign
 	imported := 0
 	maxRowSeen := lastImported
+	// Once a row is missing its phone, the watermark must stop advancing at
+	// all — even for later rows that do have a phone. Without this, a single
+	// poll that processes the stuck row and then a later good row would push
+	// maxRowSeen past both, and since the next poll only looks at rows after
+	// the watermark, the stuck row would never be looked at again: it'd be
+	// silently and permanently dropped instead of retried once its phone
+	// appears, which is what the per-row "don't advance past this row" logic
+	// below is actually trying to guarantee.
+	stuckOnMissingPhone := false
 
 	for i, row := range rows {
 		sheetRowNum := i + 2 // +2: header is row 1, data starts at row 2
@@ -150,7 +159,7 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 		if firstName == "" && lastName == "" && email == "" && phone == "" {
 			// Fully blank row — safe to mark "seen" so trailing blank rows
 			// in the sheet don't hold the watermark back forever.
-			if sheetRowNum > maxRowSeen {
+			if !stuckOnMissingPhone && sheetRowNum > maxRowSeen {
 				maxRowSeen = sheetRowNum
 			}
 			continue
@@ -164,9 +173,12 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 			// next poll (15s later) re-reads it, and once a phone appears
 			// it imports with everything filled in, rather than permanently
 			// importing with a phone number that can never be messaged.
+			stuckOnMissingPhone = true
+			w.log.Warn("Sheets | External leads import worker — row has no phone, holding watermark until one appears",
+				"component", "external_leads_sheet", "studio_id", cfg.StudioID, "row", sheetRowNum)
 			continue
 		}
-		if sheetRowNum > maxRowSeen {
+		if !stuckOnMissingPhone && sheetRowNum > maxRowSeen {
 			maxRowSeen = sheetRowNum
 		}
 
