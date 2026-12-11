@@ -1897,9 +1897,15 @@ func (r *Repo) GetAnalytics(ctx context.Context, studioID uuid.UUID, durationDay
 	}
 
 	return &AnalyticsSummary{
-		TotalLeads:                 totalLeads,
-		NewLeads:                   newLeads,
-		TrialBookedLeads:           trialLeads,
+		TotalLeads: totalLeads,
+		NewLeads:   newLeads,
+		// TrialBookedLeads is the funnel-stage count: everyone who ever reached
+		// (or passed) trial_booked, not just leads whose CURRENT status is
+		// trial_booked. A lead that booked a trial and later became a member
+		// now has status='member', so the raw snapshot trialLeads undercounts
+		// this stage — it must include memberLeads too, consistent with
+		// trialToMemberRate's denominator (trialLeads+memberLeads) below.
+		TrialBookedLeads:           trialLeads + memberLeads,
 		MemberLeads:                memberLeads,
 		DroppedLeads:               droppedLeads,
 		PausedLeads:                pausedLeads,

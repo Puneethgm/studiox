@@ -291,6 +291,56 @@ func (f *kpiTestFixture) repo() *Repo {
 	return NewRepo(f.pool, f.pool)
 }
 
+// TestGetAnalytics_FunnelStagesAreCumulative reproduces the lead-conversion
+// funnel bug: the "Trial booked" stage count must include every lead that
+// ever reached trial_booked, not just leads whose CURRENT status still is
+// trial_booked. Without the fix, a lead that progresses to 'member' drops
+// out of TrialBookedLeads entirely, making TrialBookedLeads < MemberLeads
+// and contradicting TrialToMemberRate (which already treats "reached
+// trial" as trialLeads+memberLeads).
+func TestGetAnalytics_FunnelStagesAreCumulative(t *testing.T) {
+	f := setupKPITestFixture(t)
+	ctx := context.Background()
+
+	// f.leadID starts as 'new' (seeded by setupKPITestFixture); move it to
+	// trial_booked so it stays there (never becomes a member).
+	if _, err := f.pool.Exec(ctx, `UPDATE leads SET status = 'trial_booked' WHERE id = $1`, f.leadID); err != nil {
+		t.Fatalf("mark f.leadID trial_booked: %v", err)
+	}
+
+	// Three more leads that went all the way to 'member' — each of these
+	// also "passed through" trial_booked on the way, even though their
+	// CURRENT status is 'member'.
+	for i := 0; i < 3; i++ {
+		f.seedLeadWithConversation(t, false, "member", time.Now())
+	}
+
+	summary, err := f.repo().GetAnalytics(ctx, f.studioID, 0, "", "")
+	if err != nil {
+		t.Fatalf("GetAnalytics: %v", err)
+	}
+
+	if summary.MemberLeads != 3 {
+		t.Errorf("MemberLeads = %d, want 3", summary.MemberLeads)
+	}
+	// Cumulative: the 1 lead whose current status is trial_booked PLUS the
+	// 3 leads that passed through trial_booked on their way to member.
+	if summary.TrialBookedLeads != 4 {
+		t.Errorf("TrialBookedLeads = %d, want 4 (cumulative: current trial_booked + member)", summary.TrialBookedLeads)
+	}
+	// The funnel must never show a later stage with MORE leads than an
+	// earlier one.
+	if summary.TrialBookedLeads < summary.MemberLeads {
+		t.Errorf("funnel is non-monotonic: TrialBookedLeads (%d) < MemberLeads (%d)", summary.TrialBookedLeads, summary.MemberLeads)
+	}
+	// TrialBookedLeads must stay consistent with the already-cumulative
+	// TrialToMemberRate denominator (trialLeads+memberLeads).
+	wantPurchased := summary.TrialBookedLeads // same "reached trial or beyond" set
+	if summary.PurchasedLeads != wantPurchased {
+		t.Errorf("PurchasedLeads = %d, want %d (same as cumulative TrialBookedLeads)", summary.PurchasedLeads, wantPurchased)
+	}
+}
+
 // TestGetBroadcastResponseStats covers task 3.1.
 func TestGetBroadcastResponseStats(t *testing.T) {
 	f := setupKPITestFixture(t)
