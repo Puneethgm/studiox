@@ -623,6 +623,7 @@ func main() {
 				r.Use(identity.RequireRole(identity.RoleSuperAdmin))
 				studiosHandler.AdminRoutes(r)
 				leadsHandler.AdminRoutes(r)
+				leadsHandler.SuperAdminRoutes(r)
 				msgHandler.SuperAdminRoutes(r)
 				crmHandler.AdminRoutes(r)
 				identityHandler.AdminSessionRoutes(r)

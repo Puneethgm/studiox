@@ -1,6 +1,7 @@
 package leads
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -70,6 +71,16 @@ func (h *Handler) AdminRoutes(r chi.Router) {
 	r.Patch("/leads/{id}", h.patchLead)
 	r.Delete("/leads/{id}", h.deleteLead)
 	r.Patch("/leads/{id}/dnd", h.setLeadDND)
+}
+
+// SuperAdminRoutes mounts routes that are super-admin only and span
+// multiple studios, so (unlike AdminRoutes) they have no {studioId} path
+// segment and must not use resolveStudioID. Mounted directly under
+// "/admin" in main.go, which already wraps that whole group in
+// identity.RequireRole(identity.RoleSuperAdmin) — same pattern as
+// messaging.Handler.SuperAdminRoutes.
+func (h *Handler) SuperAdminRoutes(r chi.Router) {
+	r.Get("/full-reports.pdf", h.exportStudiosFullReportPDF)
 }
 
 // PublicRoutes are unauthenticated.
@@ -1161,55 +1172,45 @@ func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studi
 // without a fixed order the row order would vary run to run.
 var fullReportLeadStatusOrder = []LeadStatus{StatusNew, StatusContacted, StatusTrialBooked, StatusMember, StatusDropped, StatusPaused}
 
-// exportStudioFullReportPDF godoc
+// renderStudioFullReportPages fetches one studio's cumulative overview and
+// current-month KPI dashboard and draws them as two pages onto pdf (calling
+// pdf.AddPage() twice), in the same layout exportStudioFullReportPDF has
+// always produced. Extracted so both the single-studio
+// (exportStudioFullReportPDF) and multi-studio (exportStudiosFullReportPDF)
+// handlers can render one studio's pages per call without duplicating the
+// data-fetching/table-rendering code — the multi-studio handler just calls
+// this once per selected studio, in order, to build an N*2-page PDF.
 //
-//	@Summary		Download a studio's full report (cumulative overview + KPI dashboard) as PDF
-//	@Description	Superadmin "All businesses" page's "Download report" action: a 2-page PDF for one studio, picked from a popup since a superadmin manages many studios. Page 1 is the studio's cumulative/all-time overview (GetAnalytics with no time window, plus the lead-status breakdown from Stats). Page 2 is the same AI activity/broadcast/lead-conversion/AI-vs-human breakdown exportKPIDashboardPDF renders, for the current calendar month (chosen as a representative recent snapshot; use /kpi-dashboard/export.pdf with an explicit period/startDate/endDate for a different window).
-//	@Tags			Leads
-//	@Produce		application/pdf
-//	@Security		CookieAuth
-//	@Param			studioId	path	string	true	"Studio ID"
-//	@Success		200	{file}	file
-//	@Failure		400	{object}	httpx.ErrorResponse	"missing/invalid studioId"
-//	@Failure		500	{object}	httpx.ErrorResponse
-//	@Router			/api/v1/studios/{studioId}/full-report.pdf [get]
-func (h *Handler) exportStudioFullReportPDF(w http.ResponseWriter, r *http.Request) {
-	studioID, ok := h.resolveStudioID(w, r)
-	if !ok {
-		return
-	}
-
-	// Best-effort, same reasoning as exportConvertedLeads/exportKPIDashboardPDF
-	// above: a studio-header lookup failure shouldn't block the report.
-	studioHeader, err := h.svc.GetStudioHeader(r.Context(), studioID)
+// Returns the studio's display name (or its ID string if the header lookup
+// came back empty), for use in Content-Disposition filenames, plus any
+// error from a REQUIRED fetch (GetAnalytics/Stats/GetKPIDashboard) — the
+// studio-header lookup itself stays best-effort, same reasoning as
+// exportConvertedLeads/exportKPIDashboardPDF elsewhere in this file.
+func renderStudioFullReportPages(pdf *fpdf.Fpdf, h *Handler, ctx context.Context, studioID uuid.UUID) (string, error) {
+	studioHeader, err := h.svc.GetStudioHeader(ctx, studioID)
 	if err != nil {
 		slog.Warn("export full report: studio header lookup failed, falling back to ID only", "studio_id", studioID, "err", err)
 	}
 
 	// Page 1: cumulative/all-time overview — durationDays=0 means all-time,
 	// same as getAnalytics' default.
-	summary, err := h.svc.GetAnalytics(r.Context(), studioID, 0, "", "")
+	summary, err := h.svc.GetAnalytics(ctx, studioID, 0, "", "")
 	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
-		return
+		return "", err
 	}
-	stats, err := h.svc.Stats(r.Context(), studioID)
+	stats, err := h.svc.Stats(ctx, studioID)
 	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
-		return
+		return "", err
 	}
 
 	// Page 2: this calendar month's KPI dashboard — a representative recent
 	// snapshot rather than the studio's whole lifetime, so the breakdown
 	// stays readable even for a studio that's been live for years.
-	dashboard, err := h.svc.GetKPIDashboard(r.Context(), studioID, PeriodMonth, time.Now())
+	dashboard, err := h.svc.GetKPIDashboard(ctx, studioID, PeriodMonth, time.Now())
 	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
-		return
+		return "", err
 	}
 
-	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetTitle("Studio Full Report", false)
 	pdf.AddPage()
 
 	pdf.SetFont("Helvetica", "B", 16)
@@ -1280,10 +1281,111 @@ func (h *Handler) exportStudioFullReportPDF(w http.ResponseWriter, r *http.Reque
 	if name == "" {
 		name = studioID.String()
 	}
+	return name, nil
+}
+
+// exportStudioFullReportPDF godoc
+//
+//	@Summary		Download a studio's full report (cumulative overview + KPI dashboard) as PDF
+//	@Description	Superadmin "All businesses" page's "Download report" action: a 2-page PDF for one studio, picked from a popup since a superadmin manages many studios. Page 1 is the studio's cumulative/all-time overview (GetAnalytics with no time window, plus the lead-status breakdown from Stats). Page 2 is the same AI activity/broadcast/lead-conversion/AI-vs-human breakdown exportKPIDashboardPDF renders, for the current calendar month (chosen as a representative recent snapshot; use /kpi-dashboard/export.pdf with an explicit period/startDate/endDate for a different window). For 2+ studios in one combined PDF, see exportStudiosFullReportPDF below instead.
+//	@Tags			Leads
+//	@Produce		application/pdf
+//	@Security		CookieAuth
+//	@Param			studioId	path	string	true	"Studio ID"
+//	@Success		200	{file}	file
+//	@Failure		400	{object}	httpx.ErrorResponse	"missing/invalid studioId"
+//	@Failure		500	{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/full-report.pdf [get]
+func (h *Handler) exportStudioFullReportPDF(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+
+	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf.SetTitle("Studio Full Report", false)
+
+	name, err := renderStudioFullReportPages(pdf, h, r.Context(), studioID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="studio-report-%s-%s.pdf"`, slugifyForFilename(name), time.Now().Format("2006-01-02")))
 	if err := pdf.Output(w); err != nil {
 		slog.Error("export full report: failed to write pdf", "studio_id", studioID, "err", err)
+	}
+}
+
+// exportStudiosFullReportPDF godoc
+//
+//	@Summary		Download a combined full report (cumulative overview + KPI dashboard) for multiple studios as one PDF
+//	@Description	Superadmin "All businesses" page's "Download report" action, multi-select case: one combined PDF with each requested studio's 2-page report (see exportStudioFullReportPDF) appended in the order given by `studioIds` — N studios selected means a 2N-page PDF. Super-admin only; unlike the single-studio route this is not studio-scoped, so it does NOT use resolveStudioID (which resolves exactly one studio from a URL path segment) — it is mounted at the super-admin-only "/admin" prefix and reads studio IDs from a query param instead, matching that prefix's existing authorization (see AdminRoutes in main.go, which wraps "/admin" in identity.RequireRole(identity.RoleSuperAdmin)). A studio ID that fails to parse is dropped; at least one valid UUID is required. A studio ID that parses but errors while fetching its data (bad id, deleted studio, etc.) is skipped with a logged warning rather than failing the whole request — same best-effort reasoning this file already applies to studio-header lookups — so one bad ID among several good ones still returns a report for the rest.
+//	@Tags			Leads
+//	@Produce		application/pdf
+//	@Security		CookieAuth
+//	@Param			studioIds	query	string	true	"Comma-separated studio UUIDs, in the order they should appear in the PDF"
+//	@Success		200	{file}	file
+//	@Failure		400	{object}	httpx.ErrorResponse	"no valid studioIds"
+//	@Failure		403	{object}	httpx.ErrorResponse	"caller is not a super admin"
+//	@Failure		500	{object}	httpx.ErrorResponse	"every requested studio failed to render"
+//	@Router			/api/v1/admin/full-reports.pdf [get]
+func (h *Handler) exportStudiosFullReportPDF(w http.ResponseWriter, r *http.Request) {
+	c := identity.MustClaims(r.Context())
+	if !c.IsSuper() {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "super admin only")
+		return
+	}
+
+	var studioIDs []uuid.UUID
+	for _, s := range strings.Split(r.URL.Query().Get("studioIds"), ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		id, err := uuid.Parse(s)
+		if err != nil {
+			continue
+		}
+		studioIDs = append(studioIDs, id)
+	}
+	if len(studioIDs) == 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "studioIds must contain at least one valid UUID")
+		return
+	}
+
+	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf.SetTitle("Studio Full Report", false)
+
+	var firstName string
+	rendered := 0
+	for _, studioID := range studioIDs {
+		name, err := renderStudioFullReportPages(pdf, h, r.Context(), studioID)
+		if err != nil {
+			// Best-effort across studios: one studio's data failing to load
+			// shouldn't block the report for the rest of the selection.
+			slog.Warn("export studios full report: studio render failed, skipping", "studio_id", studioID, "err", err)
+			continue
+		}
+		if rendered == 0 {
+			firstName = name
+		}
+		rendered++
+	}
+	if rendered == 0 {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to render any requested studio")
+		return
+	}
+
+	filename := fmt.Sprintf("studio-reports-%s.pdf", time.Now().Format("2006-01-02"))
+	if rendered == 1 {
+		filename = fmt.Sprintf("studio-report-%s-%s.pdf", slugifyForFilename(firstName), time.Now().Format("2006-01-02"))
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	if err := pdf.Output(w); err != nil {
+		slog.Error("export studios full report: failed to write pdf", "err", err)
 	}
 }
 
