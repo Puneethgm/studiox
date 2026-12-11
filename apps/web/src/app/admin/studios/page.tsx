@@ -457,24 +457,28 @@ function Ring({ value }: { value: number }) {
 
 /* ─────────────── Hero street ─────────────── */
 
-// The seven shops in /assets/business-street.webp (2141×326): centre x and roof-top y, in image pixels.
-// The shop signs are painted with the demo businesses' names; the pins and chips come from the data.
-const SHOPS = [[337, 66], [621, 53], [878, 72], [1121, 64], [1373, 44], [1624, 51], [1860, 44]] as const;
+// The eight shops in /assets/lush-fitness-studio-streetfront.png (STREET_W×STREET_H):
+// centre x and roof-top y, in image pixels. The shop signs are painted
+// with generic fitness-category names (decorative only, not tied to real
+// studio data); the pins and chips come from the data, same as before.
+const STREET_W = 2172;
+const STREET_H = 466;
+const SHOPS = [[315, 135], [573, 140], [807, 140], [1033, 135], [1274, 140], [1506, 141], [1723, 141], [1935, 141]] as const;
 
 function Street({ studios }: { studios: Studio[] }) {
   const now = Date.now();
   return (
     <div className="relative left-1/2 mt-6 w-[max(100%+40px,680px)] -translate-x-1/2 [container-type:inline-size] sm:w-[calc(100%+64px)] lg:w-[calc(100%+96px)]">
-      <img src="/assets/business-street.webp" alt="" width={2141} height={326} className="block h-auto w-full select-none" draggable={false} />
+      <img src="/assets/lush-fitness-studio-streetfront.png" alt="" width={STREET_W} height={STREET_H} className="block h-auto w-full select-none" draggable={false} />
       {studios.slice(0, SHOPS.length).map((s, i) => {
         const [x, roof] = SHOPS[i]!;
-        const left = `${(x / 2141) * 100}%`;
+        const left = `${(x / STREET_W) * 100}%`;
         const chip = !managed(s) ? 'Managed elsewhere' : !s.active ? 'Closed' : now - ms(s.createdAt) < 7 * DAY ? 'New' : null;
         const state = [s.active ? 'Open' : 'Closed', aiOn(s) ? 'AI replies on' : 'AI replies paused', !managed(s) && 'Managed elsewhere', !s.contactEmail && 'No contact email'].filter(Boolean).join(' · ');
         return (
           <div key={s.id} data-tip={`${s.name}\n${state}`}>
             {s.active && managed(s) && aiOn(s) && (
-              <span data-tip={`${s.name}\n${state}`} className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center" style={{ left, top: `${(roof / 326) * 100}%` }} aria-label={`${s.name}: AI replies on`}>
+              <span data-tip={`${s.name}\n${state}`} className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center" style={{ left, top: `${(roof / STREET_H) * 100}%` }} aria-label={`${s.name}: AI replies on`}>
                 <span className="grid size-[max(24px,2.85cqw)] place-items-center rounded-full bg-site-mint shadow-[0_4px_10px_-2px_rgba(0,0,0,.18)] ring-2 ring-white/80">
                   <Sparkles className="size-1/2 text-emerald-800" strokeWidth={1.8} />
                 </span>
@@ -483,13 +487,13 @@ function Street({ studios }: { studios: Studio[] }) {
             )}
             {managed(s) && !s.contactEmail && (
               <span data-tip={`${s.name}\n${state}`} className="absolute grid size-[max(20px,2.5cqw)] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-site-yellow shadow-sm ring-1 ring-black/10"
-                style={{ left: `calc(${left} + 4%)`, top: `${((roof + 22) / 326) * 100}%` }} aria-label={`${s.name}: no contact email`}>
+                style={{ left: `calc(${left} + 4%)`, top: `${((roof + 49) / STREET_H) * 100}%` }} aria-label={`${s.name}: no contact email`}>
                 <Mail className="size-1/2 text-site-ink2" strokeWidth={2} />
               </span>
             )}
             {chip && (
               <span data-tip={`${s.name}\n${state}`} className={cn('absolute w-max max-w-[max(84px,12cqw)] -translate-x-1/2 -translate-y-1/2 rounded-full px-[0.85em] py-[0.3em] text-center text-[max(12px,1cqw)] font-medium leading-tight text-site-ink2 shadow-[0_2px_6px_rgba(0,0,0,.14)]', chip === 'New' ? 'bg-site-mint' : 'bg-white')}
-                style={{ left, top: '71.5%' }}>
+                style={{ left, top: '91.8%' }}>
                 {chip}
               </span>
             )}
