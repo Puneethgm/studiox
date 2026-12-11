@@ -555,6 +555,69 @@ export interface DailyAnalyticsPoint {
   convertedLeads: number;
 }
 
+// ===== KPI dashboard (studio-kpi-dashboard) =====
+
+export type KPIPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+export interface AITrendPoint {
+  label: string;
+  value: number;
+}
+
+export interface AIActivityKPI {
+  aiRepliesSent: number;
+  leadsHandledByAI: number;
+  estimatedHoursSaved: number;
+  humanHandoffRate: number;
+  trend: AITrendPoint[];
+}
+
+export interface BroadcastChannelStats {
+  channel: string;
+  sent: number;
+  responded: number;
+  responseRate: number;
+}
+
+export interface BroadcastKPI {
+  byChannel: BroadcastChannelStats[];
+  responseToTrial: number;
+  responseToMember: number;
+}
+
+export interface LeadConversionBucket {
+  converted: number;
+  total: number;
+  rate: number;
+}
+
+export interface LeadConversionKPI {
+  hotToTrial: LeadConversionBucket;
+  coldToTrial: LeadConversionBucket;
+  trialToMember: LeadConversionBucket;
+}
+
+export interface AIVsHumanGroup {
+  leads: number;
+  trialBookedRate: number;
+  memberRate: number;
+}
+
+export interface AIVsHumanComparisonKPI {
+  aiAssisted: AIVsHumanGroup;
+  humanHandled: AIVsHumanGroup;
+}
+
+export interface KPIDashboard {
+  period: KPIPeriod;
+  periodStart: string;
+  periodEnd: string;
+  aiActivity: AIActivityKPI;
+  broadcast: BroadcastKPI;
+  leadConversion: LeadConversionKPI;
+  aiVsHuman: AIVsHumanComparisonKPI;
+}
+
 // ===== Glofox attendance =====
 
 export interface GlofoxAttendanceRow {

@@ -50,6 +50,7 @@ var permissionPrefixes = []struct {
 	{"/campaigns", []string{"campaigns"}},
 	{"/leads", []string{"leads"}},
 	{"/analytics", []string{"leads"}},
+	{"/kpi-dashboard", []string{"leads"}}, // studio-kpi-dashboard's reporting endpoint, same nav section as /analytics
 	{"/decision-trees", []string{"decision-trees"}},
 	{"/social-posts", []string{"social-planner"}},
 	{"/knowledge-base", []string{"knowledge-base"}},

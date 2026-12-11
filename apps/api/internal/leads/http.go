@@ -46,6 +46,9 @@ func (h *Handler) AdminRoutes(r chi.Router) {
 	r.Get("/analytics", h.getAnalytics)
 	r.Get("/analytics/daily", h.getDailyAnalytics)
 	r.Get("/analytics/converted-leads", h.exportConvertedLeads)
+	r.Get("/kpi-dashboard", h.getKPIDashboard)
+	r.Get("/kpi-dashboard/export.csv", h.exportKPIDashboardCSV)
+	r.Get("/kpi-dashboard/export.pdf", h.exportKPIDashboardPDF)
 	r.Get("/leads/sheets-settings", h.getSheetsSettings)
 	r.Post("/leads/sheets-settings", h.saveSheetsSettings)
 	r.Get("/leads/external-sheet-settings", h.getExternalLeadsSheetSettings)
@@ -865,6 +868,281 @@ func (h *Handler) getDailyAnalytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"points": points})
+}
+
+// getKPIDashboard godoc
+//
+//	@Summary		Periodized KPI dashboard
+//	@Description	Returns AI activity, broadcast, lead-conversion, and AI-vs-human KPIs for the resolved studio. Either a calendar period (day/week/month/quarter/year — "this week", not a lookback window) or an explicit startDate/endDate range; an explicit range, when both dates are given and valid, wins over period. Defaults to "week" if neither is given.
+//	@Tags			Leads
+//	@Produce		json
+//	@Security		CookieAuth
+//	@Param			studioId	path		string	true	"Studio ID"
+//	@Param			period		query		string	false	"day | week | month | quarter | year (default: week; ignored if startDate/endDate are given)"
+//	@Param			startDate	query		string	false	"Explicit range start date (YYYY-MM-DD) — requires endDate too"
+//	@Param			endDate		query		string	false	"Explicit range end date (YYYY-MM-DD, inclusive) — requires startDate too"
+//	@Success		200			{object}	KPIDashboard
+//	@Failure		400			{object}	httpx.ErrorResponse	"missing/invalid studioId, or an invalid/backwards custom range"
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/admin/kpi-dashboard [get]
+//	@Router			/api/v1/studios/{studioId}/kpi-dashboard [get]
+func (h *Handler) getKPIDashboard(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	dashboard, ok := h.resolveKPIDashboard(w, r, studioID)
+	if !ok {
+		return
+	}
+	httpx.JSON(w, http.StatusOK, dashboard)
+}
+
+// resolveKPIDashboard is getKPIDashboard's period/custom-range parsing
+// and fetch, shared with the PDF/CSV export handlers below so all three
+// honor the same precedence (an explicit startDate/endDate wins over
+// period) and the same validation. Writes its own error response and
+// returns ok=false on any failure — same calling convention as
+// resolveStudioID above.
+func (h *Handler) resolveKPIDashboard(w http.ResponseWriter, r *http.Request, studioID uuid.UUID) (*KPIDashboard, bool) {
+	startDateStr := strings.TrimSpace(r.URL.Query().Get("startDate"))
+	endDateStr := strings.TrimSpace(r.URL.Query().Get("endDate"))
+	if startDateStr != "" || endDateStr != "" {
+		start, err := time.Parse("2006-01-02", startDateStr)
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid or missing startDate (want YYYY-MM-DD)")
+			return nil, false
+		}
+		endDay, err := time.Parse("2006-01-02", endDateStr)
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid or missing endDate (want YYYY-MM-DD)")
+			return nil, false
+		}
+		end := endDay.AddDate(0, 0, 1) // endDate is inclusive; bounds are a half-open [start, end)
+		if !start.Before(end) {
+			httpx.WriteError(w, http.StatusBadRequest, "bad_request", "startDate must be before endDate")
+			return nil, false
+		}
+
+		dashboard, err := h.svc.GetKPIDashboardCustomRange(r.Context(), studioID, start, end)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+			return nil, false
+		}
+		return dashboard, true
+	}
+
+	period := PeriodKey(r.URL.Query().Get("period"))
+	if !period.Valid() {
+		period = PeriodWeek
+	}
+
+	dashboard, err := h.svc.GetKPIDashboard(r.Context(), studioID, period, time.Now())
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+		return nil, false
+	}
+	return dashboard, true
+}
+
+// kpiDashboardRangeLabel is the human-readable range shown on both
+// exports' headers, derived from the dashboard's own resolved bounds —
+// never re-derives it from the request's raw period/startDate/endDate,
+// so the label always matches the data that was actually fetched.
+func kpiDashboardRangeLabel(d *KPIDashboard) string {
+	start := d.PeriodStart.UTC().Format("2 Jan 2006")
+	end := d.PeriodEnd.UTC().Add(-time.Second).Format("2 Jan 2006")
+	if start == end {
+		return start
+	}
+	// A plain hyphen, not an en dash — fpdf's default Helvetica font is
+	// WinAnsi/Latin-1, not UTF-8, so a Unicode en dash (–) renders as
+	// mojibake ("â€\"") in the PDF export; CSV would render it fine, but
+	// using the same plain-ASCII label in both keeps one function, one
+	// behavior for both exports.
+	return fmt.Sprintf("%s - %s", start, end)
+}
+
+// exportKPIDashboardCSV godoc
+//
+//	@Summary		Download KPI dashboard as CSV
+//	@Description	Same data and period/startDate/endDate rules as getKPIDashboard, flattened to one (section, metric, value) row per figure.
+//	@Tags			Leads
+//	@Produce		text/csv
+//	@Security		CookieAuth
+//	@Param			studioId	path	string	true	"Studio ID"
+//	@Param			period		query	string	false	"day | week | month | quarter | year (default: week; ignored if startDate/endDate are given)"
+//	@Param			startDate	query	string	false	"Explicit range start date (YYYY-MM-DD)"
+//	@Param			endDate		query	string	false	"Explicit range end date (YYYY-MM-DD, inclusive)"
+//	@Success		200			{file}	file
+//	@Failure		400			{object}	httpx.ErrorResponse
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/admin/kpi-dashboard/export.csv [get]
+//	@Router			/api/v1/studios/{studioId}/kpi-dashboard/export.csv [get]
+func (h *Handler) exportKPIDashboardCSV(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	d, ok := h.resolveKPIDashboard(w, r, studioID)
+	if !ok {
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/csv")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="kpi-dashboard-%s.csv"`, time.Now().Format("2006-01-02")))
+
+	cw := csv.NewWriter(w)
+	defer cw.Flush()
+
+	_ = cw.Write([]string{"Period", kpiDashboardRangeLabel(d)})
+	_ = cw.Write([]string{})
+	_ = cw.Write([]string{"Section", "Metric", "Value"})
+
+	pct := func(v float64) string { return fmt.Sprintf("%.1f%%", v*100) }
+	row := func(section, metric, value string) { _ = cw.Write([]string{section, metric, value}) }
+
+	row("AI activity", "AI replies sent", strconv.Itoa(d.AIActivity.AIRepliesSent))
+	row("AI activity", "Leads handled by AI end-to-end", strconv.Itoa(d.AIActivity.LeadsHandledByAI))
+	row("AI activity", "Estimated human hours saved", fmt.Sprintf("%.1f", d.AIActivity.EstimatedHoursSaved))
+	row("AI activity", "Human handoff rate", pct(d.AIActivity.HumanHandoffRate))
+
+	for _, c := range d.Broadcast.ByChannel {
+		row("Broadcast", c.Channel+" sent", strconv.Itoa(c.Sent))
+		row("Broadcast", c.Channel+" responded", strconv.Itoa(c.Responded))
+		row("Broadcast", c.Channel+" response rate", pct(c.ResponseRate))
+	}
+	row("Broadcast", "Response to trial booked", strconv.Itoa(d.Broadcast.ResponseToTrial))
+	row("Broadcast", "Response to became member", strconv.Itoa(d.Broadcast.ResponseToMember))
+
+	bucket := func(label string, b LeadConversionBucket) {
+		row("Lead conversion", label+" converted", strconv.Itoa(b.Converted))
+		row("Lead conversion", label+" total", strconv.Itoa(b.Total))
+		row("Lead conversion", label+" rate", pct(b.Rate))
+	}
+	bucket("Hot to trial", d.LeadConversion.HotToTrial)
+	bucket("Cold to trial", d.LeadConversion.ColdToTrial)
+	bucket("Trial to member", d.LeadConversion.TrialToMember)
+
+	group := func(label string, g AIVsHumanGroup) {
+		row("AI vs human", label+" leads", strconv.Itoa(g.Leads))
+		row("AI vs human", label+" trial booking rate", pct(g.TrialBookedRate))
+		row("AI vs human", label+" member conversion rate", pct(g.MemberRate))
+	}
+	group("AI-assisted", d.AIVsHuman.AIAssisted)
+	group("Human-handled", d.AIVsHuman.HumanHandled)
+}
+
+// exportKPIDashboardPDF godoc
+//
+//	@Summary		Download KPI dashboard as PDF
+//	@Description	Same data and period/startDate/endDate rules as getKPIDashboard, rendered as a printable snapshot.
+//	@Tags			Leads
+//	@Produce		application/pdf
+//	@Security		CookieAuth
+//	@Param			studioId	path	string	true	"Studio ID"
+//	@Param			period		query	string	false	"day | week | month | quarter | year (default: week; ignored if startDate/endDate are given)"
+//	@Param			startDate	query	string	false	"Explicit range start date (YYYY-MM-DD)"
+//	@Param			endDate		query	string	false	"Explicit range end date (YYYY-MM-DD, inclusive)"
+//	@Success		200			{file}	file
+//	@Failure		400			{object}	httpx.ErrorResponse
+//	@Failure		500			{object}	httpx.ErrorResponse
+//	@Router			/api/v1/admin/kpi-dashboard/export.pdf [get]
+//	@Router			/api/v1/studios/{studioId}/kpi-dashboard/export.pdf [get]
+func (h *Handler) exportKPIDashboardPDF(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
+	}
+	d, ok := h.resolveKPIDashboard(w, r, studioID)
+	if !ok {
+		return
+	}
+
+	// Best-effort, same reasoning as exportConvertedLeads above: a
+	// studio-header lookup failure shouldn't block the report.
+	studioHeader, err := h.svc.GetStudioHeader(r.Context(), studioID)
+	if err != nil {
+		slog.Warn("export kpi dashboard: studio header lookup failed, falling back to ID only", "studio_id", studioID, "err", err)
+	}
+
+	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf.SetTitle("KPI Dashboard", false)
+	pdf.AddPage()
+
+	pdf.SetFont("Helvetica", "B", 16)
+	pdf.CellFormat(0, 10, "KPI Dashboard", "", 1, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "B", 12)
+	if studioHeader.Name != "" {
+		pdf.CellFormat(0, 7, studioHeader.Name, "", 1, "L", false, 0, "")
+	}
+	pdf.SetFont("Helvetica", "", 9)
+	pdf.SetTextColor(120, 120, 120)
+	pdf.CellFormat(0, 5, fmt.Sprintf("Studio ID: %s", studioID), "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	pdf.SetFont("Helvetica", "", 10)
+	pdf.CellFormat(0, 6, fmt.Sprintf("Period: %s", kpiDashboardRangeLabel(d)), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 6, fmt.Sprintf("Generated: %s", time.Now().Format("2006-01-02 15:04")), "", 1, "L", false, 0, "")
+	pdf.Ln(4)
+
+	pct := func(v float64) string { return fmt.Sprintf("%.1f%%", v*100) }
+
+	renderBreakdownTable(pdf, "AI activity & human effort reduction", []string{"Metric", "Value", "", ""}, 4, func(i int) []string {
+		switch i {
+		case 0:
+			return []string{"AI replies sent", strconv.Itoa(d.AIActivity.AIRepliesSent), "", ""}
+		case 1:
+			return []string{"Leads handled by AI end-to-end", strconv.Itoa(d.AIActivity.LeadsHandledByAI), "", ""}
+		case 2:
+			return []string{"Est. human hours saved", fmt.Sprintf("%.1f", d.AIActivity.EstimatedHoursSaved), "", ""}
+		default:
+			return []string{"Human handoff rate", pct(d.AIActivity.HumanHandoffRate), "", ""}
+		}
+	})
+	pdf.Ln(5)
+
+	renderBreakdownTable(pdf, "Broadcast & campaign analytics", []string{"Channel", "Sent", "Responded", "Response rate"},
+		len(d.Broadcast.ByChannel), func(i int) []string {
+			c := d.Broadcast.ByChannel[i]
+			return []string{c.Channel, strconv.Itoa(c.Sent), strconv.Itoa(c.Responded), pct(c.ResponseRate)}
+		})
+	pdf.Ln(2)
+	pdf.SetFont("Helvetica", "", 10)
+	pdf.CellFormat(0, 6, fmt.Sprintf("Response to trial booked: %d", d.Broadcast.ResponseToTrial), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 6, fmt.Sprintf("Response to became member: %d", d.Broadcast.ResponseToMember), "", 1, "L", false, 0, "")
+	pdf.Ln(5)
+
+	leadRows := []struct {
+		label  string
+		bucket LeadConversionBucket
+	}{
+		{"Hot to trial", d.LeadConversion.HotToTrial},
+		{"Cold to trial", d.LeadConversion.ColdToTrial},
+		{"Trial to member", d.LeadConversion.TrialToMember},
+	}
+	renderBreakdownTable(pdf, "Lead & conversion analytics", []string{"Stage", "Converted", "Total", "Rate"}, len(leadRows), func(i int) []string {
+		b := leadRows[i].bucket
+		return []string{leadRows[i].label, strconv.Itoa(b.Converted), strconv.Itoa(b.Total), pct(b.Rate)}
+	})
+	pdf.Ln(5)
+
+	groupRows := []struct {
+		label string
+		group AIVsHumanGroup
+	}{
+		{"AI-assisted", d.AIVsHuman.AIAssisted},
+		{"Human-handled", d.AIVsHuman.HumanHandled},
+	}
+	renderBreakdownTable(pdf, "AI-assisted vs non-AI performance", []string{"Group", "Leads", "Trial rate", "Member rate"}, len(groupRows), func(i int) []string {
+		g := groupRows[i].group
+		return []string{groupRows[i].label, strconv.Itoa(g.Leads), pct(g.TrialBookedRate), pct(g.MemberRate)}
+	})
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="kpi-dashboard-%s.pdf"`, time.Now().Format("2006-01-02")))
+	if err := pdf.Output(w); err != nil {
+		slog.Error("export kpi dashboard: failed to write pdf", "studio_id", studioID, "err", err)
+	}
 }
 
 // getLead godoc

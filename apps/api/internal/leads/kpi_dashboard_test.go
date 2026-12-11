@@ -1,0 +1,605 @@
+package leads
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+)
+
+// kpiTestFixture is a fresh studio/campaign/lead/channel/conversation
+// set, isolated per test via a unique studio slug, so tests in this
+// file never interfere with each other or with the shared fixture rows
+// other packages' tests rely on.
+type kpiTestFixture struct {
+	pool           *pgxpool.Pool
+	studioID       uuid.UUID
+	leadID         uuid.UUID
+	conversationID uuid.UUID
+}
+
+func setupKPITestFixture(t *testing.T) *kpiTestFixture {
+	t.Helper()
+	_ = godotenv.Load("../../../../.env")
+	if os.Getenv("POSTGRES_PORT") == "" {
+		t.Skip("skipping integration test; no DB env vars found")
+	}
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
+		os.Getenv("POSTGRES_USER"), os.Getenv("POSTGRES_PASSWORD"),
+		os.Getenv("POSTGRES_HOST"), os.Getenv("POSTGRES_PORT"), os.Getenv("POSTGRES_DB"))
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect to db: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	suffix := uuid.New().String()[:8]
+	f := &kpiTestFixture{pool: pool}
+
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO studios (slug, name, contact_email) VALUES ($1, $1, 'kpi-test@example.com') RETURNING id
+	`, "kpi-test-"+suffix).Scan(&f.studioID); err != nil {
+		t.Fatalf("seed studio: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM studios WHERE id = $1`, f.studioID) })
+
+	var userID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (studio_id, email, password_hash, role) VALUES ($1, $2, 'x', 'studio_admin') RETURNING id
+	`, f.studioID, "kpi-admin-"+suffix+"@example.com").Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+
+	var campaignID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO campaigns (studio_id, slug, name, created_by) VALUES ($1, 'general', 'General', $2) RETURNING id
+	`, f.studioID, userID).Scan(&campaignID); err != nil {
+		t.Fatalf("seed campaign: %v", err)
+	}
+
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO leads (studio_id, campaign_id, name, email, phone, fitness_plan, status, hot_lead)
+		VALUES ($1, $2, 'KPI Test Lead', $3, $4, 'General', 'new', false) RETURNING id
+	`, f.studioID, campaignID, "kpi-lead-"+suffix+"@example.com", "+6591"+suffix[:6]).Scan(&f.leadID); err != nil {
+		t.Fatalf("seed lead: %v", err)
+	}
+
+	var channelID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO channel_accounts (studio_id, kind, external_id, display_handle, access_token_enc, status)
+		VALUES ($1, 'whatsapp_meta', $2, 'kpi-test-handle', 'not-a-real-token', 'active') RETURNING id
+	`, f.studioID, "kpi-ext-"+suffix).Scan(&channelID); err != nil {
+		t.Fatalf("seed channel: %v", err)
+	}
+
+	var contactID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO contact_identities (studio_id, lead_id, kind, value, display_name)
+		VALUES ($1, $2, 'phone', $3, 'KPI Test Lead') RETURNING id
+	`, f.studioID, f.leadID, "+6592"+suffix[:6]).Scan(&contactID); err != nil {
+		t.Fatalf("seed contact identity: %v", err)
+	}
+
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO conversations (studio_id, channel_account_id, contact_identity_id, external_thread_id, lead_id)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id
+	`, f.studioID, channelID, contactID, "kpi-thread-"+suffix, f.leadID).Scan(&f.conversationID); err != nil {
+		t.Fatalf("seed conversation: %v", err)
+	}
+
+	return f
+}
+
+func (f *kpiTestFixture) insertMessage(t *testing.T, direction, sourceKind string, sentAt time.Time) {
+	t.Helper()
+	_, err := f.pool.Exec(context.Background(), `
+		INSERT INTO messages (conversation_id, studio_id, direction, source_kind, body, sent_at)
+		VALUES ($1, $2, $3, $4, 'test message', $5)
+	`, f.conversationID, f.studioID, direction, sourceKind, sentAt)
+	if err != nil {
+		t.Fatalf("insert message: %v", err)
+	}
+}
+
+// seedBroadcastSend creates a full broadcast_lists -> broadcast_contacts
+// -> broadcast_campaigns -> outbound_jobs -> broadcast_campaign_recipients
+// chain for one send on this fixture's own conversation (so its
+// conversations.lead_id is already set to f.leadID, letting
+// attribution tests exercise the real join). Returns the outbound
+// job's conversation id, which equals f.conversationID.
+func (f *kpiTestFixture) seedBroadcastSend(t *testing.T, channelKind, recipientStatus string, sentAt time.Time) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	suffix := uuid.New().String()[:8]
+
+	var listID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO broadcast_lists (studio_id, name) VALUES ($1, 'KPI Test List') RETURNING id
+	`, f.studioID).Scan(&listID); err != nil {
+		t.Fatalf("seed broadcast_lists: %v", err)
+	}
+
+	var contactID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO broadcast_contacts (broadcast_list_id, name, phone) VALUES ($1, 'KPI Contact', $2) RETURNING id
+	`, listID, "+6593"+suffix[:6]).Scan(&contactID); err != nil {
+		t.Fatalf("seed broadcast_contacts: %v", err)
+	}
+
+	var campaignID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO broadcast_campaigns (studio_id, broadcast_list_id, body, scheduled_for, status, channel_kind)
+		VALUES ($1, $2, 'Hello!', $3, 'completed', $4) RETURNING id
+	`, f.studioID, listID, sentAt, channelKind).Scan(&campaignID); err != nil {
+		t.Fatalf("seed broadcast_campaigns: %v", err)
+	}
+
+	var jobID int64
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO outbound_jobs (studio_id, conversation_id, body, source_kind, status, sent_at)
+		VALUES ($1, $2, 'Hello!', 'automation', 'sent', $3) RETURNING id
+	`, f.studioID, f.conversationID, sentAt).Scan(&jobID); err != nil {
+		t.Fatalf("seed outbound_jobs: %v", err)
+	}
+
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO broadcast_campaign_recipients (campaign_id, broadcast_contact_id, status, outbound_job_id, enqueued_at)
+		VALUES ($1, $2, $3, $4, $5)
+	`, campaignID, contactID, recipientStatus, jobID, sentAt); err != nil {
+		t.Fatalf("seed broadcast_campaign_recipients: %v", err)
+	}
+
+	return f.conversationID
+}
+
+// TestCountOutboundMessagesBySourceKind covers task 2.1.
+func TestCountOutboundMessagesBySourceKind(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	mid := bounds.Start.Add(time.Hour)
+	before := bounds.Start.Add(-time.Hour)
+
+	f.insertMessage(t, "outbound", "ai", mid)
+	f.insertMessage(t, "outbound", "ai", mid.Add(time.Minute))
+	f.insertMessage(t, "outbound", "studio_user", mid)
+	f.insertMessage(t, "inbound", "customer", mid) // inbound — must not be counted
+	f.insertMessage(t, "outbound", "ai", before)   // outside the period — must not be counted
+
+	counts, err := f.repo().CountOutboundMessagesBySourceKind(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("CountOutboundMessagesBySourceKind: %v", err)
+	}
+	if counts["ai"] != 2 {
+		t.Errorf("counts[ai] = %d, want 2", counts["ai"])
+	}
+	if counts["studio_user"] != 1 {
+		t.Errorf("counts[studio_user] = %d, want 1", counts["studio_user"])
+	}
+	if _, ok := counts["customer"]; ok {
+		t.Errorf("counts should not include inbound customer messages, got %v", counts)
+	}
+}
+
+// TestHumanHandoffRate covers task 2.2.
+func TestHumanHandoffRate(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	mid := bounds.Start.Add(time.Hour)
+
+	t.Run("all-AI conversation has 0% handoff", func(t *testing.T) {
+		f.insertMessage(t, "outbound", "ai", mid)
+		f.insertMessage(t, "outbound", "ai", mid.Add(time.Minute))
+		rate, err := f.repo().HumanHandoffRate(context.Background(), f.studioID, bounds)
+		if err != nil {
+			t.Fatalf("HumanHandoffRate: %v", err)
+		}
+		if rate != 0 {
+			t.Errorf("rate = %v, want 0", rate)
+		}
+	})
+
+	t.Run("adding one studio_user message makes it 100% (only one conversation)", func(t *testing.T) {
+		f.insertMessage(t, "outbound", "studio_user", mid.Add(2*time.Minute))
+		rate, err := f.repo().HumanHandoffRate(context.Background(), f.studioID, bounds)
+		if err != nil {
+			t.Fatalf("HumanHandoffRate: %v", err)
+		}
+		if rate != 1 {
+			t.Errorf("rate = %v, want 1 (the only conversation now has a human message)", rate)
+		}
+	})
+}
+
+// TestHumanHandoffRate_NoActivity_ReturnsZeroNotNaN covers the
+// divide-by-zero guard.
+func TestHumanHandoffRate_NoActivity_ReturnsZeroNotNaN(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	rate, err := f.repo().HumanHandoffRate(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("HumanHandoffRate: %v", err)
+	}
+	if rate != 0 {
+		t.Errorf("rate = %v, want 0 for a studio with no outbound activity in the period", rate)
+	}
+}
+
+// TestCountLeadsHandledByAIOnly covers task 2.3.
+func TestCountLeadsHandledByAIOnly(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	mid := bounds.Start.Add(time.Hour)
+
+	f.insertMessage(t, "outbound", "ai", mid)
+	count, err := f.repo().CountLeadsHandledByAIOnly(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("CountLeadsHandledByAIOnly: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("count = %d, want 1 (the lead's only outbound message is AI-sourced)", count)
+	}
+
+	// Adding a human message to the SAME lead's conversation should
+	// remove it from "handled by AI end-to-end".
+	f.insertMessage(t, "outbound", "studio_user", mid.Add(time.Minute))
+	count, err = f.repo().CountLeadsHandledByAIOnly(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("CountLeadsHandledByAIOnly (after human message): %v", err)
+	}
+	if count != 0 {
+		t.Errorf("count = %d, want 0 once a human message exists for that lead", count)
+	}
+}
+
+// TestGetAIActivityKPI covers task 2.4 — the assembled response struct.
+func TestGetAIActivityKPI(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	mid := bounds.Start.Add(time.Hour)
+
+	f.insertMessage(t, "outbound", "ai", mid)
+	f.insertMessage(t, "outbound", "ai", mid.Add(time.Minute))
+
+	kpi, err := f.repo().GetAIActivityKPI(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetAIActivityKPI: %v", err)
+	}
+	if kpi.AIRepliesSent != 2 {
+		t.Errorf("AIRepliesSent = %d, want 2", kpi.AIRepliesSent)
+	}
+	if kpi.LeadsHandledByAI != 1 {
+		t.Errorf("LeadsHandledByAI = %d, want 1", kpi.LeadsHandledByAI)
+	}
+	wantHours := 2 * aiHoursSavedPerReplyMinutes / 60
+	if kpi.EstimatedHoursSaved != wantHours {
+		t.Errorf("EstimatedHoursSaved = %v, want %v", kpi.EstimatedHoursSaved, wantHours)
+	}
+	if kpi.HumanHandoffRate != 0 {
+		t.Errorf("HumanHandoffRate = %v, want 0", kpi.HumanHandoffRate)
+	}
+}
+
+// repo constructs a *Repo bound to this fixture's pool — a tiny helper
+// so each test doesn't repeat NewRepo's two-pool signature.
+func (f *kpiTestFixture) repo() *Repo {
+	return NewRepo(f.pool, f.pool)
+}
+
+// TestGetBroadcastResponseStats covers task 3.1.
+func TestGetBroadcastResponseStats(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	sentAt := bounds.Start.Add(time.Hour)
+
+	// A send that gets a reply afterward — counts as sent AND responded.
+	convID := f.seedBroadcastSend(t, "whatsapp", "enqueued", sentAt)
+	f.insertMessageOnConversation(t, convID, "inbound", "customer", sentAt.Add(time.Minute))
+
+	// A pending recipient (send never actually happened) must be
+	// excluded from the denominator entirely.
+	f.seedBroadcastSend(t, "whatsapp", "pending", sentAt)
+
+	stats, err := f.repo().GetBroadcastResponseStats(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetBroadcastResponseStats: %v", err)
+	}
+	if len(stats) != 1 {
+		t.Fatalf("stats = %+v, want exactly one channel (whatsapp)", stats)
+	}
+	if stats[0].Channel != "whatsapp" {
+		t.Errorf("Channel = %q, want %q", stats[0].Channel, "whatsapp")
+	}
+	if stats[0].Sent != 1 {
+		t.Errorf("Sent = %d, want 1 (the pending recipient must be excluded)", stats[0].Sent)
+	}
+	if stats[0].Responded != 1 {
+		t.Errorf("Responded = %d, want 1", stats[0].Responded)
+	}
+	if stats[0].ResponseRate != 1 {
+		t.Errorf("ResponseRate = %v, want 1", stats[0].ResponseRate)
+	}
+}
+
+// TestGetBroadcastResponseStats_NoReply_NotCountedAsResponded covers
+// the non-responding case explicitly.
+func TestGetBroadcastResponseStats_NoReply_NotCountedAsResponded(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	sentAt := bounds.Start.Add(time.Hour)
+
+	f.seedBroadcastSend(t, "email", "enqueued", sentAt)
+
+	stats, err := f.repo().GetBroadcastResponseStats(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetBroadcastResponseStats: %v", err)
+	}
+	if len(stats) != 1 || stats[0].Sent != 1 || stats[0].Responded != 0 || stats[0].ResponseRate != 0 {
+		t.Errorf("stats = %+v, want one email row with Sent=1 Responded=0 ResponseRate=0", stats)
+	}
+}
+
+// TestGetBroadcastAttributedConversions covers task 3.2.
+func TestGetBroadcastAttributedConversions(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	sentAt := bounds.Start.Add(time.Hour)
+
+	convID := f.seedBroadcastSend(t, "whatsapp", "enqueued", sentAt)
+	f.insertMessageOnConversation(t, convID, "inbound", "customer", sentAt.Add(time.Minute))
+
+	// Before marking the lead trial_booked: no conversions yet.
+	conv, err := f.repo().GetBroadcastAttributedConversions(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetBroadcastAttributedConversions: %v", err)
+	}
+	if conv.ResponseToTrial != 0 || conv.ResponseToMember != 0 {
+		t.Errorf("conv = %+v, want both 0 before the lead converts", conv)
+	}
+
+	if _, err := f.pool.Exec(context.Background(), `UPDATE leads SET status = 'trial_booked' WHERE id = $1`, f.leadID); err != nil {
+		t.Fatalf("mark lead trial_booked: %v", err)
+	}
+
+	conv, err = f.repo().GetBroadcastAttributedConversions(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetBroadcastAttributedConversions (after conversion): %v", err)
+	}
+	if conv.ResponseToTrial != 1 {
+		t.Errorf("ResponseToTrial = %d, want 1", conv.ResponseToTrial)
+	}
+	if conv.ResponseToMember != 0 {
+		t.Errorf("ResponseToMember = %d, want 0", conv.ResponseToMember)
+	}
+}
+
+// TestGetBroadcastAttributedConversions_NoLinkedLead_NotAttributed
+// covers design.md's "a response whose conversation has no linked lead
+// is never attributed to either" requirement directly.
+func TestGetBroadcastAttributedConversions_NoLinkedLead_NotAttributed(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	sentAt := bounds.Start.Add(time.Hour)
+
+	// Detach the conversation from any lead before seeding the send —
+	// simulates a broadcast contact who was never matched to a lead.
+	if _, err := f.pool.Exec(context.Background(), `UPDATE conversations SET lead_id = NULL WHERE id = $1`, f.conversationID); err != nil {
+		t.Fatalf("detach lead: %v", err)
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE leads SET status = 'trial_booked' WHERE id = $1`, f.leadID); err != nil {
+		t.Fatalf("mark lead trial_booked: %v", err)
+	}
+
+	convID := f.seedBroadcastSend(t, "whatsapp", "enqueued", sentAt)
+	f.insertMessageOnConversation(t, convID, "inbound", "customer", sentAt.Add(time.Minute))
+
+	conv, err := f.repo().GetBroadcastAttributedConversions(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetBroadcastAttributedConversions: %v", err)
+	}
+	if conv.ResponseToTrial != 0 || conv.ResponseToMember != 0 {
+		t.Errorf("conv = %+v, want both 0 — the responding conversation has no linked lead", conv)
+	}
+}
+
+// insertMessageOnConversation is insertMessage generalized to an
+// explicit conversation id, needed once broadcast tests start caring
+// about which conversation a reply lands on.
+func (f *kpiTestFixture) insertMessageOnConversation(t *testing.T, conversationID uuid.UUID, direction, sourceKind string, sentAt time.Time) {
+	t.Helper()
+	_, err := f.pool.Exec(context.Background(), `
+		INSERT INTO messages (conversation_id, studio_id, direction, source_kind, body, sent_at)
+		VALUES ($1, $2, $3, $4, 'test message', $5)
+	`, conversationID, f.studioID, direction, sourceKind, sentAt)
+	if err != nil {
+		t.Fatalf("insert message: %v", err)
+	}
+}
+
+// seedLeadWithConversation creates an additional lead (distinct from
+// f.leadID) plus its own conversation, so Group 4 tests can control
+// hot_lead/status/updated_at per lead independently and still have a
+// real conversation to attach messages to for the AI-vs-human tests.
+func (f *kpiTestFixture) seedLeadWithConversation(t *testing.T, hotLead bool, status string, updatedAt time.Time) (leadID, conversationID uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	suffix := uuid.New().String()[:8]
+
+	var campaignID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `SELECT campaign_id FROM leads WHERE id = $1`, f.leadID).Scan(&campaignID); err != nil {
+		t.Fatalf("lookup campaign id: %v", err)
+	}
+
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO leads (studio_id, campaign_id, name, email, phone, fitness_plan, status, hot_lead)
+		VALUES ($1, $2, 'KPI Extra Lead', $3, $4, 'General', $5, $6) RETURNING id
+	`, f.studioID, campaignID, "kpi-extra-"+suffix+"@example.com", "+6594"+suffix[:6], status, hotLead).Scan(&leadID); err != nil {
+		t.Fatalf("seed extra lead: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE leads SET updated_at = $2 WHERE id = $1`, leadID, updatedAt); err != nil {
+		t.Fatalf("set extra lead updated_at: %v", err)
+	}
+
+	var channelID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO channel_accounts (studio_id, kind, external_id, display_handle, access_token_enc, status)
+		VALUES ($1, 'whatsapp_meta', $2, 'kpi-extra-handle', 'not-a-real-token', 'active') RETURNING id
+	`, f.studioID, "kpi-extra-ext-"+suffix).Scan(&channelID); err != nil {
+		t.Fatalf("seed extra channel: %v", err)
+	}
+
+	var contactID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO contact_identities (studio_id, lead_id, kind, value, display_name)
+		VALUES ($1, $2, 'phone', $3, 'KPI Extra Lead') RETURNING id
+	`, f.studioID, leadID, "+6595"+suffix[:6]).Scan(&contactID); err != nil {
+		t.Fatalf("seed extra contact identity: %v", err)
+	}
+
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO conversations (studio_id, channel_account_id, contact_identity_id, external_thread_id, lead_id)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id
+	`, f.studioID, channelID, contactID, "kpi-extra-thread-"+suffix, leadID).Scan(&conversationID); err != nil {
+		t.Fatalf("seed extra conversation: %v", err)
+	}
+
+	return leadID, conversationID
+}
+
+// TestGetLeadConversionKPI covers task 4.1.
+func TestGetLeadConversionKPI(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	within := bounds.Start.Add(time.Hour)
+	outside := bounds.Start.Add(-24 * time.Hour)
+
+	// f.leadID itself: cold (hot_lead=false by default), left as 'new' —
+	// contributes to ColdToTrial.Total but not .Converted.
+
+	hotLeadID, _ := f.seedLeadWithConversation(t, true, "trial_booked", within)
+	_ = hotLeadID
+	coldLeadOutsideID, _ := f.seedLeadWithConversation(t, false, "trial_booked", outside)
+	_ = coldLeadOutsideID
+	memberLeadID, _ := f.seedLeadWithConversation(t, true, "member", within)
+	_ = memberLeadID
+
+	kpi, err := f.repo().GetLeadConversionKPI(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetLeadConversionKPI: %v", err)
+	}
+
+	// Hot bucket: f.leadID is cold, so hot total = hotLeadID + memberLeadID = 2;
+	// both converted within the period (trial_booked and member both count
+	// as "reached trial" per AnalyticsSummary's existing PurchasedLeads
+	// convention: status IN (trial_booked, member)).
+	if kpi.HotToTrial.Total != 2 {
+		t.Errorf("HotToTrial.Total = %d, want 2", kpi.HotToTrial.Total)
+	}
+	if kpi.HotToTrial.Converted != 2 {
+		t.Errorf("HotToTrial.Converted = %d, want 2", kpi.HotToTrial.Converted)
+	}
+
+	// Cold bucket: f.leadID (new) + coldLeadOutsideID (trial_booked but
+	// outside the period) = 2 total, 0 converted within the period.
+	if kpi.ColdToTrial.Total != 2 {
+		t.Errorf("ColdToTrial.Total = %d, want 2", kpi.ColdToTrial.Total)
+	}
+	if kpi.ColdToTrial.Converted != 0 {
+		t.Errorf("ColdToTrial.Converted = %d, want 0 (the only cold trial_booked lead is outside the period)", kpi.ColdToTrial.Converted)
+	}
+
+	// Trial-to-member: purchasedTotal = all 3 "purchased" leads
+	// (hotLeadID, coldLeadOutsideID, memberLeadID); only memberLeadID
+	// reached 'member' within the period.
+	if kpi.TrialToMember.Total != 3 {
+		t.Errorf("TrialToMember.Total = %d, want 3", kpi.TrialToMember.Total)
+	}
+	if kpi.TrialToMember.Converted != 1 {
+		t.Errorf("TrialToMember.Converted = %d, want 1", kpi.TrialToMember.Converted)
+	}
+}
+
+// TestGetAIVsHumanComparisonKPI covers task 4.2.
+func TestGetAIVsHumanComparisonKPI(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	mid := bounds.Start.Add(time.Hour)
+
+	// f.leadID: one AI message among several human ones — must still
+	// classify as AI-assisted (any AI message is enough).
+	f.insertMessage(t, "outbound", "studio_user", mid)
+	f.insertMessage(t, "outbound", "ai", mid.Add(time.Minute))
+	f.insertMessage(t, "outbound", "studio_user", mid.Add(2*time.Minute))
+	if _, err := f.pool.Exec(context.Background(), `UPDATE leads SET status = 'trial_booked' WHERE id = $1`, f.leadID); err != nil {
+		t.Fatalf("mark f.leadID trial_booked: %v", err)
+	}
+
+	// A second lead, human-only.
+	humanLeadID, humanConvID := f.seedLeadWithConversation(t, false, "member", mid)
+	f.insertMessageOnConversation(t, humanConvID, "outbound", "studio_user", mid)
+	_ = humanLeadID
+
+	// A third lead with zero outbound messages in the period — must be
+	// excluded from the comparison entirely.
+	f.seedLeadWithConversation(t, false, "new", mid)
+
+	cmp, err := f.repo().GetAIVsHumanComparisonKPI(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetAIVsHumanComparisonKPI: %v", err)
+	}
+	if cmp.AIAssisted.Leads != 1 {
+		t.Errorf("AIAssisted.Leads = %d, want 1", cmp.AIAssisted.Leads)
+	}
+	if cmp.AIAssisted.TrialBookedRate != 1 {
+		t.Errorf("AIAssisted.TrialBookedRate = %v, want 1", cmp.AIAssisted.TrialBookedRate)
+	}
+	if cmp.HumanHandled.Leads != 1 {
+		t.Errorf("HumanHandled.Leads = %d, want 1 (the zero-message lead must be excluded)", cmp.HumanHandled.Leads)
+	}
+	if cmp.HumanHandled.MemberRate != 1 {
+		t.Errorf("HumanHandled.MemberRate = %v, want 1", cmp.HumanHandled.MemberRate)
+	}
+}
+
+// TestGetAIActivityTrend covers the trend chart's bucketing: 12 buckets
+// always returned, in-period messages land in the right bucket, and
+// out-of-period messages never show up at all.
+func TestGetAIActivityTrend(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodWeek, time.Now())
+
+	// Two AI messages near the very start of the week (bucket 0) and one
+	// near the very end (last bucket) — plus a non-AI message and one
+	// outside the period, both of which must never be counted.
+	f.insertMessage(t, "outbound", "ai", bounds.Start.Add(time.Minute))
+	f.insertMessage(t, "outbound", "ai", bounds.Start.Add(2*time.Minute))
+	f.insertMessage(t, "outbound", "ai", bounds.End.Add(-time.Minute))
+	f.insertMessage(t, "outbound", "studio_user", bounds.Start.Add(time.Minute))
+	f.insertMessage(t, "outbound", "ai", bounds.Start.Add(-time.Hour))
+
+	trend, err := f.repo().GetAIActivityTrend(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetAIActivityTrend: %v", err)
+	}
+	if len(trend) != 12 {
+		t.Fatalf("len(trend) = %d, want 12 buckets always", len(trend))
+	}
+	total := 0
+	for _, p := range trend {
+		total += p.Value
+	}
+	if total != 3 {
+		t.Errorf("sum of trend values = %d, want 3 (only the 3 in-period AI outbound messages)", total)
+	}
+	if trend[0].Value != 2 {
+		t.Errorf("trend[0].Value = %d, want 2 (the two messages right at the start of the period)", trend[0].Value)
+	}
+	if trend[11].Value != 1 {
+		t.Errorf("trend[11].Value = %d, want 1 (the message right at the end of the period)", trend[11].Value)
+	}
+}

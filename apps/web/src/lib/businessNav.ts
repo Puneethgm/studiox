@@ -2,7 +2,7 @@
 // sidebar and ⌘K (client) and the route guard and landing redirect (server) all agree on who sees what.
 import {
   Cake, CalendarClock, ClipboardCheck, CreditCard, Database, GitBranch, Home, Inbox, Megaphone, MessageSquareText,
-  MessagesSquare, Network, Plug, Send, Settings, ShieldCheck, Users, type LucideIcon,
+  MessagesSquare, Network, Plug, Send, Settings, ShieldCheck, TrendingUp, Users, type LucideIcon,
 } from 'lucide-react';
 import type { Me } from './types';
 
@@ -32,6 +32,7 @@ export const BUSINESS_NAV: BusinessNavItem[] = [
   { group: 'Sales', segment: 'pipeline', label: 'Pipeline', icon: GitBranch, permKey: 'pipeline' },
   { group: 'Sales', segment: 'leads', label: 'Leads', icon: Inbox, permKey: 'leads' },
   { group: 'Sales', segment: 'campaigns', label: 'Campaigns', icon: Megaphone, permKey: 'campaigns' },
+  { group: 'Sales', segment: 'kpi', label: 'Reports', hint: 'KPI dashboard (AI activity, broadcasts, conversions)', icon: TrendingUp, permKey: 'leads' },
   { group: 'Marketing', segment: 'social-planner', label: 'Social planner', icon: CalendarClock, permKey: 'social-planner' },
   // No permKey: the staff permission catalog has no 'birthdays' key (spec 37 asks to report this), so everyone sees it.
   { group: 'Marketing', segment: 'birthdays', label: 'Birthdays', icon: Cake },

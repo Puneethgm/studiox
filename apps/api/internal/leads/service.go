@@ -1117,3 +1117,16 @@ func (s *Service) GetStudioHeader(ctx context.Context, studioID uuid.UUID) (Stud
 func (s *Service) GetDailyAnalytics(ctx context.Context, studioID uuid.UUID, durationDays int, startDate, endDate string) ([]DailyAnalyticsPoint, error) {
 	return s.repo.GetDailyAnalytics(ctx, studioID, durationDays, startDate, endDate)
 }
+
+// GetKPIDashboard serves the periodized KPI dashboard (studio-kpi-dashboard
+// task 5.1) — a thin pass-through, same shape as every other analytics
+// Service method above.
+func (s *Service) GetKPIDashboard(ctx context.Context, studioID uuid.UUID, period PeriodKey, ref time.Time) (*KPIDashboard, error) {
+	return s.repo.GetKPIDashboard(ctx, studioID, period, ref)
+}
+
+// GetKPIDashboardCustomRange serves the dashboard for an explicit
+// start/end range (the "Custom" date option) instead of a calendar period.
+func (s *Service) GetKPIDashboardCustomRange(ctx context.Context, studioID uuid.UUID, start, end time.Time) (*KPIDashboard, error) {
+	return s.repo.GetKPIDashboardCustomRange(ctx, studioID, start, end)
+}
