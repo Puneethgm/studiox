@@ -49,6 +49,7 @@ func (h *Handler) AdminRoutes(r chi.Router) {
 	r.Get("/kpi-dashboard", h.getKPIDashboard)
 	r.Get("/kpi-dashboard/export.csv", h.exportKPIDashboardCSV)
 	r.Get("/kpi-dashboard/export.pdf", h.exportKPIDashboardPDF)
+	r.Get("/full-report.pdf", h.exportStudioFullReportPDF)
 	r.Get("/leads/sheets-settings", h.getSheetsSettings)
 	r.Post("/leads/sheets-settings", h.saveSheetsSettings)
 	r.Get("/leads/external-sheet-settings", h.getExternalLeadsSheetSettings)
@@ -1069,7 +1070,23 @@ func (h *Handler) exportKPIDashboardPDF(w http.ResponseWriter, r *http.Request) 
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetTitle("KPI Dashboard", false)
 	pdf.AddPage()
+	renderKPIDashboardSections(pdf, studioHeader, studioID, d)
 
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="kpi-dashboard-%s.pdf"`, time.Now().Format("2006-01-02")))
+	if err := pdf.Output(w); err != nil {
+		slog.Error("export kpi dashboard: failed to write pdf", "studio_id", studioID, "err", err)
+	}
+}
+
+// renderKPIDashboardSections draws the KPI dashboard's header block plus its
+// four sections (AI activity & human effort reduction, broadcast & campaign
+// analytics, lead & conversion analytics, AI-assisted vs non-AI performance)
+// onto the current page of pdf. Extracted from exportKPIDashboardPDF so
+// exportStudioFullReportPDF's page 2 can render the exact same breakdown
+// without duplicating this drawing code; exportKPIDashboardPDF's own
+// behavior/route/output are unchanged, it just calls this helper now.
+func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studioID uuid.UUID, d *KPIDashboard) {
 	pdf.SetFont("Helvetica", "B", 16)
 	pdf.CellFormat(0, 10, "KPI Dashboard", "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "B", 12)
@@ -1137,12 +1154,158 @@ func (h *Handler) exportKPIDashboardPDF(w http.ResponseWriter, r *http.Request) 
 		g := groupRows[i].group
 		return []string{groupRows[i].label, strconv.Itoa(g.Leads), pct(g.TrialBookedRate), pct(g.MemberRate)}
 	})
+}
 
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="kpi-dashboard-%s.pdf"`, time.Now().Format("2006-01-02")))
-	if err := pdf.Output(w); err != nil {
-		slog.Error("export kpi dashboard: failed to write pdf", "studio_id", studioID, "err", err)
+// fullReportLeadStatusOrder is the fixed display order for the full
+// report's "Leads by status" breakdown — LeadStats.ByStatus is a map, so
+// without a fixed order the row order would vary run to run.
+var fullReportLeadStatusOrder = []LeadStatus{StatusNew, StatusContacted, StatusTrialBooked, StatusMember, StatusDropped, StatusPaused}
+
+// exportStudioFullReportPDF godoc
+//
+//	@Summary		Download a studio's full report (cumulative overview + KPI dashboard) as PDF
+//	@Description	Superadmin "All businesses" page's "Download report" action: a 2-page PDF for one studio, picked from a popup since a superadmin manages many studios. Page 1 is the studio's cumulative/all-time overview (GetAnalytics with no time window, plus the lead-status breakdown from Stats). Page 2 is the same AI activity/broadcast/lead-conversion/AI-vs-human breakdown exportKPIDashboardPDF renders, for the current calendar month (chosen as a representative recent snapshot; use /kpi-dashboard/export.pdf with an explicit period/startDate/endDate for a different window).
+//	@Tags			Leads
+//	@Produce		application/pdf
+//	@Security		CookieAuth
+//	@Param			studioId	path	string	true	"Studio ID"
+//	@Success		200	{file}	file
+//	@Failure		400	{object}	httpx.ErrorResponse	"missing/invalid studioId"
+//	@Failure		500	{object}	httpx.ErrorResponse
+//	@Router			/api/v1/studios/{studioId}/full-report.pdf [get]
+func (h *Handler) exportStudioFullReportPDF(w http.ResponseWriter, r *http.Request) {
+	studioID, ok := h.resolveStudioID(w, r)
+	if !ok {
+		return
 	}
+
+	// Best-effort, same reasoning as exportConvertedLeads/exportKPIDashboardPDF
+	// above: a studio-header lookup failure shouldn't block the report.
+	studioHeader, err := h.svc.GetStudioHeader(r.Context(), studioID)
+	if err != nil {
+		slog.Warn("export full report: studio header lookup failed, falling back to ID only", "studio_id", studioID, "err", err)
+	}
+
+	// Page 1: cumulative/all-time overview — durationDays=0 means all-time,
+	// same as getAnalytics' default.
+	summary, err := h.svc.GetAnalytics(r.Context(), studioID, 0, "", "")
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+	stats, err := h.svc.Stats(r.Context(), studioID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+
+	// Page 2: this calendar month's KPI dashboard — a representative recent
+	// snapshot rather than the studio's whole lifetime, so the breakdown
+	// stays readable even for a studio that's been live for years.
+	dashboard, err := h.svc.GetKPIDashboard(r.Context(), studioID, PeriodMonth, time.Now())
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+
+	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf.SetTitle("Studio Full Report", false)
+	pdf.AddPage()
+
+	pdf.SetFont("Helvetica", "B", 16)
+	pdf.CellFormat(0, 10, "Cumulative Overview", "", 1, "L", false, 0, "")
+	pdf.SetFont("Helvetica", "B", 12)
+	if studioHeader.Name != "" {
+		pdf.CellFormat(0, 7, studioHeader.Name, "", 1, "L", false, 0, "")
+	}
+	pdf.SetFont("Helvetica", "", 9)
+	pdf.SetTextColor(120, 120, 120)
+	pdf.CellFormat(0, 5, fmt.Sprintf("Studio ID: %s", studioID), "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	pdf.SetFont("Helvetica", "", 10)
+	pdf.CellFormat(0, 6, "Date range: All time", "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 6, fmt.Sprintf("Generated: %s", time.Now().Format("2006-01-02 15:04")), "", 1, "L", false, 0, "")
+	pdf.Ln(4)
+
+	pdf.SetFont("Helvetica", "B", 13)
+	pdf.CellFormat(0, 8, "Analytics Summary", "", 1, "L", false, 0, "")
+	pdf.Ln(1)
+
+	statLabels := []string{"Total Leads", "Conversion Rate", "Connection Rate", "Dropped Rate", "Paused Rate"}
+	statValues := []string{
+		strconv.Itoa(summary.TotalLeads),
+		fmt.Sprintf("%.1f%%", summary.ConversionRate),
+		fmt.Sprintf("%.1f%%", summary.ConnectionRate),
+		fmt.Sprintf("%.1f%%", summary.DroppedRate),
+		fmt.Sprintf("%.1f%%", summary.PausedRate),
+	}
+	statColWidth := 38.0
+	pdf.SetFont("Helvetica", "B", 9)
+	pdf.SetFillColor(230, 230, 230)
+	for _, lbl := range statLabels {
+		pdf.CellFormat(statColWidth, 7, lbl, "1", 0, "C", true, 0, "")
+	}
+	pdf.Ln(-1)
+	pdf.SetFont("Helvetica", "", 10)
+	for _, v := range statValues {
+		pdf.CellFormat(statColWidth, 7, v, "1", 0, "C", false, 0, "")
+	}
+	pdf.Ln(-1)
+	pdf.Ln(5)
+
+	renderBreakdownTable(pdf, "Campaign Conversions", []string{"Campaign", "Total Leads", "Conversions", "Conv. Rate"},
+		len(summary.ByCampaign), func(i int) []string {
+			c := summary.ByCampaign[i]
+			return []string{c.Name, strconv.Itoa(c.TotalLeads), strconv.Itoa(c.ConvertedLeads), fmt.Sprintf("%.1f%%", c.ConversionRate)}
+		})
+	pdf.Ln(5)
+
+	renderBreakdownTable(pdf, "Acquisition Channels", []string{"Platform", "Total Leads", "Conversions", "Conv. Rate"},
+		len(summary.ByPlatform), func(i int) []string {
+			p := summary.ByPlatform[i]
+			return []string{p.Platform, strconv.Itoa(p.TotalLeads), strconv.Itoa(p.ConvertedLeads), fmt.Sprintf("%.1f%%", p.ConversionRate)}
+		})
+	pdf.Ln(5)
+
+	renderBreakdownTable(pdf, "Leads by Status", []string{"Status", "Count", "", ""}, len(fullReportLeadStatusOrder), func(i int) []string {
+		status := fullReportLeadStatusOrder[i]
+		return []string{string(status), strconv.Itoa(stats.ByStatus[status]), "", ""}
+	})
+
+	// Page 2: the same KPI dashboard breakdown exportKPIDashboardPDF renders.
+	pdf.AddPage()
+	renderKPIDashboardSections(pdf, studioHeader, studioID, dashboard)
+
+	name := studioHeader.Name
+	if name == "" {
+		name = studioID.String()
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="studio-report-%s-%s.pdf"`, slugifyForFilename(name), time.Now().Format("2006-01-02")))
+	if err := pdf.Output(w); err != nil {
+		slog.Error("export full report: failed to write pdf", "studio_id", studioID, "err", err)
+	}
+}
+
+// slugifyForFilename turns a studio name into a filesystem/header-safe
+// token for the full report's Content-Disposition filename (lowercase,
+// spaces to hyphens, anything else stripped) — avoids quoting issues from
+// special characters in a studio's display name.
+func slugifyForFilename(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-' || r == '_':
+			b.WriteRune('-')
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if s == "" {
+		return "studio"
+	}
+	return s
 }
 
 // getLead godoc

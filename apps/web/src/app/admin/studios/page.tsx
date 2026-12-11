@@ -18,6 +18,7 @@ import { greetingFor } from '@/lib/datetime';
 import type { Campaign, Conversation, Lead, Studio } from '@/lib/types';
 import { StudioFilters } from './StudioFilters';
 import { BusinessRowMenu } from './BusinessRowMenu';
+import { DownloadReportModal } from './DownloadReportModal';
 import { AiAccessBadge } from './AiAccessBadge';
 import { AreaLine, CHART, Columns, Donut, Sparkline } from './charts';
 import { ChartTips } from './ChartTips';
@@ -170,6 +171,7 @@ export default async function BusinessesPage({ searchParams }: { searchParams: P
     <ChartTips className="space-y-4 pb-4">
       <HeaderActions>
         <StudioFilters status={sp.status} aiReplies={sp.aiReplies} />
+        <DownloadReportModal studios={studios.map((s) => ({ id: s.id, name: s.name }))} />
         <Link href="/admin/studios/new" aria-label="Add business" className={buttonClass('primary', 'md', 'px-2.5 sm:px-4')}>
           <Plus className="h-[18px] w-[18px]" /><span className="hidden sm:inline">Add business</span>
         </Link>
