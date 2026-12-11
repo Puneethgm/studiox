@@ -34,6 +34,17 @@ export function TrendChart({ points }: { points: AITrendPoint[] | undefined }) {
         ))}
         <path d={areaPath} fill="rgba(184,202,245,.45)" stroke="none" />
         <path d={linePath} fill="none" stroke="#030302" strokeWidth="2" strokeLinejoin="round" />
+        {xy.map(([x, y], i) => {
+          const left = i === 0 ? x - stepX / 2 : (xy[i - 1]![0] + x) / 2;
+          const right = i === xy.length - 1 ? x + stepX / 2 : (x + xy[i + 1]![0]) / 2;
+          return (
+            <g key={i} className="group" data-tip={`${points[i]!.label}\nAI replies: ${points[i]!.value.toLocaleString('en')}`}>
+              <rect x={Math.max(0, left)} y="0" width={Math.max(1, right - left)} height={H} fill="transparent" />
+              <line x1={x} x2={x} y1="0" y2={H} stroke="#030302" strokeOpacity=".18" strokeDasharray="3 3" className="opacity-0 group-hover:opacity-100" />
+              <circle cx={x} cy={y} r="4" fill="#030302" stroke="white" strokeWidth="1.5" className="opacity-0 group-hover:opacity-100" />
+            </g>
+          );
+        })}
       </svg>
       <div className="mt-1.5 flex justify-between text-[11px] text-site-ink/55">
         <span>{points[0]?.label}</span>

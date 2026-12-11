@@ -2,6 +2,7 @@ import { Download } from 'lucide-react';
 import { requireSession } from '@/lib/auth';
 import { Badge } from '@/components/ui/Badge';
 import { buttonClass } from '@/components/ui/Button';
+import { ChartTips } from '../../ChartTips';
 import { getKPIDashboard, getKPIDashboardCustomRange, getKPIStudio, formatPercent, formatPeriodRange, parseCustomRange, parsePeriod } from './data';
 import { PeriodTabs } from './PeriodTabs';
 import { CustomRangePicker } from './CustomRangePicker';
@@ -42,7 +43,7 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
     : `period=${period}`;
 
   return (
-    <div className="flex flex-col gap-[26px] pb-10">
+    <ChartTips className="flex flex-col gap-[26px] pb-10">
       {/* Top bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -200,6 +201,6 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
           </div>
         </Card>
       </section>
-    </div>
+    </ChartTips>
   );
 }
