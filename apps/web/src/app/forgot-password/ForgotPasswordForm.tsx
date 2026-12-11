@@ -3,9 +3,8 @@
 // Demo mode: this page renders outside AppShell. api() answers from the mock by itself; the import keeps window.fetch patched too (a no-op otherwise).
 import '@/lib/mock/installMockFetch';
 
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Mail } from 'lucide-react';
+import { ArrowLeft, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { FieldError, Label } from '@/components/ui/Label';
@@ -15,16 +14,32 @@ import { AUTH_BODY, AUTH_INPUT, AUTH_LABEL, AUTH_PRIMARY, AUTH_SECONDARY, AuthBa
 const COOLDOWN_SECONDS = 30;
 const SEND_FAILED = 'Couldn’t send the email. Try again.';
 
-export function ForgotPasswordForm() {
-  // /login's "Forgot password?" link carries the email typed there.
-  const params = useSearchParams();
-  const [email, setEmail] = useState(params.get('email') ?? '');
+interface ForgotPasswordFormProps {
+  /** When rendered inside /login's modal, the email already typed there — skips useSearchParams. */
+  initialEmail?: string;
+  /** When rendered inside /login's modal: closes the modal instead of navigating to /login (already there). */
+  onBack?: () => void;
+}
+
+export function ForgotPasswordForm({ initialEmail, onBack }: ForgotPasswordFormProps = {}) {
+  const [email, setEmail] = useState(initialEmail ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [resent, setResent] = useState(false);
   const [refocus, setRefocus] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  // Standalone /forgot-password route: /login's "Forgot password?" link carries the typed email
+  // as ?email=. Read via window.location rather than useSearchParams, same reasoning as /login's
+  // own ?next= handling — keeps this a plain client component with no Suspense boundary required,
+  // so it can also be rendered directly inside /login's own modal (initialEmail covers that case).
+  useEffect(() => {
+    if (initialEmail) return;
+    const known = new URLSearchParams(window.location.search).get('email');
+    if (known) setEmail(known);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once on mount, like /login's own ?next= effect
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -70,7 +85,13 @@ export function ForgotPasswordForm() {
         </div>
         {resent && !error && <p role="status" className="mt-4 text-xs font-medium text-emerald-700">We’ve sent the link again.</p>}
         {error && <p role="alert" className="mt-4 text-xs font-medium text-red-600">{error}</p>}
-        <AuthBackLink href="/login" className="mt-6">Back to sign in</AuthBackLink>
+        {onBack ? (
+          <button type="button" onClick={onBack} className="mt-8 flex w-full items-center justify-center gap-2 text-[14px] font-medium text-slate-500 transition-colors hover:text-site-ink">
+            <ArrowLeft className="h-4 w-4" /> Back to sign in
+          </button>
+        ) : (
+          <AuthBackLink href="/login" className="mt-6">Back to sign in</AuthBackLink>
+        )}
       </div>
     );
   }
@@ -101,7 +122,13 @@ export function ForgotPasswordForm() {
           Send reset link
         </Button>
       </form>
-      <AuthBackLink href="/login">Back to sign in</AuthBackLink>
+      {onBack ? (
+        <button type="button" onClick={onBack} className="mt-8 flex w-full items-center justify-center gap-2 text-[14px] font-medium text-slate-500 transition-colors hover:text-site-ink">
+          <ArrowLeft className="h-4 w-4" /> Back to sign in
+        </button>
+      ) : (
+        <AuthBackLink href="/login">Back to sign in</AuthBackLink>
+      )}
     </>
   );
 }

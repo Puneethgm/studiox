@@ -148,7 +148,7 @@ export function SiteHeader({ brand }: { brand?: 'infaira' } = {}) {
       <div className="flex h-[72px] items-center justify-between py-2 pl-5 pr-2">
         <Link href="/" aria-label={`${name} home`} className="shrink-0 text-site-ink2">
           {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand artwork, not a page asset Next needs to optimize */}
-          <img src="/logo.png" alt={name} className="h-16 w-auto" />
+          <img src="/logo-script.webp" alt={name} className="h-16 w-auto" />
         </Link>
 
         <nav className="hidden items-center gap-5 md:flex">

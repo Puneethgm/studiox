@@ -16,6 +16,7 @@ import { HomeButton } from '@/components/site/AuthShell';
 import { SiteSound } from '@/components/site/SiteSound';
 import { isMockMode } from '@/lib/mock/mockFetch';
 import { PRODUCT } from '@/config/InfAIraSocial';
+import { ForgotPasswordForm } from '@/app/forgot-password/ForgotPasswordForm';
 
 // The password step returns either a full session (Me) or, when the
 // account has TOTP enrolled, this instead (platform-security-hardening
@@ -33,6 +34,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   // Two-factor step (shown after password when the account has TOTP
   // enrolled) — see TwoFactorRequired above.
@@ -142,33 +144,36 @@ export default function LoginPage() {
 
   const inputCls = 'h-[54px] rounded-[14px] border-slate-200 bg-white text-[16px] text-site-ink placeholder:text-slate-400 focus-visible:border-site-ink focus-visible:ring-4 focus-visible:ring-site-sky focus-visible:ring-offset-0';
   const labelCls = 'text-[16px] font-medium text-site-ink';
-  // Royal blue primary action, per the pinned design brief for this page — every other page in the
-  // app uses the ink/black primary button; this one is a deliberate, page-scoped exception.
-  const buttonCls = 'h-[56px] w-full rounded-full bg-[#1E50B5] text-[18px] font-medium text-white shadow-none hover:brightness-110 hover:-translate-y-px';
+  // Platform accent (same token every other primary button uses — ink by default,
+  // per-tenant customizable), not a page-scoped blue.
+  const buttonCls = 'h-[56px] w-full rounded-full bg-[var(--accent,#121318)] text-[18px] font-medium text-[var(--accent-ink,#fff)] shadow-none hover:opacity-90 hover:-translate-y-px';
 
   return (
     <main className={`${siteFontClass} relative flex min-h-[100svh] flex-col items-center overflow-hidden bg-site-paper text-site-ink xl:items-stretch`} style={themeStyle}>
       <SiteSound />
 
       {/* Full-bleed background, scaled to fill the whole screen (cropping is fine here — the
-          reserved sky space on the right crops away first, before the headline or the shop scene
-          on the left does), anchored top-left so that's what happens. Below `lg` there's no room
-          for it to read correctly, so it's swapped for a plain paper background with real text
-          instead. */}
+          reserved sky space on the right crops away first, before the headline or the studio
+          scene on the left does), anchored top-left so that's what happens. Below `xl` there's no
+          room for it to read correctly, so it's swapped for a plain paper background with real
+          text instead. Fitness-studio-themed art (requested in place of the earlier generic shop
+          scene) — its own headline/subtext/feature callouts are baked into the image itself. The
+          fill color is the site's own paper background (same tone as the marketing site), not the
+          image's own sky blue, since `bg-contain` leaves the area around the image exposed on
+          wide screens. */}
       <div
         aria-hidden
-        className="absolute inset-0 hidden bg-[#c1e0f4] bg-contain bg-left-top bg-no-repeat xl:block"
-        style={{ backgroundImage: "url('/login.webp')" }}
+        className="absolute inset-0 hidden bg-site-paper bg-contain bg-left-top bg-no-repeat xl:block"
+        style={{ backgroundImage: "url('/login-fitness-studio.png')" }}
       />
 
       <div className="relative z-10 flex w-full items-center justify-between px-6 py-6 xl:absolute xl:inset-x-0 xl:top-0">
-        {/* logo.png has an opaque white square baked into the file (no transparency to crop away),
-            so instead of hiding that edge, a frosted glass badge (same site-glass treatment as the
-            card/header pill elsewhere) around it reads as an intentional plate, not a sticker — and
-            it's nudged down/right off the corner so it isn't flush against the viewport edge. */}
+        {/* A frosted glass badge (same site-glass treatment as the card/header pill elsewhere)
+            around the wordmark reads as an intentional plate, not a sticker — and it's nudged
+            down/right off the corner so it isn't flush against the viewport edge. */}
         <Link href="/" tabIndex={-1} className="site-glass ml-2 mt-2 inline-flex items-center rounded-2xl p-2 xl:ml-3 xl:mt-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand artwork */}
-          <img src="/logo.png" alt={PRODUCT.name} className="h-10 w-auto rounded-xl xl:h-12" />
+          <img src="/logo-script.webp" alt={PRODUCT.name} className="h-10 w-auto xl:h-12" />
         </Link>
         <HomeButton />
       </div>
@@ -177,10 +182,10 @@ export default function LoginPage() {
           would otherwise carry is rendered as real text instead of being lost. */}
       <div className="mt-24 px-6 text-center xl:hidden">
         <h1 className="font-display text-[clamp(30px,8vw,44px)] leading-[1.05] tracking-[-0.02em] text-site-ink2">
-          Welcome back, <em className="italic">hero</em>.
+          Welcome back, <em className="italic">coach</em>.
         </h1>
         <p className="mx-auto mt-3 max-w-[360px] text-[15px] leading-[1.5] text-slate-600">
-          Your customers are already talking. Every channel, every conversation, one inbox.
+          Your studio is already in motion. Manage your leads, members, classes, and campaigns — all in one place.
         </p>
       </div>
 
@@ -214,10 +219,10 @@ export default function LoginPage() {
                   <div className="space-y-2.5">
                     <div className="flex items-baseline justify-between">
                       <Label htmlFor="password" className={labelCls}>Password</Label>
-                      {/* the one place to ask for a reset link: carries the typed email over to /forgot-password */}
-                      <Link href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : '/forgot-password'} className="text-[16px] font-medium text-site-ink underline-offset-4 hover:underline">
+                      {/* Opens as a modal over this same page (not a navigation to /forgot-password) — carries the typed email straight in. */}
+                      <button type="button" onClick={() => setShowForgotPassword(true)} className="text-[16px] font-medium text-site-ink underline-offset-4 hover:underline">
                         Forgot password?
-                      </Link>
+                      </button>
                     </div>
                     <div className="relative">
                       <Lock className="pointer-events-none absolute left-5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" />
@@ -331,6 +336,19 @@ export default function LoginPage() {
             )}
           </div>
       </section>
+
+      {showForgotPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => setShowForgotPassword(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="site-shadow-block w-full max-w-[420px] rounded-[28px] bg-white p-6 sm:p-[clamp(24px,4vh,36px)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ForgotPasswordForm initialEmail={email} onBack={() => setShowForgotPassword(false)} />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
