@@ -43,6 +43,29 @@ func (s LeadStatus) Valid() bool {
 	return false
 }
 
+// allowedAIStatusTransitions is the narrow forward-progress allowlist for
+// status changes the AI itself initiates via the update_lead_status tool
+// (expand-ai-reply-tools design.md's "AI-initiated lead status changes are
+// restricted to forward progress"). This is deliberately stricter than
+// Valid() above, which only checks enum membership and is used by the
+// unrestricted staff-facing update path (UpdateLead/UpdateStatus) — a human
+// can move a lead anywhere, including to member/dropped, but the model
+// cannot, since those transitions carry side effects (Glofox membership
+// sync, billing fields) the business treats as human-ownership moments.
+var allowedAIStatusTransitions = map[LeadStatus]LeadStatus{
+	StatusNew:       StatusContacted,
+	StatusContacted: StatusTrialBooked,
+}
+
+// IsAllowedAIStatusTransition reports whether the AI tool-calling path may
+// move a lead from current to target. Only the two forward-progress steps
+// above are allowed; every other pair — including member/dropped/paused as
+// a target from any current status — is rejected.
+func IsAllowedAIStatusTransition(current, target LeadStatus) bool {
+	next, ok := allowedAIStatusTransitions[current]
+	return ok && next == target
+}
+
 type Lead struct {
 	ID               uuid.UUID  `json:"id"`
 	StudioID         uuid.UUID  `json:"studioId"`

@@ -55,3 +55,170 @@ func TestStructuredReplyJSONSchema_RequiredFieldsHaveProperties(t *testing.T) {
 		}
 	}
 }
+
+// TestStructuredReplyJSONSchema_ToolCallsIncludesUpdateLeadStatus covers
+// expand-ai-reply-tools task 1.3: the schema marshals successfully and
+// its tool_calls.items.tool enum and nested arguments schema both know
+// about update_lead_status.
+func TestStructuredReplyJSONSchema_ToolCallsIncludesUpdateLeadStatus(t *testing.T) {
+	if _, err := json.Marshal(StructuredReplyJSONSchema); err != nil {
+		t.Fatalf("schema failed to marshal: %v", err)
+	}
+
+	props := StructuredReplyJSONSchema["properties"].(map[string]any)
+	toolCalls := props["tool_calls"].(map[string]any)
+	items := toolCalls["items"].(map[string]any)
+	itemProps := items["properties"].(map[string]any)
+
+	toolEnum := itemProps["tool"].(map[string]any)["enum"].([]string)
+	found := false
+	for _, v := range toolEnum {
+		if v == "update_lead_status" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("tool_calls.items.tool enum = %v, want it to include \"update_lead_status\"", toolEnum)
+	}
+
+	argProps := itemProps["arguments"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"lead_id", "target_status"} {
+		if _, ok := argProps[field]; !ok {
+			t.Errorf("tool_calls.items.arguments.properties is missing %q", field)
+		}
+	}
+
+	argRequired := itemProps["arguments"].(map[string]any)["required"].([]string)
+	for _, field := range []string{"lead_id", "target_status"} {
+		gotRequired := false
+		for _, r := range argRequired {
+			if r == field {
+				gotRequired = true
+			}
+		}
+		if !gotRequired {
+			t.Errorf("tool_calls.items.arguments.required = %v, want it to include %q (additionalProperties is false)", argRequired, field)
+		}
+	}
+}
+
+// TestStructuredReplyJSONSchema_ToolCallsIncludesCheckClassSchedule
+// covers expand-ai-reply-tools task 2.3.
+func TestStructuredReplyJSONSchema_ToolCallsIncludesCheckClassSchedule(t *testing.T) {
+	if _, err := json.Marshal(StructuredReplyJSONSchema); err != nil {
+		t.Fatalf("schema failed to marshal: %v", err)
+	}
+
+	props := StructuredReplyJSONSchema["properties"].(map[string]any)
+	toolCalls := props["tool_calls"].(map[string]any)
+	items := toolCalls["items"].(map[string]any)
+	itemProps := items["properties"].(map[string]any)
+
+	toolEnum := itemProps["tool"].(map[string]any)["enum"].([]string)
+	found := false
+	for _, v := range toolEnum {
+		if v == "check_class_schedule" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("tool_calls.items.tool enum = %v, want it to include \"check_class_schedule\"", toolEnum)
+	}
+
+	argProps := itemProps["arguments"].(map[string]any)["properties"].(map[string]any)
+	argRequired := itemProps["arguments"].(map[string]any)["required"].([]string)
+	for _, field := range []string{"date", "class_name"} {
+		if _, ok := argProps[field]; !ok {
+			t.Errorf("tool_calls.items.arguments.properties is missing %q", field)
+		}
+		gotRequired := false
+		for _, r := range argRequired {
+			if r == field {
+				gotRequired = true
+			}
+		}
+		if !gotRequired {
+			t.Errorf("tool_calls.items.arguments.required = %v, want it to include %q (additionalProperties is false)", argRequired, field)
+		}
+	}
+}
+
+// TestStructuredReplyJSONSchema_ToolCallsIncludesCancelOrRescheduleBooking
+// covers expand-ai-reply-tools task 3.5.
+func TestStructuredReplyJSONSchema_ToolCallsIncludesCancelOrRescheduleBooking(t *testing.T) {
+	if _, err := json.Marshal(StructuredReplyJSONSchema); err != nil {
+		t.Fatalf("schema failed to marshal: %v", err)
+	}
+
+	props := StructuredReplyJSONSchema["properties"].(map[string]any)
+	toolCalls := props["tool_calls"].(map[string]any)
+	items := toolCalls["items"].(map[string]any)
+	itemProps := items["properties"].(map[string]any)
+
+	toolEnum := itemProps["tool"].(map[string]any)["enum"].([]string)
+	found := false
+	for _, v := range toolEnum {
+		if v == "cancel_or_reschedule_booking" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("tool_calls.items.tool enum = %v, want it to include \"cancel_or_reschedule_booking\"", toolEnum)
+	}
+
+	argProps := itemProps["arguments"].(map[string]any)["properties"].(map[string]any)
+	argRequired := itemProps["arguments"].(map[string]any)["required"].([]string)
+	for _, field := range []string{"booking_id", "new_event_id"} {
+		if _, ok := argProps[field]; !ok {
+			t.Errorf("tool_calls.items.arguments.properties is missing %q", field)
+		}
+		gotRequired := false
+		for _, r := range argRequired {
+			if r == field {
+				gotRequired = true
+			}
+		}
+		if !gotRequired {
+			t.Errorf("tool_calls.items.arguments.required = %v, want it to include %q (additionalProperties is false)", argRequired, field)
+		}
+	}
+}
+
+// TestStructuredReplyJSONSchema_ToolCallsIncludesSendFollowupReminder
+// covers expand-ai-reply-tools task 4.4.
+func TestStructuredReplyJSONSchema_ToolCallsIncludesSendFollowupReminder(t *testing.T) {
+	if _, err := json.Marshal(StructuredReplyJSONSchema); err != nil {
+		t.Fatalf("schema failed to marshal: %v", err)
+	}
+
+	props := StructuredReplyJSONSchema["properties"].(map[string]any)
+	toolCalls := props["tool_calls"].(map[string]any)
+	items := toolCalls["items"].(map[string]any)
+	itemProps := items["properties"].(map[string]any)
+
+	toolEnum := itemProps["tool"].(map[string]any)["enum"].([]string)
+	found := false
+	for _, v := range toolEnum {
+		if v == "send_followup_reminder" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("tool_calls.items.tool enum = %v, want it to include \"send_followup_reminder\"", toolEnum)
+	}
+
+	argProps := itemProps["arguments"].(map[string]any)["properties"].(map[string]any)
+	argRequired := itemProps["arguments"].(map[string]any)["required"].([]string)
+	if _, ok := argProps["message"]; !ok {
+		t.Error("tool_calls.items.arguments.properties is missing \"message\"")
+	}
+	gotRequired := false
+	for _, r := range argRequired {
+		if r == "message" {
+			gotRequired = true
+		}
+	}
+	if !gotRequired {
+		t.Errorf("tool_calls.items.arguments.required = %v, want it to include \"message\" (additionalProperties is false)", argRequired)
+	}
+}

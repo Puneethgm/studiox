@@ -140,3 +140,64 @@ func (c *Client) CreateBooking(ctx context.Context, in CreateBookingInput) (*Cre
 	}
 	return &out, nil
 }
+
+// CancelBookingResponse is Glofox's reply to a cancel call — same
+// success/message envelope CreateBookingResponse uses.
+//
+// IMPORTANT — endpoint shape not independently confirmed, same caveat as
+// this file's top-of-file note on CheckAvailability/CreateBooking:
+// Glofox's booking-write API sits behind a gated developer portal this
+// session has no credentials for, and a web search (expand-ai-reply-tools
+// task 3.1) turned up no public documentation for cancel/delete bookings
+// either. DELETE /2.0/branches/{branchId}/bookings/{bookingId} below
+// follows this file's own established conventions (same base URL, auth,
+// path shape, and success/message envelope) as the most-likely-correct
+// guess — this must be confirmed against a real Glofox sandbox account
+// before going live. Not marked done-without-caveat; see
+// openspec/changes/expand-ai-reply-tools/design.md's Open Question.
+type CancelBookingResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+}
+
+// CancelBooking cancels an existing booking by its Glofox booking id via
+// DELETE /2.0/branches/{branchId}/bookings/{bookingId} — see
+// CancelBookingResponse's doc comment for the endpoint-shape caveat.
+// Returns an error (never a silently-successful zero value) if Glofox
+// reports anything other than success, matching CreateBooking's
+// never-false-confirm guarantee.
+func (c *Client) CancelBooking(ctx context.Context, bookingID string) (*CancelBookingResponse, error) {
+	if c == nil {
+		return nil, fmt.Errorf("glofox client not configured")
+	}
+	if bookingID == "" {
+		return nil, fmt.Errorf("glofox: bookingID is required")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
+		c.baseURL+"/2.0/branches/"+c.branchID+"/bookings/"+bookingID, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build request: %w", err)
+	}
+	c.addAuth(req)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("glofox request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("glofox status %d: %s", resp.StatusCode, string(raw))
+	}
+
+	var out CancelBookingResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
+	}
+	if !out.Success {
+		return nil, fmt.Errorf("glofox cancel booking failed: %s", out.Message)
+	}
+	return &out, nil
+}

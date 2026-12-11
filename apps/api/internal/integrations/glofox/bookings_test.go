@@ -113,3 +113,70 @@ func TestCreateBooking_NilClient(t *testing.T) {
 		t.Error("expected an error from a nil (unconfigured) client, not a panic")
 	}
 }
+
+func TestCancelBooking_Success(t *testing.T) {
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			t.Errorf("method = %s, want DELETE", r.Method)
+		}
+		if r.URL.Path != "/2.0/branches/branch1/bookings/bk1" {
+			t.Errorf("path = %s, want /2.0/branches/branch1/bookings/bk1", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(CancelBookingResponse{Success: true})
+	}))
+	defer stub.Close()
+
+	c := NewWithBaseURL("key", "token", "branch1", stub.URL)
+	out, err := c.CancelBooking(context.Background(), "bk1")
+	if err != nil {
+		t.Fatalf("CancelBooking: %v", err)
+	}
+	if !out.Success {
+		t.Errorf("Success = %v, want true", out.Success)
+	}
+}
+
+// TestCancelBooking_GlofoxReportsFailure_NeverReturnsAFalseSuccess mirrors
+// CreateBooking's never-false-confirm contract test.
+func TestCancelBooking_GlofoxReportsFailure_NeverReturnsAFalseSuccess(t *testing.T) {
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(CancelBookingResponse{Success: false, Message: "already cancelled"})
+	}))
+	defer stub.Close()
+
+	c := NewWithBaseURL("key", "token", "branch1", stub.URL)
+	out, err := c.CancelBooking(context.Background(), "bk1")
+	if err == nil {
+		t.Fatal("expected an error when Glofox reports success:false")
+	}
+	if out != nil {
+		t.Error("expected a nil result alongside the error")
+	}
+}
+
+func TestCancelBooking_ErrorStatus(t *testing.T) {
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"message":"boom"}`))
+	}))
+	defer stub.Close()
+
+	c := NewWithBaseURL("key", "token", "branch1", stub.URL)
+	if _, err := c.CancelBooking(context.Background(), "bk1"); err == nil {
+		t.Fatal("expected an error on a 500 response")
+	}
+}
+
+func TestCancelBooking_MissingBookingID(t *testing.T) {
+	c := NewWithBaseURL("key", "token", "branch1", "http://unused.invalid")
+	if _, err := c.CancelBooking(context.Background(), ""); err == nil {
+		t.Error("expected an error when bookingID is empty")
+	}
+}
+
+func TestCancelBooking_NilClient(t *testing.T) {
+	var c *Client
+	if _, err := c.CancelBooking(context.Background(), "bk1"); err == nil {
+		t.Error("expected an error from a nil (unconfigured) client, not a panic")
+	}
+}
