@@ -116,6 +116,15 @@ type Lead struct {
 	// (the "BarcodeID" column), set when the lead was bulk-imported from one — see
 	// ImportLeads/mapHeaders. Empty for leads from any other source.
 	GlofoxMemberID string `json:"glofoxMemberId,omitempty"`
+	// ExternalSheetID is set when this lead was imported from a studio's
+	// external leads sheet (internal/integrations/sheets/inbound.Worker),
+	// pointing at the ExternalLeadsSheetSettings row it came from. Nil for
+	// every lead from any other source. Lets the KPI dashboard's "by landing
+	// page" breakdown attribute a lead to the specific sheet it came from
+	// even when a studio has several — campaign_id alone can't do this,
+	// since all sheet-imported leads share one default/oldest-active
+	// campaign.
+	ExternalSheetID *uuid.UUID `json:"externalSheetId,omitempty"`
 	// Tags is free-form, studio-defined labels (e.g. "vip", "referral") —
 	// no separate tags table, same free-text-dimension approach as Source/
 	// FitnessPlan elsewhere on this struct. Filterable via ListLeadsFilter.Tag
@@ -175,10 +184,19 @@ type ExternalLeadsSheetSettings struct {
 	// AutoContactEnabled controls whether newly-synced leads get an initial
 	// outreach message. When false, leads are imported silently regardless
 	// of what the sheet's HOT/COLD column says.
-	AutoContactEnabled bool      `json:"autoContactEnabled"`
-	Active             bool      `json:"active"`
-	CreatedAt          time.Time `json:"createdAt"`
-	UpdatedAt          time.Time `json:"updatedAt"`
+	AutoContactEnabled bool `json:"autoContactEnabled"`
+	// LandingPageURL/LandingPageName label this sheet as its own "landing
+	// page" for the KPI dashboard's "by landing page" breakdown
+	// (GetCampaignConversionBreakdown) — leads imported via this sheet carry
+	// its ID on Lead.ExternalSheetID and get counted under LandingPageName
+	// there, alongside (not instead of) the per-campaign buckets. Both are
+	// optional free text; a sheet with an empty LandingPageName gets no
+	// bucket of its own.
+	LandingPageURL  string    `json:"landingPageUrl"`
+	LandingPageName string    `json:"landingPageName"`
+	Active          bool      `json:"active"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 var (

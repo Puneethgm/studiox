@@ -239,17 +239,19 @@ func (w *Worker) importFromSheet(ctx context.Context, cfg leads.ExternalLeadsShe
 		trialPurchased := strings.EqualFold(cell(row, trialPurchasedCol), "YES")
 		skipAutoContact := !cfg.AutoContactEnabled || trialPurchased || hotLeadRaw == "HOT" || alreadyContacted
 
+		sheetID := cfg.ID
 		lead := &leads.Lead{
-			StudioID:       cfg.StudioID,
-			CampaignID:     defaultCampaign.ID,
-			FirstName:      firstName,
-			LastName:       lastName,
-			Email:          email,
-			Phone:          phone,
-			Source:         source,
-			Notes:          cell(row, notesCol),
-			HotLead:        hotLead,
-			TrialPurchased: trialPurchased,
+			StudioID:        cfg.StudioID,
+			CampaignID:      defaultCampaign.ID,
+			FirstName:       firstName,
+			LastName:        lastName,
+			Email:           email,
+			Phone:           phone,
+			Source:          source,
+			Notes:           cell(row, notesCol),
+			HotLead:         hotLead,
+			TrialPurchased:  trialPurchased,
+			ExternalSheetID: &sheetID,
 		}
 		if trialPurchased {
 			// Route straight into the trial pipeline instead of the default

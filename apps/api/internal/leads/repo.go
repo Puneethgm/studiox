@@ -373,14 +373,14 @@ func (r *Repo) CreateLeadWithOutbox(ctx context.Context, l *Lead, destination st
 		INSERT INTO leads (studio_id, campaign_id, name, first_name, last_name, email, phone, fitness_plan,
 		                   goals, source, status, currency, notes, contact_made, hot_lead, trial_purchased, auto_contact_stage,
 		                   assigned_to, trial_attended, member_sold, monthly_fee, offer, further_notes, referrer, user_agent, ip_address,
-		                   glofox_member_id, date_of_birth)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+		                   glofox_member_id, date_of_birth, external_sheet_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
 		RETURNING id, status, contact_attempts, last_contacted_at, contact_made, hot_lead, trial_purchased, auto_contact_stage,
 		          assigned_to, trial_attended, member_sold, monthly_fee, currency, offer, further_notes, created_at, updated_at
 	`, l.StudioID, l.CampaignID, l.Name, l.FirstName, l.LastName, l.Email, l.Phone, l.FitnessPlan,
 		l.Goals, l.Source, l.Status, l.Currency, l.Notes, l.ContactMade, l.HotLead, l.TrialPurchased, l.AutoContactStage,
 		l.AssignedTo, l.TrialAttended, l.MemberSold, l.MonthlyFee, l.Offer, l.FurtherNotes, l.Referrer, l.UserAgent, ipText(l.IPAddress),
-		l.GlofoxMemberID, l.DateOfBirth)
+		l.GlofoxMemberID, l.DateOfBirth, l.ExternalSheetID)
 	if err := row.Scan(&l.ID, &l.Status, &l.ContactAttempts, &l.LastContactedAt, &l.ContactMade, &l.HotLead, &l.TrialPurchased, &l.AutoContactStage,
 		&l.AssignedTo, &l.TrialAttended, &l.MemberSold, &l.MonthlyFee, &l.Currency, &l.Offer, &l.FurtherNotes, &l.CreatedAt, &l.UpdatedAt); err != nil {
 		return fmt.Errorf("insert lead: %w", err)
@@ -1399,13 +1399,15 @@ func (r *Repo) SaveSheetsSettings(ctx context.Context, s *StudioSheetsSettings) 
 
 const externalSheetColumns = `id, studio_id, spreadsheet_id, tab_name, name_column, first_name_column, last_name_column,
 		       email_column, phone_column, source_column, notes_column, date_column, hot_lead_column,
-		       trial_purchased_column, continue_ai_after_greeting, auto_contact_enabled, active, created_at, updated_at`
+		       trial_purchased_column, continue_ai_after_greeting, auto_contact_enabled, landing_page_url,
+		       landing_page_name, active, created_at, updated_at`
 
 func scanExternalSheet(row pgx.Row) (*ExternalLeadsSheetSettings, error) {
 	var s ExternalLeadsSheetSettings
 	if err := row.Scan(&s.ID, &s.StudioID, &s.SpreadsheetID, &s.TabName, &s.NameColumn, &s.FirstNameColumn,
 		&s.LastNameColumn, &s.EmailColumn, &s.PhoneColumn, &s.SourceColumn, &s.NotesColumn, &s.DateColumn,
-		&s.HotLeadColumn, &s.TrialPurchasedColumn, &s.ContinueAIAfterGreeting, &s.AutoContactEnabled, &s.Active,
+		&s.HotLeadColumn, &s.TrialPurchasedColumn, &s.ContinueAIAfterGreeting, &s.AutoContactEnabled,
+		&s.LandingPageURL, &s.LandingPageName, &s.Active,
 		&s.CreatedAt, &s.UpdatedAt); err != nil {
 		return nil, err
 	}
@@ -1441,12 +1443,14 @@ func (r *Repo) CreateExternalLeadsSheet(ctx context.Context, s *ExternalLeadsShe
 		INSERT INTO studio_external_leads_sheet_settings
 			(studio_id, spreadsheet_id, tab_name, name_column, first_name_column, last_name_column,
 			 email_column, phone_column, source_column, notes_column, date_column, hot_lead_column,
-			 trial_purchased_column, continue_ai_after_greeting, auto_contact_enabled, active)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+			 trial_purchased_column, continue_ai_after_greeting, auto_contact_enabled, landing_page_url,
+			 landing_page_name, active)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 		RETURNING id, created_at, updated_at
 	`, s.StudioID, s.SpreadsheetID, s.TabName, s.NameColumn, s.FirstNameColumn, s.LastNameColumn,
 		s.EmailColumn, s.PhoneColumn, s.SourceColumn, s.NotesColumn, s.DateColumn,
-		s.HotLeadColumn, s.TrialPurchasedColumn, s.ContinueAIAfterGreeting, s.AutoContactEnabled, s.Active)
+		s.HotLeadColumn, s.TrialPurchasedColumn, s.ContinueAIAfterGreeting, s.AutoContactEnabled,
+		s.LandingPageURL, s.LandingPageName, s.Active)
 	if err := row.Scan(&s.ID, &s.CreatedAt, &s.UpdatedAt); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -1466,12 +1470,14 @@ func (r *Repo) UpdateExternalLeadsSheet(ctx context.Context, s *ExternalLeadsShe
 		SET spreadsheet_id = $3, tab_name = $4, name_column = $5, first_name_column = $6,
 		    last_name_column = $7, email_column = $8, phone_column = $9, source_column = $10,
 		    notes_column = $11, date_column = $12, hot_lead_column = $13, trial_purchased_column = $14,
-		    continue_ai_after_greeting = $15, auto_contact_enabled = $16, active = $17, updated_at = now()
+		    continue_ai_after_greeting = $15, auto_contact_enabled = $16, landing_page_url = $17,
+		    landing_page_name = $18, active = $19, updated_at = now()
 		WHERE id = $1 AND studio_id = $2
 		RETURNING created_at, updated_at
 	`, s.ID, s.StudioID, s.SpreadsheetID, s.TabName, s.NameColumn, s.FirstNameColumn, s.LastNameColumn,
 		s.EmailColumn, s.PhoneColumn, s.SourceColumn, s.NotesColumn, s.DateColumn,
-		s.HotLeadColumn, s.TrialPurchasedColumn, s.ContinueAIAfterGreeting, s.AutoContactEnabled, s.Active)
+		s.HotLeadColumn, s.TrialPurchasedColumn, s.ContinueAIAfterGreeting, s.AutoContactEnabled,
+		s.LandingPageURL, s.LandingPageName, s.Active)
 	if err := row.Scan(&s.CreatedAt, &s.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrExternalSheetNotFound

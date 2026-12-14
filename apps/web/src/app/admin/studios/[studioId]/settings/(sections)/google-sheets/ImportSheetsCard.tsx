@@ -30,11 +30,12 @@ const COLUMNS = [
   ['trialPurchasedColumn', 'Trial purchased'],
 ] as const satisfies readonly (readonly [keyof Values, string])[];
 
-const FIELDS = ['spreadsheetId', 'tabName', 'active', 'autoContactEnabled', 'continueAiAfterGreeting', ...COLUMNS.map(([k]) => k)];
+const FIELDS = ['spreadsheetId', 'tabName', 'active', 'autoContactEnabled', 'continueAiAfterGreeting', 'landingPageUrl', 'landingPageName', ...COLUMNS.map(([k]) => k)];
 
 // Only what the API declares: it rejects unknown fields, and a fetched sheet also carries id, studioId and timestamps.
 const toValues = (s: Values): Values => ({
   spreadsheetId: s.spreadsheetId ?? '', tabName: s.tabName ?? '', active: !!s.active, autoContactEnabled: !!s.autoContactEnabled, continueAiAfterGreeting: !!s.continueAiAfterGreeting,
+  landingPageUrl: s.landingPageUrl ?? '', landingPageName: s.landingPageName ?? '',
   nameColumn: s.nameColumn ?? '', firstNameColumn: s.firstNameColumn ?? '', lastNameColumn: s.lastNameColumn ?? '', emailColumn: s.emailColumn ?? '', phoneColumn: s.phoneColumn ?? '',
   sourceColumn: s.sourceColumn ?? '', notesColumn: s.notesColumn ?? '', dateColumn: s.dateColumn ?? '', hotLeadColumn: s.hotLeadColumn ?? '', trialPurchasedColumn: s.trialPurchasedColumn ?? '',
 });
@@ -151,7 +152,7 @@ function SheetEditor({ studioId, sheet, onSaved, onRemove }: {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    const body: Values = { ...v, spreadsheetId: v.spreadsheetId.trim(), tabName: v.tabName.trim() };
+    const body: Values = { ...v, spreadsheetId: v.spreadsheetId.trim(), tabName: v.tabName.trim(), landingPageUrl: v.landingPageUrl.trim(), landingPageName: v.landingPageName.trim() };
     for (const [key] of COLUMNS) body[key] = v[key].toUpperCase();
     setSaving(true);
     setFormError(null);
@@ -200,7 +201,16 @@ function SheetEditor({ studioId, sheet, onSaved, onRemove }: {
         <Field label="Tab name" error={err('tabName')}>
           {(id, d) => <Input id={id} aria-describedby={d} fieldSize="dense" autoComplete="off" placeholder="Sheet1" value={v.tabName} invalid={!!err('tabName')} onChange={(e) => set('tabName', e.target.value)} />}
         </Field>
+        <Field label="Landing page name" error={err('landingPageName')}>
+          {(id, d) => <Input id={id} aria-describedby={d} fieldSize="dense" autoComplete="off" placeholder="e.g. Partner signup form" value={v.landingPageName} invalid={!!err('landingPageName')} onChange={(e) => set('landingPageName', e.target.value)} />}
+        </Field>
+        <Field label="Landing page URL" error={err('landingPageUrl')}>
+          {(id, d) => <Input id={id} aria-describedby={d} fieldSize="dense" autoComplete="off" placeholder="https://..." value={v.landingPageUrl} invalid={!!err('landingPageUrl')} onChange={(e) => set('landingPageUrl', e.target.value)} />}
+        </Field>
       </div>
+      <p className="mt-2 text-[14px] leading-snug text-[var(--text-secondary)]">
+        Set a landing page name to show this sheet&rsquo;s leads as their own row in the KPI dashboard&rsquo;s “by landing page” breakdown. Leave it blank to skip that.
+      </p>
 
       <div className="mt-2">
         <ToggleRow title="Import on" description="Check this sheet for new rows and turn them into leads." checked={v.active} onChange={(n) => set('active', n)} />
@@ -270,6 +280,7 @@ function AddSheet({ studioId, onAdded }: { studioId: string; onAdded: (sheet: Ex
         spreadsheetId: id.trim(), tabName: tab.trim() || 'Sheet1',
         nameColumn: '', firstNameColumn: 'A', lastNameColumn: 'B', emailColumn: 'C', phoneColumn: 'D',
         sourceColumn: '', notesColumn: '', dateColumn: '', hotLeadColumn: '', trialPurchasedColumn: '',
+        landingPageUrl: '', landingPageName: '',
         continueAiAfterGreeting: true, autoContactEnabled: true, active: false,
       });
       if (!res.ok || !res.sheet) {

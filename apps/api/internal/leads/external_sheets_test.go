@@ -51,4 +51,23 @@ func TestNormalizeExternalSheet(t *testing.T) {
 			t.Errorf("id = %v, want %v", got.ID, id)
 		}
 	})
+
+	t.Run("trims landing page name and url but doesn't default them", func(t *testing.T) {
+		got := normalizeExternalSheet(studio, ExternalLeadsSheetSettings{
+			SpreadsheetID:   "x",
+			LandingPageName: "  Partner Signup Form  ",
+			LandingPageURL:  "  https://example.com/signup  ",
+		})
+		if got.LandingPageName != "Partner Signup Form" {
+			t.Errorf("LandingPageName = %q, want trimmed", got.LandingPageName)
+		}
+		if got.LandingPageURL != "https://example.com/signup" {
+			t.Errorf("LandingPageURL = %q, want trimmed", got.LandingPageURL)
+		}
+
+		empty := normalizeExternalSheet(studio, ExternalLeadsSheetSettings{SpreadsheetID: "y"})
+		if empty.LandingPageName != "" || empty.LandingPageURL != "" {
+			t.Errorf("landing page fields should stay empty when not given: name=%q url=%q", empty.LandingPageName, empty.LandingPageURL)
+		}
+	})
 }

@@ -617,6 +617,10 @@ export interface ExternalLeadsSheetSettingsData {
   trialPurchasedColumn: string;
   continueAiAfterGreeting: boolean;
   autoContactEnabled: boolean;
+  /** Informational: the studio's own page that feeds this sheet. Not used for attribution. */
+  landingPageUrl: string;
+  /** Label shown for this sheet's leads in the KPI dashboard's "by landing page" breakdown. Empty = no bucket. */
+  landingPageName: string;
   active: boolean;
 }
 

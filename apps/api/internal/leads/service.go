@@ -629,6 +629,8 @@ func normalizeExternalSheet(studioID uuid.UUID, in ExternalLeadsSheetSettings) *
 		TrialPurchasedColumn:    col(in.TrialPurchasedColumn),
 		ContinueAIAfterGreeting: in.ContinueAIAfterGreeting,
 		AutoContactEnabled:      in.AutoContactEnabled,
+		LandingPageURL:          strings.TrimSpace(in.LandingPageURL),
+		LandingPageName:         strings.TrimSpace(in.LandingPageName),
 		Active:                  in.Active,
 	}
 	if settings.TabName == "" {
