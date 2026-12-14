@@ -591,10 +591,29 @@ export interface LeadConversionBucket {
   rate: number;
 }
 
+export interface CampaignConversion {
+  name: string;
+  slug: string;
+  total: number;
+  converted: number;
+  rate: number;
+  /** True when this bucket is an external leads sheet's landing page rather than a platform campaign. */
+  isExternalSheet?: boolean;
+}
+
+export interface PlatformConversion {
+  platform: string;
+  total: number;
+  converted: number;
+  rate: number;
+}
+
 export interface LeadConversionKPI {
   hotToTrial: LeadConversionBucket;
   coldToTrial: LeadConversionBucket;
   trialToMember: LeadConversionBucket;
+  byCampaign: CampaignConversion[];
+  byPlatform: PlatformConversion[];
 }
 
 export interface AIVsHumanGroup {

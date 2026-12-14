@@ -224,4 +224,11 @@ func TestExportKPIDashboardPDF_HTTP(t *testing.T) {
 	if !strings.HasPrefix(rec.Body.String(), "%PDF-") {
 		t.Error("body doesn't start with the PDF magic bytes (%PDF-)")
 	}
+	// Regression check for the embedded trend/AI-vs-human chart PNGs
+	// (kpi_dashboard_chart.go): a table-only PDF this size is a few KB, so a
+	// small lower bound here would silently pass if the charts stopped
+	// being embedded.
+	if rec.Body.Len() < 6500 {
+		t.Errorf("body length = %d, want at least 6500 bytes (expected embedded chart images in addition to the breakdown tables)", rec.Body.Len())
+	}
 }

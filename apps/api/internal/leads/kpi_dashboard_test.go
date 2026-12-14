@@ -521,6 +521,196 @@ func (f *kpiTestFixture) seedLeadWithConversation(t *testing.T, hotLead bool, st
 	return leadID, conversationID
 }
 
+// seedCampaign creates an additional campaign for f's studio, for
+// TestGetCampaignConversionBreakdown's multi-campaign coverage.
+func (f *kpiTestFixture) seedCampaign(t *testing.T, slug, name string) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	var userID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `SELECT created_by FROM campaigns LIMIT 1`).Scan(&userID); err != nil {
+		t.Fatalf("lookup an existing created_by user: %v", err)
+	}
+	var campaignID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO campaigns (studio_id, slug, name, created_by) VALUES ($1, $2, $3, $4) RETURNING id
+	`, f.studioID, slug, name, userID).Scan(&campaignID); err != nil {
+		t.Fatalf("seed campaign %q: %v", slug, err)
+	}
+	return campaignID
+}
+
+// seedLeadForConversion inserts a lead with explicit campaign/source/
+// referrer/status/created_at, for TestGetCampaignConversionBreakdown and
+// TestGetPlatformConversionBreakdown, which need control over dimensions
+// setupKPITestFixture/seedLeadWithConversation don't expose.
+func (f *kpiTestFixture) seedLeadForConversion(t *testing.T, campaignID uuid.UUID, source, referrer, status string, createdAt time.Time) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	suffix := uuid.New().String()[:8]
+	var leadID uuid.UUID
+	if err := f.pool.QueryRow(ctx, `
+		INSERT INTO leads (studio_id, campaign_id, name, email, phone, fitness_plan, source, referrer, status, hot_lead, created_at, updated_at)
+		VALUES ($1, $2, 'KPI Conv Lead', $3, $4, 'General', $5, $6, $7, false, $8, $8) RETURNING id
+	`, f.studioID, campaignID, "kpi-conv-"+suffix+"@example.com", "+6596"+suffix[:6], source, referrer, status, createdAt).Scan(&leadID); err != nil {
+		t.Fatalf("seed conversion lead: %v", err)
+	}
+	return leadID
+}
+
+// TestGetCampaignConversionBreakdown covers the per-campaign breakdown
+// added to LeadConversionKPI: each of the studio's own campaigns' leads
+// created within bounds, with conversions counted among them, and a
+// campaign with zero leads in the period still appearing (Total 0) rather
+// than being dropped.
+func TestGetCampaignConversionBreakdown(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	within := bounds.Start.Add(time.Hour)
+	outside := bounds.Start.Add(-24 * time.Hour)
+
+	// f's default "general" campaign already owns f.leadID (status 'new',
+	// created "now" by setupKPITestFixture, so within the period); add one
+	// more converted + one more unconverted lead within the period, plus
+	// one lead outside the period that must not be counted at all.
+	var generalCampaignID uuid.UUID
+	if err := f.pool.QueryRow(context.Background(), `SELECT campaign_id FROM leads WHERE id = $1`, f.leadID).Scan(&generalCampaignID); err != nil {
+		t.Fatalf("lookup f.leadID's campaign: %v", err)
+	}
+	f.seedLeadForConversion(t, generalCampaignID, "public_form", "", "trial_booked", within)
+	f.seedLeadForConversion(t, generalCampaignID, "public_form", "", "new", within)
+	f.seedLeadForConversion(t, generalCampaignID, "public_form", "", "member", outside)
+
+	// A second campaign with zero leads in the period at all.
+	emptyCampaignID := f.seedCampaign(t, "empty-camp", "Empty Campaign")
+
+	breakdown, err := f.repo().GetCampaignConversionBreakdown(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetCampaignConversionBreakdown: %v", err)
+	}
+
+	byName := map[string]CampaignConversion{}
+	for _, c := range breakdown {
+		byName[c.Name] = c
+	}
+
+	general, ok := byName["General"]
+	if !ok {
+		t.Fatalf("breakdown = %+v, want a row for the General campaign", breakdown)
+	}
+	// Total: f.leadID + the two leads created within the period (the
+	// fourth lead is outside bounds.Start and must be excluded).
+	if general.Total != 3 {
+		t.Errorf("General.Total = %d, want 3", general.Total)
+	}
+	if general.Converted != 1 {
+		t.Errorf("General.Converted = %d, want 1", general.Converted)
+	}
+	wantRate := 1.0 / 3
+	if general.Rate != wantRate {
+		t.Errorf("General.Rate = %v, want %v", general.Rate, wantRate)
+	}
+
+	empty, ok := byName["Empty Campaign"]
+	if !ok {
+		t.Fatalf("breakdown = %+v, want a zero-lead row for Empty Campaign too", breakdown)
+	}
+	if empty.Total != 0 || empty.Converted != 0 || empty.Rate != 0 {
+		t.Errorf("Empty Campaign = %+v, want all zero", empty)
+	}
+	_ = emptyCampaignID
+}
+
+// TestGetPlatformConversionBreakdown covers the per-traffic-source
+// breakdown added to LeadConversionKPI — same source/referrer
+// classification AnalyticsSummary's ByPlatform already uses, but bounded
+// to the KPI dashboard's period instead of all-time.
+func TestGetPlatformConversionBreakdown(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	within := bounds.Start.Add(time.Hour)
+	outside := bounds.Start.Add(-24 * time.Hour)
+
+	var campaignID uuid.UUID
+	if err := f.pool.QueryRow(context.Background(), `SELECT campaign_id FROM leads WHERE id = $1`, f.leadID).Scan(&campaignID); err != nil {
+		t.Fatalf("lookup f.leadID's campaign: %v", err)
+	}
+
+	f.seedLeadForConversion(t, campaignID, "instagram_dm", "", "member", within)
+	f.seedLeadForConversion(t, campaignID, "", "https://www.google.com/search", "new", within)
+	f.seedLeadForConversion(t, campaignID, "instagram_dm", "", "new", outside) // outside period — excluded
+
+	breakdown, err := f.repo().GetPlatformConversionBreakdown(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetPlatformConversionBreakdown: %v", err)
+	}
+
+	byPlatform := map[string]PlatformConversion{}
+	for _, p := range breakdown {
+		byPlatform[p.Platform] = p
+	}
+
+	ig, ok := byPlatform["Instagram"]
+	if !ok {
+		t.Fatalf("breakdown = %+v, want an Instagram row", breakdown)
+	}
+	if ig.Total != 1 {
+		t.Errorf("Instagram.Total = %d, want 1 (the out-of-period lead must be excluded)", ig.Total)
+	}
+	if ig.Converted != 1 {
+		t.Errorf("Instagram.Converted = %d, want 1", ig.Converted)
+	}
+	if ig.Rate != 1 {
+		t.Errorf("Instagram.Rate = %v, want 1", ig.Rate)
+	}
+
+	google, ok := byPlatform["Google / SEO"]
+	if !ok {
+		t.Fatalf("breakdown = %+v, want a Google / SEO row", breakdown)
+	}
+	if google.Total != 1 || google.Converted != 0 {
+		t.Errorf("Google / SEO = %+v, want Total 1 Converted 0", google)
+	}
+}
+
+// TestGetLeadConversionKPI_IncludesByCampaignAndByPlatform covers the
+// additive fields on LeadConversionKPI itself (not just the standalone
+// breakdown functions) — the KPI dashboard endpoint must actually surface
+// both breakdowns alongside the existing hot/cold/trial-to-member buckets.
+func TestGetLeadConversionKPI_IncludesByCampaignAndByPlatform(t *testing.T) {
+	f := setupKPITestFixture(t)
+	bounds := ComputePeriodBounds(PeriodDay, time.Now())
+	within := bounds.Start.Add(time.Hour)
+
+	var campaignID uuid.UUID
+	if err := f.pool.QueryRow(context.Background(), `SELECT campaign_id FROM leads WHERE id = $1`, f.leadID).Scan(&campaignID); err != nil {
+		t.Fatalf("lookup f.leadID's campaign: %v", err)
+	}
+	f.seedLeadForConversion(t, campaignID, "instagram_dm", "", "trial_booked", within)
+
+	kpi, err := f.repo().GetLeadConversionKPI(context.Background(), f.studioID, bounds)
+	if err != nil {
+		t.Fatalf("GetLeadConversionKPI: %v", err)
+	}
+	if len(kpi.ByCampaign) == 0 {
+		t.Errorf("ByCampaign is empty, want at least the studio's own campaign")
+	}
+	if len(kpi.ByPlatform) == 0 {
+		t.Errorf("ByPlatform is empty, want at least the Instagram row")
+	}
+	foundInstagram := false
+	for _, p := range kpi.ByPlatform {
+		if p.Platform == "Instagram" {
+			foundInstagram = true
+			if p.Total < 1 {
+				t.Errorf("Instagram.Total = %d, want >= 1", p.Total)
+			}
+		}
+	}
+	if !foundInstagram {
+		t.Errorf("ByPlatform = %+v, want an Instagram row", kpi.ByPlatform)
+	}
+}
+
 // TestGetLeadConversionKPI covers task 4.1.
 func TestGetLeadConversionKPI(t *testing.T) {
 	f := setupKPITestFixture(t)

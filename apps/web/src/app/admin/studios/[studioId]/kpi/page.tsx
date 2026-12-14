@@ -168,6 +168,52 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
             </div>
           ))}
         </Card>
+
+        <div className="flex flex-wrap gap-4">
+          <Card className="min-w-[320px] flex-[1_1_480px] px-[22px] py-5">
+            <div className="mb-3.5"><CardTitle>By campaign</CardTitle></div>
+            {data.leadConversion.byCampaign.length === 0 ? (
+              <p className="text-[13px] text-site-ink/55">No campaign leads in this period.</p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {data.leadConversion.byCampaign.map((c, i) => (
+                  <div key={c.slug || c.name} className={i > 0 ? 'flex flex-wrap items-center gap-3.5 border-t border-[var(--border-default,#ece8e2)] pt-2.5' : 'flex flex-wrap items-center gap-3.5'}>
+                    <div className="w-[140px] truncate text-[12.5px] font-medium text-site-ink/80" title={c.name}>
+                      {c.name}
+                      {c.isExternalSheet && <span className="ml-1 text-[10.5px] font-normal text-site-ink/45">(sheet import)</span>}
+                    </div>
+                    <div className="min-w-[140px] flex-1"><BarTrack pct={c.rate} color="#B8CAF5" /></div>
+                    <div className="flex gap-3 text-[12.5px] font-medium text-site-ink/55">
+                      <span className="num font-sans tabular-nums">{c.total.toLocaleString('en')} leads</span>
+                      <span className="num font-sans tabular-nums">{c.converted.toLocaleString('en')} conv.</span>
+                      <span className="num font-sans font-semibold tabular-nums text-site-ink2">{formatPercent(c.rate)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="min-w-[280px] flex-[1_1_380px] px-[22px] py-5">
+            <div className="mb-3.5"><CardTitle>By traffic source</CardTitle></div>
+            {data.leadConversion.byPlatform.length === 0 ? (
+              <p className="text-[13px] text-site-ink/55">No leads in this period.</p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {data.leadConversion.byPlatform.map((p, i) => (
+                  <div key={p.platform} className={i > 0 ? 'flex flex-wrap items-center gap-3.5 border-t border-[var(--border-default,#ece8e2)] pt-2.5' : 'flex flex-wrap items-center gap-3.5'}>
+                    <div className="w-[110px] truncate text-[12.5px] font-medium text-site-ink/80" title={p.platform}>{p.platform}</div>
+                    <div className="min-w-[120px] flex-1"><BarTrack pct={p.rate} color="#9BD8A9" /></div>
+                    <div className="flex gap-3 text-[12.5px] font-medium text-site-ink/55">
+                      <span className="num font-sans tabular-nums">{p.total.toLocaleString('en')} leads</span>
+                      <span className="num font-sans font-semibold tabular-nums text-site-ink2">{formatPercent(p.rate)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       </section>
 
       {/* AI-assisted vs non-AI performance */}

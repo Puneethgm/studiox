@@ -1,6 +1,7 @@
 package leads
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -831,6 +832,215 @@ func renderBreakdownTable(pdf *fpdf.Fpdf, title string, headers []string, rowCou
 	}
 }
 
+// reportColor values match the exact per-row colors the real on-screen KPI
+// dashboard uses (apps/web .../kpi/page.tsx's BarTrack `color` props and
+// apps/web .../admin/studios/charts.tsx's SITE palette) — read directly from
+// those files, not guessed, per studio-kpi-dashboard-pdf-charts task.
+var (
+	reportColorGrid         = [3]int{236, 232, 226} // SITE.grid — bar track background
+	reportColorBroadcast    = [3]int{3, 105, 161}   // page.tsx broadcast channel BarTrack
+	reportColorHotToTrial   = [3]int{155, 216, 169} // page.tsx leadConversion "Hot → trial" (SITE.green)
+	reportColorColdToTrial  = [3]int{211, 227, 248} // page.tsx leadConversion "Cold → trial"
+	reportColorTrialToMem   = [3]int{242, 54, 107}  // page.tsx leadConversion "Trial → member"
+	reportColorCampaign     = [3]int{184, 202, 245} // page.tsx byCampaign BarTrack (SITE.lavender)
+	reportColorAIAssisted   = [3]int{184, 202, 245} // page.tsx AI-assisted BarTrack (SITE.lavender)
+	reportColorHumanHandled = [3]int{18, 19, 24}    // page.tsx human-handled BarTrack (near-black)
+	// reportPlatformCycle is the fixed small palette platform-breakdown bars
+	// cycle through when there are more platforms than colors, reusing the
+	// site's own palette (charts.tsx's SITE) the way `plans` already cycles
+	// colors per subscription plan — platform names aren't a fixed enum, so
+	// unlike the single-color broadcast/campaign bars each platform gets its
+	// own color, assigned by position after GetPlatformConversionBreakdown's
+	// existing "total DESC" ordering.
+	reportPlatformCycle = [][3]int{
+		{155, 216, 169}, // SITE.green
+		{184, 202, 245}, // SITE.lavender
+		{249, 195, 168}, // SITE.coral
+		{253, 233, 155}, // SITE.yellow
+		{246, 185, 205}, // SITE.rose
+		{207, 235, 214}, // SITE.mint
+		{239, 231, 217}, // SITE.sand
+	}
+)
+
+// ensureSpace calls pdf.AddPage() if the remaining space on the current
+// page (down to the bottom margin) is less than neededHeight mm — used
+// before embedding a chart image or a multi-row bar-chart block so a
+// borderline-full page doesn't cut one off mid-way across the page break
+// fpdf would otherwise insert automatically mid-table.
+func ensureSpace(pdf *fpdf.Fpdf, neededHeight float64) {
+	_, pageH := pdf.GetPageSize()
+	_, _, _, bottom := pdf.GetMargins()
+	if pdf.GetY()+neededHeight > pageH-bottom {
+		pdf.AddPage()
+	}
+}
+
+// reportBarRowHeight/reportBarRowLabelW/reportBarRowTrackW are the fixed
+// layout constants renderBarRow and its callers below use to lay out each
+// row's label, track, and value text, so every bar-row block in the report
+// lines up the same way.
+const (
+	reportBarRowHeight = 7.0
+	reportBarRowLabelW = 55.0
+	reportBarRowTrackW = 90.0
+	reportBarRowValueW = 20.0
+)
+
+// renderBarRow draws one horizontal proportional bar — a label, a light
+// "track" background the full width of a 100% bar, a colored foreground bar
+// filling frac (0..1) of that track, and a trailing value label — at the
+// current cursor position, advancing it by one row's height. This mirrors
+// the on-screen dashboard's BarTrack component (kpi/page.tsx), but as a
+// direct fpdf vector Rect rather than a baked-into-a-raster-PNG bar: unlike
+// renderAITrendChartPNG/renderAIVsHumanBarChartPNG (kept as PNG images,
+// matching kpi_dashboard_chart.go's existing technique, since those need a
+// line/area/point shapes a flat Rect can't draw), a plain proportional bar
+// with a text label next to it is both simpler and more reliably aligned to
+// its label when drawn as native fpdf shapes+text than by baking text into
+// a bitmap with no font library on hand — so for the broadcast/lead-
+// conversion/platform/campaign sections below, this is the "your call"
+// implementation picked over a PNG.
+func renderBarRow(pdf *fpdf.Fpdf, label string, frac float64, valueLabel string, col [3]int) {
+	x, y := pdf.GetX(), pdf.GetY()
+	pdf.SetFont("Helvetica", "", 9)
+	pdf.CellFormat(reportBarRowLabelW, reportBarRowHeight, label, "", 0, "L", false, 0, "")
+
+	barX := x + reportBarRowLabelW
+	barTop := y + 1.2
+	barH := reportBarRowHeight - 2.4
+	pdf.SetFillColor(reportColorGrid[0], reportColorGrid[1], reportColorGrid[2])
+	pdf.Rect(barX, barTop, reportBarRowTrackW, barH, "F")
+	if f := clamp01(frac); f > 0 {
+		pdf.SetFillColor(col[0], col[1], col[2])
+		pdf.Rect(barX, barTop, reportBarRowTrackW*f, barH, "F")
+	}
+
+	pdf.SetXY(barX+reportBarRowTrackW+3, y)
+	pdf.CellFormat(reportBarRowValueW, reportBarRowHeight, valueLabel, "", 0, "L", false, 0, "")
+	pdf.SetXY(x, y+reportBarRowHeight)
+}
+
+// renderBroadcastChannelChart draws one colored bar row per broadcast
+// channel, sized by its response rate — the chart companion to the
+// existing "Broadcast & campaign analytics" renderBreakdownTable call,
+// which keeps the exact Sent/Responded/Rate figures. All channels share one
+// color (reportColorBroadcast), matching page.tsx's BarTrack — the real
+// on-screen dashboard doesn't color channels distinctly, so neither does
+// this.
+func renderBroadcastChannelChart(pdf *fpdf.Fpdf, channels []BroadcastChannelStats) {
+	if len(channels) == 0 {
+		return
+	}
+	ensureSpace(pdf, reportBarRowHeight*float64(len(channels))+10)
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetTextColor(80, 80, 80)
+	pdf.CellFormat(0, 6, "Response rate by channel", "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	for _, c := range channels {
+		renderBarRow(pdf, c.Channel, c.ResponseRate, fmt.Sprintf("%.1f%%", c.ResponseRate*100), reportColorBroadcast)
+	}
+	pdf.Ln(3)
+}
+
+// renderLeadConversionBucketChart draws the hot/cold/trial-to-member
+// conversion-rate bars, one distinct color each (matching page.tsx's three
+// LeadConversionKPI bucket colors), as the chart companion to the existing
+// "Lead & conversion analytics" renderBreakdownTable call above it.
+func renderLeadConversionBucketChart(pdf *fpdf.Fpdf, k LeadConversionKPI) {
+	rows := []struct {
+		label  string
+		bucket LeadConversionBucket
+		color  [3]int
+	}{
+		{"Hot to trial", k.HotToTrial, reportColorHotToTrial},
+		{"Cold to trial", k.ColdToTrial, reportColorColdToTrial},
+		{"Trial to member", k.TrialToMember, reportColorTrialToMem},
+	}
+	ensureSpace(pdf, reportBarRowHeight*float64(len(rows))+10)
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetTextColor(80, 80, 80)
+	pdf.CellFormat(0, 6, "Conversion rate by stage", "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	for _, r := range rows {
+		renderBarRow(pdf, r.label, r.bucket.Rate, fmt.Sprintf("%.1f%%", r.bucket.Rate*100), r.color)
+	}
+	pdf.Ln(3)
+}
+
+// renderCampaignConversionChart draws one bar per campaign/landing page,
+// sized by conversion rate, capped at reportChartMaxRows so a studio with
+// many campaigns doesn't turn this into a page of bars with no numbers —
+// the full list stays available in the renderBreakdownTable above it.
+func renderCampaignConversionChart(pdf *fpdf.Fpdf, rows []CampaignConversion) {
+	if len(rows) == 0 {
+		return
+	}
+	n := len(rows)
+	if n > reportChartMaxRows {
+		n = reportChartMaxRows
+	}
+	ensureSpace(pdf, reportBarRowHeight*float64(n)+10)
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetTextColor(80, 80, 80)
+	title := "Conversion rate by campaign"
+	if n < len(rows) {
+		title = fmt.Sprintf("%s (top %d of %d)", title, n, len(rows))
+	}
+	pdf.CellFormat(0, 6, title, "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	for i := 0; i < n; i++ {
+		renderBarRow(pdf, rows[i].Name, rows[i].Rate, fmt.Sprintf("%.1f%%", rows[i].Rate*100), reportColorCampaign)
+	}
+	pdf.Ln(3)
+}
+
+// reportChartMaxRows caps how many bars renderCampaignConversionChart and
+// renderPlatformConversionChart draw, so a studio with dozens of
+// campaigns/platforms doesn't produce an unreadable wall of bars — the
+// numeric renderBreakdownTable above each chart always lists every row
+// regardless of this cap.
+const reportChartMaxRows = 8
+
+// renderPlatformConversionChart draws one bar per traffic-source platform,
+// sized by lead count (not rate — a platform with 1 lead and a 100% rate
+// shouldn't look as prominent as one with 200 leads at 20%, matching how
+// the on-screen page itself shows rate as the bar but total count as the
+// adjacent number; here lead volume is the more useful "donut-style"
+// visual signal across platforms of very different sample sizes), each
+// platform getting its own color by cycling reportPlatformCycle in the
+// breakdown's existing total-DESC order.
+func renderPlatformConversionChart(pdf *fpdf.Fpdf, rows []PlatformConversion) {
+	if len(rows) == 0 {
+		return
+	}
+	n := len(rows)
+	if n > reportChartMaxRows {
+		n = reportChartMaxRows
+	}
+	max := 1
+	for i := 0; i < n; i++ {
+		if rows[i].Total > max {
+			max = rows[i].Total
+		}
+	}
+	ensureSpace(pdf, reportBarRowHeight*float64(n)+10)
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetTextColor(80, 80, 80)
+	title := "Leads by platform"
+	if n < len(rows) {
+		title = fmt.Sprintf("%s (top %d of %d)", title, n, len(rows))
+	}
+	pdf.CellFormat(0, 6, title, "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	for i := 0; i < n; i++ {
+		col := reportPlatformCycle[i%len(reportPlatformCycle)]
+		frac := float64(rows[i].Total) / float64(max)
+		renderBarRow(pdf, rows[i].Platform, frac, strconv.Itoa(rows[i].Total), col)
+	}
+	pdf.Ln(3)
+}
+
 // orDash returns "—" for an empty date-range boundary so the PDF's header
 // line reads cleanly when only one of startDate/endDate was supplied.
 func orDash(s string) string {
@@ -1036,6 +1246,17 @@ func (h *Handler) exportKPIDashboardCSV(w http.ResponseWriter, r *http.Request) 
 	bucket("Cold to trial", d.LeadConversion.ColdToTrial)
 	bucket("Trial to member", d.LeadConversion.TrialToMember)
 
+	for _, c := range d.LeadConversion.ByCampaign {
+		row("Lead conversion by campaign", c.Name+" total leads", strconv.Itoa(c.Total))
+		row("Lead conversion by campaign", c.Name+" conversions", strconv.Itoa(c.Converted))
+		row("Lead conversion by campaign", c.Name+" conv. rate", pct(c.Rate))
+	}
+	for _, p := range d.LeadConversion.ByPlatform {
+		row("Lead conversion by platform", p.Platform+" total leads", strconv.Itoa(p.Total))
+		row("Lead conversion by platform", p.Platform+" conversions", strconv.Itoa(p.Converted))
+		row("Lead conversion by platform", p.Platform+" conv. rate", pct(p.Rate))
+	}
+
 	group := func(label string, g AIVsHumanGroup) {
 		row("AI vs human", label+" leads", strconv.Itoa(g.Leads))
 		row("AI vs human", label+" trial booking rate", pct(g.TrialBookedRate))
@@ -1127,6 +1348,12 @@ func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studi
 			return []string{"Human handoff rate", pct(d.AIActivity.HumanHandoffRate), "", ""}
 		}
 	})
+	pdf.Ln(2)
+	// 175x50mm (3.5:1, matching renderAITrendChartPNG's 1120x320 canvas
+	// exactly) — up from 170x48.6mm over a smaller/blurrier 560x160 source,
+	// which per the user's reviewed page-3.jpg rendered as tiny monochrome
+	// ticks.
+	renderChartImage(pdf, fmt.Sprintf("ai-trend-%s", studioID), "AI replies this period", renderAITrendChartPNG(d.AIActivity.Trend), 175, 50)
 	pdf.Ln(5)
 
 	renderBreakdownTable(pdf, "Broadcast & campaign analytics", []string{"Channel", "Sent", "Responded", "Response rate"},
@@ -1135,6 +1362,7 @@ func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studi
 			return []string{c.Channel, strconv.Itoa(c.Sent), strconv.Itoa(c.Responded), pct(c.ResponseRate)}
 		})
 	pdf.Ln(2)
+	renderBroadcastChannelChart(pdf, d.Broadcast.ByChannel)
 	pdf.SetFont("Helvetica", "", 10)
 	pdf.CellFormat(0, 6, fmt.Sprintf("Response to trial booked: %d", d.Broadcast.ResponseToTrial), "", 1, "L", false, 0, "")
 	pdf.CellFormat(0, 6, fmt.Sprintf("Response to became member: %d", d.Broadcast.ResponseToMember), "", 1, "L", false, 0, "")
@@ -1152,7 +1380,27 @@ func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studi
 		b := leadRows[i].bucket
 		return []string{leadRows[i].label, strconv.Itoa(b.Converted), strconv.Itoa(b.Total), pct(b.Rate)}
 	})
-	pdf.Ln(5)
+	pdf.Ln(2)
+	renderLeadConversionBucketChart(pdf, d.LeadConversion)
+	pdf.Ln(3)
+
+	renderBreakdownTable(pdf, "Campaign Conversions", []string{"Campaign", "Total Leads", "Conversions", "Conv. Rate"},
+		len(d.LeadConversion.ByCampaign), func(i int) []string {
+			c := d.LeadConversion.ByCampaign[i]
+			return []string{c.Name, strconv.Itoa(c.Total), strconv.Itoa(c.Converted), pct(c.Rate)}
+		})
+	pdf.Ln(2)
+	renderCampaignConversionChart(pdf, d.LeadConversion.ByCampaign)
+	pdf.Ln(3)
+
+	renderBreakdownTable(pdf, "Acquisition Channels", []string{"Platform", "Total Leads", "Conversions", "Conv. Rate"},
+		len(d.LeadConversion.ByPlatform), func(i int) []string {
+			p := d.LeadConversion.ByPlatform[i]
+			return []string{p.Platform, strconv.Itoa(p.Total), strconv.Itoa(p.Converted), pct(p.Rate)}
+		})
+	pdf.Ln(2)
+	renderPlatformConversionChart(pdf, d.LeadConversion.ByPlatform)
+	pdf.Ln(3)
 
 	groupRows := []struct {
 		label string
@@ -1165,6 +1413,67 @@ func renderKPIDashboardSections(pdf *fpdf.Fpdf, studioHeader StudioHeader, studi
 		g := groupRows[i].group
 		return []string{groupRows[i].label, strconv.Itoa(g.Leads), pct(g.TrialBookedRate), pct(g.MemberRate)}
 	})
+	pdf.Ln(2)
+	renderAIVsHumanBarChart(pdf, groupRows)
+}
+
+// renderAIVsHumanBarChart draws one labeled bar row per group/metric
+// combination (AI-assisted trial rate, AI-assisted member rate,
+// human-handled trial rate, human-handled member rate), reusing
+// renderBarRow for the same label+track+value layout as the other
+// section charts above. Replaces the earlier PNG-rendered version
+// (renderAIVsHumanBarChartPNG, kpi_dashboard_chart.go) — that raster had
+// no font library on hand to draw row labels/percentages into the image
+// itself, so it rendered as four unlabeled color bars with no indication
+// of which bar meant what; native fpdf rows carry their own text, like
+// the broadcast/lead-conversion/campaign/platform charts beside it.
+func renderAIVsHumanBarChart(pdf *fpdf.Fpdf, groupRows []struct {
+	label string
+	group AIVsHumanGroup
+}) {
+	ensureSpace(pdf, reportBarRowHeight*4+10)
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetTextColor(80, 80, 80)
+	pdf.CellFormat(0, 6, "AI-assisted vs human-handled: trial/member rate", "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	for _, r := range groupRows {
+		col := reportColorAIAssisted
+		if r.label == "Human-handled" {
+			col = reportColorHumanHandled
+		}
+		renderBarRow(pdf, r.label+" trial rate", r.group.TrialBookedRate, fmt.Sprintf("%.1f%%", r.group.TrialBookedRate*100), col)
+		renderBarRow(pdf, r.label+" member rate", r.group.MemberRate, fmt.Sprintf("%.1f%%", r.group.MemberRate*100), col)
+	}
+	pdf.Ln(3)
+}
+
+// renderChartImage registers pngBytes (from renderAITrendChartPNG/
+// renderAIVsHumanBarChartPNG) under imgName and places it at the current
+// page position, preceded by a small caption — the shared glue between
+// those stdlib-image chart generators and fpdf's image embedding, so
+// renderKPIDashboardSections' two call sites don't repeat it. imgName must
+// be unique per embedded image within one fpdf document (the multi-studio
+// full report calls renderKPIDashboardSections once per studio onto the
+// same pdf, so callers key it off studioID). A nil pngBytes (e.g. no trend
+// data for the period) skips the image entirely, same as the on-screen
+// chart's own empty-state handling.
+func renderChartImage(pdf *fpdf.Fpdf, imgName, caption string, pngBytes []byte, w, h float64) {
+	if len(pngBytes) == 0 {
+		return
+	}
+	// Caption line (~5mm) + the image itself + a little breathing room —
+	// if that wouldn't fit in the remaining space on the current page,
+	// start a fresh page first rather than let fpdf's own automatic
+	// page-break cut the image in half.
+	ensureSpace(pdf, h+9)
+	pdf.SetFont("Helvetica", "", 9)
+	pdf.SetTextColor(120, 120, 120)
+	pdf.CellFormat(0, 5, caption, "", 1, "L", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
+	pdf.RegisterImageOptionsReader(imgName, fpdf.ImageOptions{ImageType: "PNG", ReadDpi: false}, bytes.NewReader(pngBytes))
+	x, y := pdf.GetX(), pdf.GetY()
+	pdf.ImageOptions(imgName, x, y, w, h, false, fpdf.ImageOptions{ImageType: "PNG"}, 0, "")
+	pdf.SetXY(x, y+h)
 }
 
 // fullReportLeadStatusOrder is the fixed display order for the full
@@ -2121,6 +2430,8 @@ type saveExternalLeadsSheetSettingsReq struct {
 	TrialPurchasedColumn    string `json:"trialPurchasedColumn"`
 	ContinueAIAfterGreeting bool   `json:"continueAiAfterGreeting"`
 	AutoContactEnabled      *bool  `json:"autoContactEnabled"`
+	LandingPageURL          string `json:"landingPageUrl"`
+	LandingPageName         string `json:"landingPageName"`
 	Active                  bool   `json:"active"`
 }
 
@@ -2155,7 +2466,8 @@ func (h *Handler) getExternalLeadsSheetSettings(w http.ResponseWriter, r *http.R
 			"hotLeadColumn": "", "trialPurchasedColumn": "",
 			"continueAiAfterGreeting": true,
 			"autoContactEnabled":      true,
-			"active":                  false,
+			"landingPageUrl":          "", "landingPageName": "",
+			"active": false,
 		})
 		return
 	}
@@ -2209,6 +2521,8 @@ func (h *Handler) saveExternalLeadsSheetSettings(w http.ResponseWriter, r *http.
 		TrialPurchasedColumn:    req.TrialPurchasedColumn,
 		ContinueAIAfterGreeting: req.ContinueAIAfterGreeting,
 		AutoContactEnabled:      autoContactEnabled,
+		LandingPageURL:          req.LandingPageURL,
+		LandingPageName:         req.LandingPageName,
 		Active:                  req.Active,
 	})
 	if err != nil {
@@ -2240,6 +2554,8 @@ func externalSheetFromReq(req saveExternalLeadsSheetSettingsReq) ExternalLeadsSh
 		TrialPurchasedColumn:    req.TrialPurchasedColumn,
 		ContinueAIAfterGreeting: req.ContinueAIAfterGreeting,
 		AutoContactEnabled:      autoContactEnabled,
+		LandingPageURL:          req.LandingPageURL,
+		LandingPageName:         req.LandingPageName,
 		Active:                  req.Active,
 	}
 }

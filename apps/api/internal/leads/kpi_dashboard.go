@@ -340,12 +340,44 @@ type LeadConversionBucket struct {
 	Rate      float64 `json:"rate"`
 }
 
+// CampaignConversion is one campaign's (= one public landing page's)
+// lead/conversion totals for the dashboard's period — the same
+// total/converted/rate shape LeadConversionBucket already uses, mirroring
+// AnalyticsSummary's all-time ByCampaign but bounded to the KPI dashboard's
+// selected period instead.
+//
+// A bucket can also represent an external leads sheet's landing page
+// instead of a platform campaign (see GetExternalSheetConversionBreakdown):
+// Slug is empty for those (sheets have no public landing-page slug) and
+// IsExternalSheet is true, so the frontend can label them distinctly.
+type CampaignConversion struct {
+	Name            string  `json:"name"`
+	Slug            string  `json:"slug"`
+	Total           int     `json:"total"`
+	Converted       int     `json:"converted"`
+	Rate            float64 `json:"rate"`
+	IsExternalSheet bool    `json:"isExternalSheet,omitempty"`
+}
+
+// PlatformConversion is one traffic source's (Instagram/TikTok/Facebook/
+// Google/Paid Ads/Direct) lead/conversion totals for the dashboard's
+// period — mirrors AnalyticsSummary's all-time ByPlatform, bounded to the
+// KPI dashboard's selected period.
+type PlatformConversion struct {
+	Platform  string  `json:"platform"`
+	Total     int     `json:"total"`
+	Converted int     `json:"converted"`
+	Rate      float64 `json:"rate"`
+}
+
 // LeadConversionKPI is the "Lead & conversion analytics" section's
 // payload for one period (studio-kpi-dashboard task 4.1).
 type LeadConversionKPI struct {
 	HotToTrial    LeadConversionBucket `json:"hotToTrial"`
 	ColdToTrial   LeadConversionBucket `json:"coldToTrial"`
 	TrialToMember LeadConversionBucket `json:"trialToMember"`
+	ByCampaign    []CampaignConversion `json:"byCampaign"`
+	ByPlatform    []PlatformConversion `json:"byPlatform"`
 }
 
 // GetLeadConversionKPI implements task 4.1: hot/cold lead -> trial and
@@ -382,11 +414,170 @@ func (r *Repo) GetLeadConversionKPI(ctx context.Context, studioID uuid.UUID, bou
 		return float64(converted) / float64(total)
 	}
 
+	byCampaign, err := r.GetCampaignConversionBreakdown(ctx, studioID, bounds)
+	if err != nil {
+		return nil, err
+	}
+	bySheet, err := r.GetExternalSheetConversionBreakdown(ctx, studioID, bounds)
+	if err != nil {
+		return nil, err
+	}
+	byCampaign = append(byCampaign, bySheet...)
+	byPlatform, err := r.GetPlatformConversionBreakdown(ctx, studioID, bounds)
+	if err != nil {
+		return nil, err
+	}
+
 	return &LeadConversionKPI{
 		HotToTrial:    LeadConversionBucket{Converted: hotConverted, Total: hotTotal, Rate: rate(hotConverted, hotTotal)},
 		ColdToTrial:   LeadConversionBucket{Converted: coldConverted, Total: coldTotal, Rate: rate(coldConverted, coldTotal)},
 		TrialToMember: LeadConversionBucket{Converted: trialToMemberConverted, Total: purchasedTotal, Rate: rate(trialToMemberConverted, purchasedTotal)},
+		ByCampaign:    byCampaign,
+		ByPlatform:    byPlatform,
 	}, nil
+}
+
+// GetCampaignConversionBreakdown computes, for each of studioID's own
+// campaigns, how many leads that campaign's public landing page
+// (/l/{studioSlug}/{campaignSlug}) brought in during bounds and how many of
+// those reached trial_booked or member — the KPI dashboard's bounded
+// equivalent of AnalyticsSummary's all-time ByCampaign (repo.go's
+// GetAnalytics, "7. Campaign metrics"). A campaign with zero leads in the
+// period still appears, with Total 0, since the LEFT JOIN's bounds live in
+// the ON clause rather than a WHERE filter.
+//
+// Leads imported via an external sheet (l.external_sheet_id set) are
+// excluded here even though they technically carry a campaign_id too (the
+// inbound sheets worker attributes every sheet-imported lead to the
+// studio's single default/oldest-active campaign) — they get their own
+// bucket from GetExternalSheetConversionBreakdown instead, and counting
+// them here too would double-count them across both breakdowns and wrongly
+// inflate that one campaign's numbers with leads its landing page never
+// actually brought in.
+func (r *Repo) GetCampaignConversionBreakdown(ctx context.Context, studioID uuid.UUID, bounds PeriodBounds) ([]CampaignConversion, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			c.name, c.slug,
+			count(l.id) AS total,
+			count(l.id) FILTER (WHERE l.status IN ('trial_booked', 'member')) AS converted
+		FROM campaigns c
+		LEFT JOIN leads l ON l.campaign_id = c.id AND l.created_at >= $2 AND l.created_at < $3
+		                     AND l.external_sheet_id IS NULL
+		WHERE c.studio_id = $1
+		GROUP BY c.id, c.name, c.slug
+		ORDER BY total DESC, c.name ASC
+	`, studioID, bounds.Start, bounds.End)
+	if err != nil {
+		return nil, fmt.Errorf("campaign conversion breakdown: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]CampaignConversion, 0)
+	for rows.Next() {
+		var cc CampaignConversion
+		var total, converted int
+		if err := rows.Scan(&cc.Name, &cc.Slug, &total, &converted); err != nil {
+			return nil, fmt.Errorf("scan campaign conversion breakdown: %w", err)
+		}
+		cc.Total, cc.Converted = total, converted
+		if total > 0 {
+			cc.Rate = float64(converted) / float64(total)
+		}
+		out = append(out, cc)
+	}
+	return out, rows.Err()
+}
+
+// GetExternalSheetConversionBreakdown computes, for each of studioID's
+// active external leads sheets that have a landing page name set, how many
+// leads carry that sheet's ID on Lead.ExternalSheetID (set by the inbound
+// sheets import worker) during bounds and how many of those reached
+// trial_booked or member — the sheet-import analogue of
+// GetCampaignConversionBreakdown's platform-campaign buckets. A sheet
+// without a landing page name is skipped entirely: there's nothing
+// meaningful to label the bucket with, and omitting it (rather than
+// grouping it under a generic label) avoids silently merging unrelated
+// sheets together. Buckets from this function are appended to
+// GetCampaignConversionBreakdown's own buckets by GetLeadConversionKPI —
+// they're both just "landing pages", platform campaigns and external
+// sheets alike.
+func (r *Repo) GetExternalSheetConversionBreakdown(ctx context.Context, studioID uuid.UUID, bounds PeriodBounds) ([]CampaignConversion, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			s.landing_page_name,
+			count(l.id) AS total,
+			count(l.id) FILTER (WHERE l.status IN ('trial_booked', 'member')) AS converted
+		FROM studio_external_leads_sheet_settings s
+		LEFT JOIN leads l ON l.external_sheet_id = s.id AND l.created_at >= $2 AND l.created_at < $3
+		WHERE s.studio_id = $1 AND s.active AND s.landing_page_name != ''
+		GROUP BY s.id, s.landing_page_name
+		ORDER BY total DESC, s.landing_page_name ASC
+	`, studioID, bounds.Start, bounds.End)
+	if err != nil {
+		return nil, fmt.Errorf("external sheet conversion breakdown: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]CampaignConversion, 0)
+	for rows.Next() {
+		var cc CampaignConversion
+		var total, converted int
+		if err := rows.Scan(&cc.Name, &total, &converted); err != nil {
+			return nil, fmt.Errorf("scan external sheet conversion breakdown: %w", err)
+		}
+		cc.Total, cc.Converted = total, converted
+		cc.IsExternalSheet = true
+		if total > 0 {
+			cc.Rate = float64(converted) / float64(total)
+		}
+		out = append(out, cc)
+	}
+	return out, rows.Err()
+}
+
+// GetPlatformConversionBreakdown computes, per traffic source (classified
+// from leads.source/referrer, same CASE expression as repo.go's GetAnalytics
+// "8. Platform metrics"), how many of studioID's own leads arrived and
+// converted during bounds — the KPI dashboard's bounded equivalent of
+// AnalyticsSummary's all-time ByPlatform.
+func (r *Repo) GetPlatformConversionBreakdown(ctx context.Context, studioID uuid.UUID, bounds PeriodBounds) ([]PlatformConversion, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			CASE
+				WHEN lower(l.source) LIKE '%instagram%' OR lower(l.referrer) LIKE '%instagram.com%' OR lower(l.referrer) LIKE '%ig.me%' THEN 'Instagram'
+				WHEN lower(l.source) LIKE '%tiktok%' OR lower(l.referrer) LIKE '%tiktok.com%' THEN 'TikTok'
+				WHEN lower(l.source) LIKE '%youtube%' OR lower(l.referrer) LIKE '%youtube.com%' OR lower(l.referrer) LIKE '%youtu.be%' THEN 'YouTube'
+				WHEN lower(l.source) LIKE '%facebook%' OR lower(l.referrer) LIKE '%facebook.com%' OR lower(l.source) LIKE '%messenger%' OR lower(l.referrer) LIKE '%m.me%' THEN 'Facebook'
+				WHEN lower(l.source) LIKE '%google%' OR lower(l.referrer) LIKE '%google.com%' OR lower(l.source) LIKE '%seo%' THEN 'Google / SEO'
+				WHEN lower(l.source) LIKE '%ad%' OR lower(l.referrer) LIKE '%ad%' OR lower(l.referrer) LIKE '%gclid%' OR l.source = 'public_form' THEN 'Paid Ads'
+				ELSE 'Direct / Organic'
+			END AS platform,
+			count(*) AS total,
+			count(*) FILTER (WHERE l.status IN ('trial_booked', 'member')) AS converted
+		FROM leads l
+		WHERE l.studio_id = $1 AND l.created_at >= $2 AND l.created_at < $3
+		GROUP BY platform
+		ORDER BY total DESC, platform ASC
+	`, studioID, bounds.Start, bounds.End)
+	if err != nil {
+		return nil, fmt.Errorf("platform conversion breakdown: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]PlatformConversion, 0)
+	for rows.Next() {
+		var pc PlatformConversion
+		var total, converted int
+		if err := rows.Scan(&pc.Platform, &total, &converted); err != nil {
+			return nil, fmt.Errorf("scan platform conversion breakdown: %w", err)
+		}
+		pc.Total, pc.Converted = total, converted
+		if total > 0 {
+			pc.Rate = float64(converted) / float64(total)
+		}
+		out = append(out, pc)
+	}
+	return out, rows.Err()
 }
 
 // AIVsHumanGroup is one side (AI-assisted or human-handled) of the
