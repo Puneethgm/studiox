@@ -100,3 +100,8 @@ web-developer-handoff/
 # Claude Code / GitHub config (already-tracked files stay tracked; this only stops new ones)
 .claude/
 .github/
+
+# Local-only: not part of the shared repo
+CLAUDE.md
+web-mock-demo.zip
+duplicate_test_import.csv
