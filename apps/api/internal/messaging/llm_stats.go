@@ -1,11 +1,14 @@
 package messaging
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/projectx/api/internal/platform/httpx"
 )
 
@@ -60,6 +63,104 @@ type LLMStudioStat struct {
 	CostUSD      float64    `json:"costUsd"`
 }
 
+// llmStatsDB is the part of pgx the report needs, so it runs the same against
+// the pool (the handler) and a transaction (the tests).
+type llmStatsDB interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// statsDays turns the [since, until) window into the inclusive range of UTC
+// days the daily roll-up (llm_usage_daily) is keyed by. The report is
+// day-granular, exactly as it was when it grouped by DATE(created_at).
+func statsDays(since, until time.Time) (from, to string) {
+	return since.UTC().Format("2006-01-02"), until.UTC().Add(-time.Nanosecond).Format("2006-01-02")
+}
+
+// queryLLMStatsByDay returns per-day, per-provider/model totals from the daily
+// roll-up. It reads a few hundred rows however large llm_usage_logs grows; the
+// roll-up is kept exact by a trigger (migration 20261215020001), so this is
+// always current. Do NOT go back to aggregating llm_usage_logs here: at ~70k
+// rows a day that scan took 5-14 s and blocked the super-admin home page.
+func queryLLMStatsByDay(ctx context.Context, db llmStatsDB, fromDay, toDay string) ([]LLMStat, error) {
+	rows, err := db.Query(ctx, `
+		SELECT
+			provider,
+			model,
+			SUM(request_count)::bigint                                     AS count,
+			SUM(success_count)::bigint                                     AS success_count,
+			COALESCE(SUM(latency_ms_sum)::float8 / NULLIF(SUM(request_count), 0), 0) AS avg_latency_ms,
+			COALESCE(SUM(tokens_in), 0)::bigint                            AS tokens_in,
+			COALESCE(SUM(tokens_out), 0)::bigint                           AS tokens_out,
+			COALESCE(SUM(cost_usd), 0)                                     AS cost_usd,
+			day
+		FROM llm_usage_daily
+		WHERE day >= $1::date AND day <= $2::date
+		GROUP BY provider, model, day
+		ORDER BY day DESC, count DESC
+	`, fromDay, toDay)
+	if err != nil {
+		return nil, fmt.Errorf("query LLM stats: %w", err)
+	}
+	defer rows.Close()
+
+	stats := make([]LLMStat, 0)
+	for rows.Next() {
+		var s LLMStat
+		var day time.Time
+		if err := rows.Scan(&s.Provider, &s.Model, &s.Count, &s.SuccessCount, &s.AvgLatencyMs, &s.TokensIn, &s.TokensOut, &s.CostUSD, &day); err != nil {
+			return nil, fmt.Errorf("scan LLM stats: %w", err)
+		}
+		s.Date = day.Format("2006-01-02")
+		stats = append(stats, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read LLM stats: %w", err)
+	}
+	return stats, nil
+}
+
+// queryLLMStatsByStudio returns per-studio, per-provider/model totals from the
+// daily roll-up. Platform/system calls (nil studio in the roll-up) and calls
+// from studios that have since been deleted both land in "Platform / System"
+// with a null studioId, as before.
+func queryLLMStatsByStudio(ctx context.Context, db llmStatsDB, fromDay, toDay string) ([]LLMStudioStat, error) {
+	rows, err := db.Query(ctx, `
+		SELECT
+			s.id                                                           AS studio_id,
+			COALESCE(s.name, 'Platform / System')                          AS studio_name,
+			d.provider,
+			d.model,
+			SUM(d.request_count)::bigint                                   AS count,
+			SUM(d.success_count)::bigint                                   AS success_count,
+			COALESCE(SUM(d.latency_ms_sum)::float8 / NULLIF(SUM(d.request_count), 0), 0) AS avg_latency_ms,
+			COALESCE(SUM(d.tokens_in), 0)::bigint                          AS tokens_in,
+			COALESCE(SUM(d.tokens_out), 0)::bigint                         AS tokens_out,
+			COALESCE(SUM(d.cost_usd), 0)                                   AS cost_usd
+		FROM llm_usage_daily d
+		LEFT JOIN studios s ON s.id = d.studio_id
+		WHERE d.day >= $1::date AND d.day <= $2::date
+		GROUP BY s.id, s.name, d.provider, d.model
+		ORDER BY count DESC
+	`, fromDay, toDay)
+	if err != nil {
+		return nil, fmt.Errorf("query LLM studio stats: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]LLMStudioStat, 0)
+	for rows.Next() {
+		var ss LLMStudioStat
+		if err := rows.Scan(&ss.StudioID, &ss.StudioName, &ss.Provider, &ss.Model, &ss.Count, &ss.SuccessCount, &ss.AvgLatencyMs, &ss.TokensIn, &ss.TokensOut, &ss.CostUSD); err != nil {
+			return nil, fmt.Errorf("scan LLM studio stats: %w", err)
+		}
+		out = append(out, ss)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read LLM studio stats: %w", err)
+	}
+	return out, nil
+}
+
 // GetLLMStats godoc
 //
 //	@Summary		Get platform-wide LLM usage stats
@@ -73,80 +174,16 @@ type LLMStudioStat struct {
 //	@Failure		500	{object}	httpx.ErrorResponse
 //	@Router			/api/v1/admin/llm-stats [get]
 func (h *Handler) GetLLMStats(w http.ResponseWriter, r *http.Request) {
-	since, until := parseStatsRange(r)
+	fromDay, toDay := statsDays(parseStatsRange(r))
 
-	rows, err := h.svc.repo.pool.Query(r.Context(), `
-		SELECT
-			provider,
-			model,
-			COUNT(*)::int                                       AS count,
-			SUM(CASE WHEN success THEN 1 ELSE 0 END)::int      AS success_count,
-			COALESCE(AVG(latency_ms), 0)                       AS avg_latency_ms,
-			COALESCE(SUM(tokens_in), 0)::int                   AS tokens_in,
-			COALESCE(SUM(tokens_out), 0)::int                  AS tokens_out,
-			COALESCE(SUM(cost_usd), 0)                          AS cost_usd,
-			DATE(created_at)                                    AS date
-		FROM llm_usage_logs
-		WHERE created_at >= $1 AND created_at < $2
-		GROUP BY provider, model, DATE(created_at)
-		ORDER BY date DESC, count DESC
-	`, since, until)
+	stats, err := queryLLMStatsByDay(r.Context(), h.svc.repo.pool, fromDay, toDay)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to query LLM stats")
 		return
 	}
-	defer rows.Close()
-
-	stats := make([]LLMStat, 0)
-	for rows.Next() {
-		var s LLMStat
-		var date time.Time
-		if err := rows.Scan(&s.Provider, &s.Model, &s.Count, &s.SuccessCount, &s.AvgLatencyMs, &s.TokensIn, &s.TokensOut, &s.CostUSD, &date); err != nil {
-			continue
-		}
-		s.Date = date.Format("2006-01-02")
-		stats = append(stats, s)
-	}
-	if err := rows.Err(); err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to read LLM stats")
-		return
-	}
-
-	// Query studio-level stats
-	studioRows, err := h.svc.repo.pool.Query(r.Context(), `
-		SELECT
-			l.studio_id,
-			COALESCE(s.name, 'Platform / System')               AS studio_name,
-			l.provider,
-			l.model,
-			COUNT(*)::int                                       AS count,
-			SUM(CASE WHEN l.success THEN 1 ELSE 0 END)::int      AS success_count,
-			COALESCE(AVG(l.latency_ms), 0)                       AS avg_latency_ms,
-			COALESCE(SUM(l.tokens_in), 0)::int                   AS tokens_in,
-			COALESCE(SUM(l.tokens_out), 0)::int                  AS tokens_out,
-			COALESCE(SUM(l.cost_usd), 0)                         AS cost_usd
-		FROM llm_usage_logs l
-		LEFT JOIN studios s ON s.id = l.studio_id
-		WHERE l.created_at >= $1 AND l.created_at < $2
-		GROUP BY l.studio_id, s.name, l.provider, l.model
-		ORDER BY count DESC
-	`, since, until)
+	studioStats, err := queryLLMStatsByStudio(r.Context(), h.svc.repo.pool, fromDay, toDay)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to query LLM studio stats")
-		return
-	}
-	defer studioRows.Close()
-
-	studioStats := make([]LLMStudioStat, 0)
-	for studioRows.Next() {
-		var ss LLMStudioStat
-		if err := studioRows.Scan(&ss.StudioID, &ss.StudioName, &ss.Provider, &ss.Model, &ss.Count, &ss.SuccessCount, &ss.AvgLatencyMs, &ss.TokensIn, &ss.TokensOut, &ss.CostUSD); err != nil {
-			continue
-		}
-		studioStats = append(studioStats, ss)
-	}
-	if err := studioRows.Err(); err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", "failed to read LLM studio stats")
 		return
 	}
 
