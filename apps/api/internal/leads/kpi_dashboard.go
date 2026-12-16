@@ -49,8 +49,22 @@ func (r *Repo) CountOutboundMessagesBySourceKind(ctx context.Context, studioID u
 // (studio-kpi-dashboard task 2.2). Returns 0 if no conversation sent
 // any outbound message in the period, rather than dividing by zero.
 func (r *Repo) HumanHandoffRate(ctx context.Context, studioID uuid.UUID, bounds PeriodBounds) (float64, error) {
-	var totalConversations, handedOff int
-	err := r.pool.QueryRow(ctx, `
+	total, handedOff, err := r.HumanHandoffCounts(ctx, studioID, bounds)
+	if err != nil {
+		return 0, err
+	}
+	if total == 0 {
+		return 0, nil
+	}
+	return float64(handedOff) / float64(total), nil
+}
+
+// HumanHandoffCounts returns the two numbers HumanHandoffRate divides: how many
+// conversations sent at least one outbound message in bounds, and how many of
+// those included a staff ("studio_user") message. The dashboard shows both, so the
+// rate is never presented without the total it comes from.
+func (r *Repo) HumanHandoffCounts(ctx context.Context, studioID uuid.UUID, bounds PeriodBounds) (active, withStaff int, err error) {
+	err = r.pool.QueryRow(ctx, `
 		WITH active AS (
 			SELECT DISTINCT conversation_id
 			FROM messages
@@ -69,14 +83,11 @@ func (r *Repo) HumanHandoffRate(ctx context.Context, studioID uuid.UUID, bounds 
 				)
 			)
 		FROM active
-	`, studioID, bounds.Start, bounds.End).Scan(&totalConversations, &handedOff)
+	`, studioID, bounds.Start, bounds.End).Scan(&active, &withStaff)
 	if err != nil {
-		return 0, fmt.Errorf("human handoff rate: %w", err)
+		return 0, 0, fmt.Errorf("human handoff counts: %w", err)
 	}
-	if totalConversations == 0 {
-		return 0, nil
-	}
-	return float64(handedOff) / float64(totalConversations), nil
+	return active, withStaff, nil
 }
 
 // aiHoursSavedPerReply is a fixed estimate (studio-kpi-dashboard
@@ -173,11 +184,15 @@ func (r *Repo) GetAIActivityTrend(ctx context.Context, studioID uuid.UUID, bound
 // AIActivityKPI is the "AI activity & human effort reduction" section's
 // payload for one period (studio-kpi-dashboard task 2.4).
 type AIActivityKPI struct {
-	AIRepliesSent       int            `json:"aiRepliesSent"`
-	LeadsHandledByAI    int            `json:"leadsHandledByAI"`
-	EstimatedHoursSaved float64        `json:"estimatedHoursSaved"`
-	HumanHandoffRate    float64        `json:"humanHandoffRate"`
-	Trend               []AITrendPoint `json:"trend"`
+	AIRepliesSent       int     `json:"aiRepliesSent"`
+	LeadsHandledByAI    int     `json:"leadsHandledByAI"`
+	EstimatedHoursSaved float64 `json:"estimatedHoursSaved"`
+	HumanHandoffRate    float64 `json:"humanHandoffRate"`
+	// The totals behind HumanHandoffRate: conversations with an outbound message
+	// in the period, and how many of them included a staff reply.
+	ConversationsActive    int            `json:"conversationsActive"`
+	ConversationsWithStaff int            `json:"conversationsWithStaff"`
+	Trend                  []AITrendPoint `json:"trend"`
 }
 
 // GetAIActivityKPI assembles AIActivityKPI from CountOutboundMessagesBySourceKind,
@@ -187,9 +202,13 @@ func (r *Repo) GetAIActivityKPI(ctx context.Context, studioID uuid.UUID, bounds 
 	if err != nil {
 		return nil, err
 	}
-	handoffRate, err := r.HumanHandoffRate(ctx, studioID, bounds)
+	convActive, convWithStaff, err := r.HumanHandoffCounts(ctx, studioID, bounds)
 	if err != nil {
 		return nil, err
+	}
+	handoffRate := 0.0
+	if convActive > 0 {
+		handoffRate = float64(convWithStaff) / float64(convActive)
 	}
 	leadsHandledByAI, err := r.CountLeadsHandledByAIOnly(ctx, studioID, bounds)
 	if err != nil {
@@ -206,7 +225,8 @@ func (r *Repo) GetAIActivityKPI(ctx context.Context, studioID uuid.UUID, bounds 
 		LeadsHandledByAI:    leadsHandledByAI,
 		EstimatedHoursSaved: float64(aiReplies) * aiHoursSavedPerReplyMinutes / 60,
 		HumanHandoffRate:    handoffRate,
-		Trend:               trend,
+		ConversationsActive: convActive, ConversationsWithStaff: convWithStaff,
+		Trend: trend,
 	}, nil
 }
 

@@ -6,8 +6,8 @@ import { ChartTips } from '../../ChartTips';
 import { getKPIDashboard, getKPIDashboardCustomRange, getKPIStudio, formatPercent, formatPeriodRange, parseCustomRange, parsePeriod } from './data';
 import { PeriodTabs } from './PeriodTabs';
 import { CustomRangePicker } from './CustomRangePicker';
-import { Card, CardTitle, SectionTitle, StatTile, ActivityBarRow, BarTrack, RowDivider, toneForHandoff } from './Section';
-import { TrendChart } from './TrendChart';
+import { Card, CardTitle, SectionTitle, BarTrack } from './Section';
+import { AIActivitySection } from './AIActivitySection';
 
 // Studio KPI dashboard: AI activity & human effort reduction, broadcast
 // & campaign analytics, lead & conversion analytics, AI-assisted vs.
@@ -77,34 +77,7 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
       </div>
 
       {/* AI activity & human effort reduction */}
-      <section className="flex flex-col gap-3.5">
-        <SectionTitle>AI activity &amp; human effort reduction</SectionTitle>
-        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          <StatTile label="AI replies sent" value={data.aiActivity.aiRepliesSent.toLocaleString('en')} />
-          <StatTile label="Leads handled by AI end-to-end" value={data.aiActivity.leadsHandledByAI.toLocaleString('en')} />
-          <StatTile label="Est. human hours saved" value={`${data.aiActivity.estimatedHoursSaved.toFixed(1)} hrs`} />
-          <StatTile label="Human handoff rate" value={formatPercent(data.aiActivity.humanHandoffRate)} />
-        </div>
-
-        <div className="flex flex-wrap gap-4">
-          <Card className="min-w-[320px] flex-[1_1_560px] px-[22px] py-5">
-            <div className="mb-3.5"><CardTitle>AI replies this period</CardTitle></div>
-            <TrendChart points={data.aiActivity.trend} />
-          </Card>
-
-          <Card className="flex min-w-[280px] flex-[1_1_320px] flex-col gap-3 px-[22px] py-5">
-            <CardTitle>Human effort reduction</CardTitle>
-            <ActivityBarRow label="Leads fully handled by AI" value={data.aiActivity.leadsHandledByAI.toLocaleString('en')} pct={1} />
-            <ActivityBarRow label="Human handoff rate" value={formatPercent(data.aiActivity.humanHandoffRate)} pct={data.aiActivity.humanHandoffRate} />
-            <div className="mt-1 flex items-center justify-between pt-2.5">
-              <span className="text-[12.5px] text-site-ink/55">Status</span>
-              <Badge tone={toneForHandoff(data.aiActivity.humanHandoffRate)}>
-                {toneForHandoff(data.aiActivity.humanHandoffRate) === 'success' ? 'Mostly AI-handled' : 'Elevated handoff'}
-              </Badge>
-            </div>
-          </Card>
-        </div>
-      </section>
+      <AIActivitySection ai={data.aiActivity} />
 
       {/* Broadcast & campaign analytics */}
       <section className="flex flex-col gap-3.5">
@@ -122,23 +95,35 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
                     <div className="flex-1"><BarTrack pct={c.responseRate} color="#0369A1" /></div>
                     <div className="flex gap-3.5 text-[12.5px] font-medium text-site-ink/55">
                       <span className="num font-sans tabular-nums">{c.sent.toLocaleString('en')} sent</span>
-                      <span className="num font-sans tabular-nums">{c.responded.toLocaleString('en')} replied</span>
-                      <span className="num font-sans font-semibold tabular-nums text-site-ink2">{formatPercent(c.responseRate)}</span>
+                      {c.responded === 0 ? (
+                        <span className="text-site-ink/45">no replies yet</span>
+                      ) : (
+                        <>
+                          <span className="num font-sans tabular-nums">{c.responded.toLocaleString('en')} replied</span>
+                          <span className="num font-sans font-semibold tabular-nums text-site-ink2">{formatPercent(c.responseRate)}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </Card>
-          <Card className="flex min-w-[260px] flex-[1_1_300px] flex-col justify-center gap-4 px-[22px] py-5">
-            <div>
-              <div className="text-[12.5px] text-site-ink/55">Response → trial booked</div>
-              <div className="num font-sans text-[24px] font-semibold tabular-nums text-site-ink2">{data.broadcast.responseToTrial.toLocaleString('en')}</div>
-            </div>
-            <div>
-              <div className="text-[12.5px] text-site-ink/55">Response → became member</div>
-              <div className="num font-sans text-[24px] font-semibold tabular-nums text-site-ink2">{data.broadcast.responseToMember.toLocaleString('en')}</div>
-            </div>
+          <Card className="flex min-w-[260px] flex-[1_1_300px] flex-col gap-3.5 px-[22px] py-5">
+            <CardTitle>What replies led to</CardTitle>
+            <dl className="flex flex-col gap-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[13px] text-site-ink/65">Booked a trial</dt>
+                <dd className="num font-sans text-[22px] font-semibold tabular-nums text-site-ink2">{data.broadcast.responseToTrial.toLocaleString('en')}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-default,#ece8e2)] pt-3">
+                <dt className="text-[13px] text-site-ink/65">Became a member</dt>
+                <dd className="num font-sans text-[22px] font-semibold tabular-nums text-site-ink2">{data.broadcast.responseToMember.toLocaleString('en')}</dd>
+              </div>
+            </dl>
+            {data.broadcast.responseToTrial + data.broadcast.responseToMember === 0 && (
+              <p className="text-[12px] leading-snug text-site-ink/50">People who reply to a broadcast and then book a trial or join are counted here.</p>
+            )}
           </Card>
         </div>
       </section>
@@ -148,21 +133,27 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
         <SectionTitle>Lead &amp; conversion analytics</SectionTitle>
         <Card className="flex flex-col gap-4 p-[22px]">
           {[
-            { name: 'Hot → trial', bucket: data.leadConversion.hotToTrial, color: '#9BD8A9' },
-            { name: 'Cold → trial', bucket: data.leadConversion.coldToTrial, color: '#D3E3F8' },
-            { name: 'Trial → member', bucket: data.leadConversion.trialToMember, color: '#F2366B' },
+            { name: 'Hot → trial', bucket: data.leadConversion.hotToTrial },
+            { name: 'Cold → trial', bucket: data.leadConversion.coldToTrial },
+            { name: 'Trial → member', bucket: data.leadConversion.trialToMember },
           ].map((f, i) => (
             <div key={f.name} className={i > 0 ? 'flex flex-wrap items-center gap-4 border-t border-[var(--border-default,#ece8e2)] pt-3.5' : 'flex flex-wrap items-center gap-4'}>
               <div className="w-[120px] text-[12.5px] font-medium text-site-ink/55">{f.name}</div>
               <div className="min-w-[220px] flex-1">
-                <div className="mb-[5px] flex justify-between text-[12px] text-site-ink/55">
-                  <span className="num font-sans tabular-nums text-site-ink2">{f.bucket.converted.toLocaleString('en')} converted</span>
-                  <span className="num font-sans tabular-nums text-site-ink2">{f.bucket.total.toLocaleString('en')} total</span>
-                </div>
-                <BarTrack pct={f.bucket.rate} color={f.color} />
+                {f.bucket.total === 0 ? (
+                  <div className="text-[12.5px] text-site-ink/50">No leads reached this stage in this period.</div>
+                ) : (
+                  <>
+                    <div className="mb-[5px] flex justify-between text-[12px] text-site-ink/55">
+                      <span className="num font-sans tabular-nums text-site-ink2">{f.bucket.converted.toLocaleString('en')} converted</span>
+                      <span className="num font-sans tabular-nums text-site-ink2">{f.bucket.total.toLocaleString('en')} total</span>
+                    </div>
+                    <BarTrack pct={f.bucket.rate} color="#B8CAF5" />
+                  </>
+                )}
               </div>
               <div className="w-16 text-right">
-                <div className="num font-sans text-[17px] font-semibold tabular-nums text-site-ink2">{formatPercent(f.bucket.rate)}</div>
+                <div className="num font-sans text-[17px] font-semibold tabular-nums text-site-ink2">{f.bucket.total === 0 ? '—' : formatPercent(f.bucket.rate)}</div>
                 <div className="text-[10.5px] text-site-ink/55">conv. rate</div>
               </div>
             </div>
@@ -203,7 +194,7 @@ export default async function StudioKPIDashboard({ params, searchParams }: {
                 {data.leadConversion.byPlatform.map((p, i) => (
                   <div key={p.platform} className={i > 0 ? 'flex flex-wrap items-center gap-3.5 border-t border-[var(--border-default,#ece8e2)] pt-2.5' : 'flex flex-wrap items-center gap-3.5'}>
                     <div className="w-[110px] truncate text-[12.5px] font-medium text-site-ink/80" title={p.platform}>{p.platform}</div>
-                    <div className="min-w-[120px] flex-1"><BarTrack pct={p.rate} color="#9BD8A9" /></div>
+                    <div className="min-w-[120px] flex-1"><BarTrack pct={p.rate} color="#B8CAF5" /></div>
                     <div className="flex gap-3 text-[12.5px] font-medium text-site-ink/55">
                       <span className="num font-sans tabular-nums">{p.total.toLocaleString('en')} leads</span>
                       <span className="num font-sans font-semibold tabular-nums text-site-ink2">{formatPercent(p.rate)}</span>

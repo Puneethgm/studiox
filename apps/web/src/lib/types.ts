@@ -569,6 +569,9 @@ export interface AIActivityKPI {
   leadsHandledByAI: number;
   estimatedHoursSaved: number;
   humanHandoffRate: number;
+  /** The totals behind humanHandoffRate (absent from an older API). */
+  conversationsActive?: number;
+  conversationsWithStaff?: number;
   trend: AITrendPoint[];
 }
 
