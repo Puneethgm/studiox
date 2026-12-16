@@ -9,14 +9,13 @@ import { SiteSound } from './SiteSound';
 import { PRODUCT } from '@/config/InfAIraSocial';
 
 const LINKS = [
-  { href: '/#product', label: 'Product' },
-  { href: '/#live', label: 'See it live' },
-  { href: '/#industries', label: 'Who it’s for' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#how', label: 'How it works' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/about', label: 'About' },
 ];
 
-/* ── Section links (/#product, /#live, /#industries): arrive AT the section, not via the whole home page. The page
+/* ── Section links (/#features, /#how): arrive AT the section, not via the whole home page. The page
    lands half a screen short of the section and makes one short glide into place, so the section's own entrance
    (rise + card tilt) plays in front of the visitor and it settles fully formed, centred under the nav. ── */
 

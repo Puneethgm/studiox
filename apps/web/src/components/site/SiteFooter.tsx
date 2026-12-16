@@ -15,7 +15,7 @@ const SOCIALS = [
 type Item = readonly [href: string, label: string];
 
 const GROUPS: { title: string; links: readonly Item[] }[] = [
-  { title: 'Product', links: [['/#product', 'Features'], ['/#live', 'See it live'], ['/#industries', 'Who it’s for'], ['/pricing', 'Pricing']] },
+  { title: 'Product', links: [['/#features', 'Features'], ['/#how', 'How it works'], ['/pricing', 'Pricing']] },
   { title: 'Company', links: [['/about', 'About us'], ['https://infaira.ai/', 'InfAIra']] },
   { title: 'Legal', links: [['/privacy', 'Privacy policy'], ['/terms', 'Terms of service'], ['/delete-account', 'Delete account']] },
 ];

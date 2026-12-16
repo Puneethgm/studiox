@@ -55,6 +55,9 @@ module.exports = {
           blush: '#FBD6E0',
           sand: '#EFE7D9',
           pulse: '#F2366B',
+          // Landing-page accent (burnt orange): buttons, highlights and tints. `lt` is for text on dark panels,
+          // `dk` for text on a pale accent tint. Text on `accent` itself is white.
+          accent: { DEFAULT: '#C2410C', lt: '#FB923C', dk: '#7C2D0A' },
           // The fuller shades for bars, rings and segments (the soft tints above are for pills). Text on them is ink.
           fill: { sky: '#BBD3F5', mint: '#9BD8A9', butter: '#F4DC86', rose: '#F2B2C4', sand: '#E5D9C3' },
         },

@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { PRODUCT } from '@/config/InfAIraSocial';
 
 export const metadata: Metadata = {
-  title: `${PRODUCT.name} — One inbox and AI agents for every customer conversation`,
-  description: 'Bring Instagram, WhatsApp, Facebook and TikTok into one inbox, with AI agents that reply in seconds, pipelines, campaigns and payments for any business that talks to customers.',
+  title: `${PRODUCT.name} — The all-in-one AI platform for fitness studios`,
+  description: 'Everything your fitness studio needs in one platform: a unified inbox, AI that replies in under 30 seconds, lead pipeline, campaigns, analytics, member retention and billing.',
   keywords: [
     PRODUCT.name,
     'unified inbox',
@@ -14,6 +14,8 @@ export const metadata: Metadata = {
     'lead pipeline',
     'social media management',
     'multi-location business software',
+    'fitness studio software',
+    'gym lead management',
   ],
   other: {
     'facebook-domain-verification': 'i6qlqq1nelqkbdu4y9udtaysxj29oc',
