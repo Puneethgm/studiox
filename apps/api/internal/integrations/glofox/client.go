@@ -25,6 +25,10 @@ type Client struct {
 	branchID string
 	baseURL  string
 	http     *http.Client
+	// tokens is set only for login-based ("session") clients built by
+	// NewWithSession; then the bearer token is attached by the HTTP
+	// transport (so a 401 can refresh + replay) and apiKey/apiToken are unused.
+	tokens TokenSource
 }
 
 // New returns a configured client. Returns nil when any required credential is missing.
@@ -55,6 +59,11 @@ func NewWithBaseURL(apiKey, apiToken, branchID, baseURL string) *Client {
 
 func (c *Client) addAuth(req *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
+	if c.tokens != nil {
+		// Session mode: Authorization is added by sessionTransport.
+		req.Header.Set("x-glofox-branch-id", c.branchID)
+		return
+	}
 	req.Header.Set("x-glofox-api-token", c.apiToken)
 	req.Header.Set("x-api-key", c.apiKey)
 	req.Header.Set("x-glofox-branch-id", c.branchID)
@@ -496,8 +505,8 @@ type GlofoxMember struct {
 		Status         string `json:"status"`          // "ACTIVE", "INACTIVE", etc.
 		Type           string `json:"type"`            // "time" (unlimited) is the only value seen so far on real data
 		MembershipName string `json:"membership_name"` // e.g. "No Limits Membership" — the plan shown on the Attendance page
-		StartDate      int64  `json:"start_date"`       // unix seconds — this plan's current period start
-		ExpiryDate     int64  `json:"expiry_date"`      // unix seconds — this plan's current period end; 0 if open-ended
+		StartDate      int64  `json:"start_date"`      // unix seconds — this plan's current period start
+		ExpiryDate     int64  `json:"expiry_date"`     // unix seconds — this plan's current period end; 0 if open-ended
 		// BookedEvents: best available signal for a class-count limit (e.g. an
 		// "8 class pack"). Every real plan sampled so far is type "time"
 		// (unlimited) with this at 0, so whether a nonzero value really means

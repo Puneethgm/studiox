@@ -132,7 +132,10 @@ func (w *Worker) tickStudio(ctx context.Context, conn crm.Connection) {
 	}
 	// Field keys match crm_providers.auth_field_defs for Glofox — the same
 	// header names glofox.Client.addAuth sets on every request.
-	gf := glofox.New(creds["x-api-key"], creds["x-glofox-api-token"], creds["x-glofox-branch-id"])
+	// API-key connection, or a login session (self-refreshing) — see
+	// crm.Repo.GlofoxClient. nil when fields are missing or the login session
+	// is waiting for a new code.
+	gf := w.crmRepo.GlofoxClient(&conn, creds)
 	if gf == nil {
 		w.log.Warn("Glofox | Attendance worker — studio's Glofox connection is missing a required field",
 			"component", "glofox_attendance", "studio_id", conn.StudioID)

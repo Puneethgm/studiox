@@ -32,6 +32,7 @@ import (
 	"github.com/projectx/api/internal/integrations/glofox"
 	"github.com/projectx/api/internal/integrations/glofox/attendance"
 	"github.com/projectx/api/internal/integrations/glofox/firstsession"
+	"github.com/projectx/api/internal/integrations/glofox/importer"
 	"github.com/projectx/api/internal/integrations/google"
 	"github.com/projectx/api/internal/integrations/llm"
 	"github.com/projectx/api/internal/integrations/llmgateway"
@@ -442,6 +443,21 @@ func main() {
 	llmResolver := llm.NewResolver(llmRepo, bifrostClient, studiosRepo)
 	crmHandler := crm.NewHandler(crmRepo, crmExecutor, llmRepo, llmResolver)
 
+	// Glofox members + leads import: keeps each connected studio's lead list in
+	// step with Glofox (see internal/integrations/glofox/importer for the rules —
+	// imported people are never auto-messaged). Every 15 min, plus on demand.
+	glofoxImporter := importer.New(crmRepo, leadsRepo, pool, log.With("component", "glofox_import"))
+	glofoxImportHandler := importer.NewHandler(glofoxImporter)
+	// The 15-minute schedule (and the import right after a studio connects) is
+	// OFF unless GLOFOX_IMPORT_AUTO=true, so a first real import is always a
+	// deliberate act (the "Sync now" button, which works regardless).
+	glofoxImportAuto := os.Getenv("GLOFOX_IMPORT_AUTO") == "true"
+	if glofoxImportAuto {
+		go importer.NewWorker(glofoxImporter, log.With("component", "glofox_import"), workerElector).Run(rootCtx)
+	} else {
+		log.Info("Glofox | Automatic members/leads import is OFF (set GLOFOX_IMPORT_AUTO=true to schedule it); \"Sync now\" still works", "component", "glofox_import")
+	}
+
 	// As soon as a studio connects any CRM provider, give Glofox connections
 	// an immediate first poll instead of making the studio wait up to 15 min
 	// for attendanceWorker's shared ticker. TickStudio no-ops for any other
@@ -449,11 +465,21 @@ func main() {
 	crmHandler.OnConnected = func(studioID, _ uuid.UUID) {
 		tCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
+		// First import right away too (no-op if one is already running) — only when automatic import is on.
+		if glofoxImportAuto {
+			_ = glofoxImporter.TriggerAsync(studioID)
+		}
 		if err := attendanceWorker.TickStudio(tCtx, studioID); err != nil {
 			log.Warn("Glofox | Attendance — immediate poll after connect failed, will catch up on next scheduled cycle",
 				"component", "glofox_attendance", "studio_id", studioID, "error", err.Error())
 		}
 	}
+
+	// Keeps every login-based Glofox connection's 24h token renewed (rotating
+	// refresh token, saved under a row lock) so studios are never asked for a
+	// new code unless Glofox itself ends the session.
+	glofoxKeeper := crm.NewGlofoxSessionKeeper(crmRepo, log.With("component", "glofox_session"), workerElector)
+	go glofoxKeeper.Run(rootCtx)
 
 	// Style worker: periodically distills each studio's own staff-authored
 	// replies into a short "communication style" writeup, shown/editable on
@@ -687,6 +713,9 @@ func main() {
 				r.Post("/social-posts/{postId}/story-link-posted", studiosHandler.MarkStoryLinkPosted)
 				identityHandler.StudioRoutes(r)
 				attendanceHandler.AdminRoutes(r)
+				// Studio-scoped Glofox login connect (business name + email + password + emailed code).
+				crmHandler.StudioGlofoxRoutes(r)
+				glofoxImportHandler.StudioRoutes(r)
 				r.Route("/messaging", func(r chi.Router) {
 					msgHandler.AdminRoutes(r)
 				})

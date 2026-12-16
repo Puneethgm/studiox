@@ -6,6 +6,8 @@ import { Card } from '@/components/ui/Card';
 import { Field, SwitchRow, TextField } from '@/components/ui/Field';
 import { FormCard } from '@/components/ui/FormCard';
 import { FIELD_GRID } from '../messaging/NumberField';
+import { GlofoxLoginCard } from './GlofoxLoginCard';
+import type { GlofoxStatus } from './glofoxLogin';
 import { saveGlofoxFirstVisit, saveIntegrations, type IntegrationFields } from './actions';
 import { SecretRow } from './SecretRow';
 
@@ -18,7 +20,7 @@ export interface GlofoxData { show: boolean; enabled: boolean | null }
 
 type Saved = IntegrationsData;
 
-export function IntegrationsClient({ studioId, studioSlug, initial, glofox }: { studioId: string; studioSlug: string; initial: IntegrationsData; glofox: GlofoxData }) {
+export function IntegrationsClient({ studioId, studioSlug, initial, glofox, glofoxLogin }: { studioId: string; studioSlug: string; initial: IntegrationsData; glofox: GlofoxData; glofoxLogin: GlofoxStatus | null }) {
   const [saved, setSaved] = useState<Saved>(initial);
   // A new key remounts a card after a save, so a secret that was just typed disappears from the page and shows as "Saved ••••".
   const [metaKey, setMetaKey] = useState(0);
@@ -90,6 +92,8 @@ export function IntegrationsClient({ studioId, studioSlug, initial, glofox }: { 
           </div>
         )}
       </FormCard>
+
+      {glofoxLogin && <GlofoxLoginCard key={`${glofoxLogin.state}-${glofoxLogin.connected}`} studioId={studioId} status={glofoxLogin} />}
 
       {glofox.show && (glofox.enabled === null ? (
         <Card title="Glofox" serifTitle>

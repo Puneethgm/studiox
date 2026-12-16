@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -71,5 +72,38 @@ func TestGlofoxClientForStudio_UsesStudiosOwnConnection(t *testing.T) {
 	}
 	if got == fallback {
 		t.Fatal("expected the studio's own connection to be used instead of the fallback client")
+	}
+}
+
+// A studio connected with its Glofox LOGIN never pushes leads to Glofox: the
+// helper returns nil, and in particular NOT the platform-wide fallback client
+// (that would push this studio's leads into another studio's Glofox).
+func TestGlofoxClientForStudio_LoginConnectionIsReadOnly(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	cipher, err := secrets.New(os.Getenv("TOKEN_ENCRYPTION_KEY"))
+	if err != nil {
+		t.Fatalf("new cipher: %v", err)
+	}
+	crmRepo := crm.NewRepo(pool, cipher)
+	provider, err := crmRepo.GetProviderByName(ctx, "Glofox")
+	if err != nil {
+		t.Skipf("Glofox provider not seeded in test DB: %v", err)
+	}
+	studioID, _ := seedTestLead(t, ctx, pool, "glofox-login-readonly@example.com")
+
+	creds := crm.BuildGlofoxSessionCreds("Test Biz", "a@b.com", "pw", &glofox.SessionAuth{
+		SessionTokens: glofox.SessionTokens{Token: "t", RefreshToken: "r", ExpiresAt: time.Now().Add(24 * time.Hour)},
+		BranchID:      "br1", Namespace: "ns"}, true)
+	if _, err := crmRepo.CreateConnection(ctx, studioID, provider.ID, creds, nil); err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM crm_connections WHERE studio_id = $1 AND crm_provider_id = $2`, studioID, provider.ID)
+	})
+
+	fallback := glofox.New("fallback-key", "fallback-token", "fallback-branch")
+	if got := glofoxClientForStudio(ctx, crmRepo, studioID, fallback); got != nil {
+		t.Fatal("a login-connected studio must get NO push client (not itself, not the platform-wide fallback)")
 	}
 }

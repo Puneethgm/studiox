@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/projectx/api/internal/integrations/glofox"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,10 +19,12 @@ var ErrNotFound = errors.New("not found")
 type Repo struct {
 	pool   *pgxpool.Pool
 	cipher *secrets.Cipher
+	// glofoxAuth backs login-based Glofox connections (see glofox_session.go).
+	glofoxAuth *glofox.AuthClient
 }
 
 func NewRepo(pool *pgxpool.Pool, cipher *secrets.Cipher) *Repo {
-	return &Repo{pool: pool, cipher: cipher}
+	return &Repo{pool: pool, cipher: cipher, glofoxAuth: glofox.NewAuthClient()}
 }
 
 // ============================================================

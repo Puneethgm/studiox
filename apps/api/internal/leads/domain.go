@@ -116,6 +116,10 @@ type Lead struct {
 	// (the "BarcodeID" column), set when the lead was bulk-imported from one — see
 	// ImportLeads/mapHeaders. Empty for leads from any other source.
 	GlofoxMemberID string `json:"glofoxMemberId,omitempty"`
+	// ImportCreatedAt, when set, is stored as the lead's created_at instead of now() —
+	// used by the Glofox importer so an imported person is dated by when they joined
+	// Glofox, not by the day the import ran. Never serialised.
+	ImportCreatedAt *time.Time `json:"-"`
 	// ExternalSheetID is set when this lead was imported from a studio's
 	// external leads sheet (internal/integrations/sheets/inbound.Worker),
 	// pointing at the ExternalLeadsSheetSettings row it came from. Nil for
