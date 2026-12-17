@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { SUPPORT_EMAIL } from '@/lib/siteConfig';
 
-/** Remembers that this browser has seen (and closed) the offer, so it only appears on a first visit. */
+/** On pages other than the landing page, remembers for this browser tab that the offer was shown, so it doesn't
+ *  reappear on every click between pages. The landing page itself ignores this and shows it on every load. */
 const SEEN_KEY = 'site:early-adopter-offer:v1';
 const SHOW_AFTER_MS = 1500;
 /** Pages where an offer pop-up would get in the way of reading (legal and account pages). */
@@ -14,13 +15,14 @@ const QUIET_PATHS = ['/privacy', '/terms', '/delete-account'];
 const CLAIM_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Early adopter offer')}`;
 
 /**
- * First-visit pop-up for the early-adopter offer. Shown once per browser a moment after the page loads;
- * closing it (button, backdrop, Escape, or claiming the offer) keeps it closed on later visits.
- * "Claim Your Offer" opens an email to support, so nothing here touches billing.
+ * Pop-up for the early-adopter offer. On the landing page it opens a moment after every load or refresh; on other
+ * public pages it opens once per browser tab. Closing it (button, backdrop, Escape, or claiming the offer) keeps it
+ * closed until the next load. "Claim Your Offer" opens an email to support, so nothing here touches billing.
  */
 export function EarlyAdopterOffer() {
   const pathname = usePathname();
   const quiet = QUIET_PATHS.some((p) => pathname?.startsWith(p));
+  const landing = pathname === '/';
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false); // drives the fade-in once mounted
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -28,25 +30,27 @@ export function EarlyAdopterOffer() {
   const claimRef = useRef<HTMLAnchorElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  // Decide once per page load whether this visitor should see it.
+  // Decide once per page load whether to show it.
   useEffect(() => {
     if (quiet) return;
-    let seen = false;
-    try { seen = localStorage.getItem(SEEN_KEY) !== null; } catch { /* storage blocked: show it once per page load */ }
-    if (seen) return;
+    if (!landing) {
+      let seen = false;
+      try { seen = sessionStorage.getItem(SEEN_KEY) !== null; } catch { /* storage blocked: show it */ }
+      if (seen) return;
+    }
     const t = setTimeout(() => {
       returnFocus.current = document.activeElement as HTMLElement | null;
       setOpen(true);
     }, SHOW_AFTER_MS);
     return () => clearTimeout(t);
-  }, [quiet]);
+  }, [quiet, landing]);
 
   const close = useCallback(() => {
-    try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* ignore */ }
+    if (!landing) { try { sessionStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* ignore */ } }
     setShown(false);
     setOpen(false);
     returnFocus.current?.focus?.();
-  }, []);
+  }, [landing]);
 
   // While open: fade in, lock page scroll, move focus into the dialog, Escape closes, Tab stays inside.
   useEffect(() => {
