@@ -1,57 +1,81 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import {
-  AudioLines, BarChart3, Check, ChevronDown, CreditCard, Crown, Database, Facebook, Headset,
-  MapPin, Megaphone, MessageCircle, Palette, Plug, RefreshCw, ScrollText, ShieldCheck, Sparkles, Bot, BookOpen, Building2, Share2, ChartNoAxesCombined, Sprout, TrendingUp,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronDown, CreditCard, RefreshCw, Sparkles } from 'lucide-react';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { ClosingCta } from '@/components/site/ClosingCta';
 import { siteFontClass } from '@/components/site/fonts';
-import { Tabs } from '@/components/ui/Tabs';
 import { SUPPORT_EMAIL } from '@/lib/siteConfig';
 import { PRODUCT } from '@/config/InfAIraSocial';
 
 type Tier = {
   name: string;
-  price: number;
-  cycle: string;
+  /** Monthly price in SGD; null = custom pricing (shown as "Custom"). */
+  price: number | null;
   description: string;
+  /** Extra line under the price, e.g. how custom pricing is worked out. */
+  note?: string;
+  /** What the plan's button says. */
+  cta: string;
   features: string[];
   highlight?: boolean;
 };
 
-// Shown only if /api/v1/public/platform/plans is unavailable.
-const FALLBACK_TIERS: Tier[] = [
+// The plans shown on this page. They are written here, not read from the live "platform_plans" setting: that setting
+// also drives the Stripe upgrade checkout (which looks plans up by exact name), so changing it is a billing change.
+// Each plan lists only what it adds; the card adds "Everything in <previous plan>, plus:" itself.
+const TIERS: Tier[] = [
   {
     name: 'Starter',
-    price: 49,
-    cycle: 'monthly',
-    description: 'For a single location getting started with an AI-powered inbox.',
-    features: ['1 connected location', 'AI reply assistant', 'Basic FAQ knowledge base', 'WhatsApp & Instagram DMs', 'Email support'],
+    price: 249,
+    description: 'For a single studio getting started with an AI-powered inbox.',
+    cta: 'Get started',
+    features: [
+      '1 studio',
+      'Unified customer inbox',
+      'AI-powered reply assistant',
+      'Studio-specific FAQ knowledge base',
+      'WhatsApp and Instagram conversations',
+      'Basic lead management',
+      'Human handover',
+      'Email support',
+    ],
   },
   {
     name: 'Grow',
-    price: 99,
-    cycle: 'monthly',
-    description: 'For growing teams that want full automation and payments.',
-    features: ['Up to 3 connected locations', 'Advanced AI conversations', 'Unlimited FAQ uploads', 'Stripe payments', 'WhatsApp, Instagram & Facebook DMs'],
+    price: 299,
+    description: 'Everything you need to manage and grow your studio.',
+    cta: 'Get started',
     highlight: true,
+    features: [
+      'Advanced AI conversations',
+      'Complete lead pipeline and follow-ups',
+      'AI-powered campaigns and content planning',
+      'Campaign scheduling and management',
+      'Member engagement and retention campaigns',
+      'Birthday rewards and win-back communication',
+      'Analytics and performance dashboards',
+      'Stripe payments and recurring memberships',
+      'Advanced automation and workflows',
+    ],
   },
   {
     name: 'Scale',
-    price: 199,
-    cycle: 'monthly',
-    description: 'For multi-location brands running every branch from one place.',
-    features: ['Unlimited locations', 'Custom AI voice tuning', 'Multi-agent broadcasts', 'Performance dashboards', 'CRM sync & exports'],
-  },
-  {
-    name: 'Enterprise',
-    price: 399,
-    cycle: 'monthly',
-    description: 'Bespoke setup, dedicated hosting and support for large organisations.',
-    features: ['Custom SLA agreements', 'Dedicated database instance', 'Custom integration development', 'White-label dashboard option', '24/7 dedicated phone support'],
+    price: null,
+    description: 'One connected platform across all your studios.',
+    note: 'Pricing based on the number of studios, requirements and implementation scope.',
+    cta: 'Talk to us',
+    features: [
+      'Multiple studio management',
+      'Centralised owner dashboard',
+      'Individual studio-level data and access',
+      'Consolidated performance visibility',
+      'Custom AI configuration',
+      'Multi-location campaign management',
+      'Integration support',
+      'Dedicated onboarding and support',
+    ],
   },
 ];
 
@@ -61,37 +85,8 @@ const PROMISES: [React.ElementType, string, string][] = [
   [Sparkles, 'Fast set-up', 'Upload your FAQs and your AI agents can use them straight away.'],
 ];
 
-// Compare-plans matrix, built from each plan's feature list (plans are cumulative: "Everything in X, plus").
-// Shown only while the live plans are exactly these four, so it can't drift from what the API sells.
-const COMPARE_PLANS = ['Starter', 'Grow', 'Scale', 'Enterprise'];
-const PLAN_ICON: Record<string, React.ElementType> = { Starter: Sprout, Grow: TrendingUp, Scale: Building2, Enterprise: Crown };
-type Cell = string | boolean;
-type Row = { icon: React.ElementType; label: string; hint: string; cells: [Cell, Cell, Cell, Cell] };
-const COMPARE: { group: string; icon: React.ElementType; rows: Row[] }[] = [
-  { group: 'Channels & locations', icon: Share2, rows: [
-    { icon: MapPin, label: 'Connected locations', hint: 'Store, branch or office locations', cells: ['1', 'Up to 3', 'Unlimited', 'Unlimited'] },
-    { icon: MessageCircle, label: 'WhatsApp & Instagram DMs', hint: 'Automate and manage conversations', cells: [true, true, true, true] },
-    { icon: Facebook, label: 'Facebook DMs', hint: 'Bring all your messages together', cells: [false, true, true, true] },
-  ] },
-  { group: 'AI agents', icon: Sparkles, rows: [
-    { icon: Bot, label: 'AI replies', hint: 'Smart, on-brand responses', cells: ['Assistant', 'Advanced', 'Advanced', 'Advanced'] },
-    { icon: BookOpen, label: 'FAQ knowledge base', hint: 'Train with your business data', cells: ['Basic', 'Unlimited', 'Unlimited', 'Unlimited'] },
-    { icon: AudioLines, label: 'Custom AI voice tuning', hint: 'Your brand, your voice', cells: [false, false, true, true] },
-  ] },
-  { group: 'Growth tools', icon: ChartNoAxesCombined, rows: [
-    { icon: CreditCard, label: 'Stripe payments', hint: 'Take deposits and payments in chat', cells: [false, true, true, true] },
-    { icon: Megaphone, label: 'Multi-agent broadcasts', hint: 'Message whole segments at once', cells: [false, false, true, true] },
-    { icon: BarChart3, label: 'Performance dashboards', hint: 'Replies, bookings and revenue at a glance', cells: [false, false, true, true] },
-    { icon: RefreshCw, label: 'CRM sync & exports', hint: 'Keep your CRM up to date', cells: [false, false, true, true] },
-  ] },
-  { group: 'Support & security', icon: ShieldCheck, rows: [
-    { icon: Headset, label: 'Support', hint: 'How you reach our team', cells: ['Email', 'Email', 'Email', '24/7 phone'] },
-    { icon: ScrollText, label: 'Custom SLA agreements', hint: 'Agreed response and uptime terms', cells: [false, false, false, true] },
-    { icon: Database, label: 'Dedicated database instance', hint: 'Your data on its own instance', cells: [false, false, false, true] },
-    { icon: Plug, label: 'Custom integration development', hint: 'Connected to your own systems', cells: [false, false, false, true] },
-    { icon: Palette, label: 'White-label dashboard option', hint: 'Your brand on the dashboard', cells: [false, false, false, true] },
-  ] },
-];
+/** A plan button is an email to support with the plan in the subject, until plan checkout is set up for these plans. */
+const planHref = (name: string) => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${PRODUCT.name} plan: ${name}`)}`;
 
 const FAQS = [
   { q: 'Can I change or cancel my plan later?', a: 'Yes. Upgrade, downgrade or cancel any time. Your conversations and contacts stay with you when you switch.' },
@@ -100,13 +95,6 @@ const FAQS = [
   { q: 'How are payments handled?', a: 'Checkout and billing are processed securely by Stripe. We never see or store your card details.' },
   { q: 'Not sure which plan fits?', a: `Tell us how many locations and channels you run and we’ll recommend the right setup. Email ${SUPPORT_EMAIL}.` },
 ];
-
-/** One plan's value for one row of the plan comparison: a tick, a dash or a few words. */
-function CompareValue({ value }: { value: Cell }) {
-  if (value === true) return <Check className="mx-auto h-4 w-4 text-emerald-600" strokeWidth={2.2} aria-label="Included" />;
-  if (value === false) return <span className="text-[14px] text-[var(--text-secondary)]/50" aria-label="Not included">—</span>;
-  return <>{value}</>;
-}
 
 // Bold the value that makes a line an upgrade ("Up to 3", "Unlimited", "24/7", "Advanced"…).
 const KEY = /^(Up to \d[\d,]*|Unlimited|24\/7|\d[\d,]*|Advanced|Custom|Dedicated|Multi-agent|White-label)\b/;
@@ -122,70 +110,37 @@ function Feature({ text, dark }: { text: string; dark?: boolean }) {
 }
 
 export default function PricingPage() {
-  const [loadingTier, setLoadingTier] = useState<string | null>(null);
-  const [tiers, setTiers] = useState<Tier[]>(FALLBACK_TIERS);
-  const [error, setError] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [compared, setCompared] = useState<string | null>(null); // the plan the phone comparison shows
 
-  useEffect(() => {
-    // Non-OK responses (e.g. the API being down returns plain-text "Internal Server Error")
-    // must not be parsed as JSON; the built-in FALLBACK_TIERS stay on screen instead.
-    fetch('/api/v1/public/platform/plans')
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`plans request failed: HTTP ${res.status}`))))
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) setTiers(data);
-      })
-      .catch((err) => console.warn('Using built-in pricing plans:', err));
-  }, []);
-
-  const handleSelectPlan = async (tierName: string) => {
-    setLoadingTier(tierName);
-    setError(null);
-    try {
-      const res = await fetch('/api/v1/public/platform/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: tierName }),
-      });
-      if (!res.ok) throw new Error('Failed to create checkout session');
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-    } catch (e) {
-      console.error(e);
-      setError('We couldn’t start checkout. Please try again, or contact us if it keeps happening.');
-    } finally {
-      setLoadingTier(null);
-    }
-  };
-
-  const per = (t: Tier) => (t.cycle?.toLowerCase() === 'one-time' ? 'one-time' : '/mo');
-  const prevOf = (t: Tier) => tiers[tiers.indexOf(t) - 1];
+  const prevOf = (t: Tier) => TIERS[TIERS.indexOf(t) - 1];
 
   const choose = (t: Tier, dark?: boolean) => (
-    <button
-      onClick={() => handleSelectPlan(t.name)}
-      disabled={loadingTier !== null}
-      className={`inline-flex h-10 w-full items-center justify-center rounded-full px-6 text-[14px] font-medium disabled:opacity-50 ${
+    <a
+      href={planHref(t.name)}
+      className={`inline-flex h-10 w-full items-center justify-center rounded-full px-6 text-[14px] font-medium ${
         dark ? 'bg-white text-[var(--text-primary)]' : 'bg-[var(--text-primary)] text-white'
       }`}
     >
-      {loadingTier === t.name ? 'Opening checkout…' : 'Get started'}
-    </button>
+      {t.cta}
+    </a>
   );
-
-  // Below 1024px the comparison shows one plan at a time: the highlighted one until another is picked.
-  const shown = tiers.find((t) => t.name === compared) ?? tiers.find((t) => t.highlight) ?? tiers[0]!;
-  const shownIndex = tiers.indexOf(shown);
 
   const Plan = ({ t, dark }: { t: Tier; dark?: boolean }) => (
     <div className="flex h-full flex-col">
       <span className="text-[13px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">{t.name}</span>
-      <div className="mt-2 flex items-baseline gap-1">
-        <span className="font-display text-[40px] leading-[1.1] tracking-[-0.03em]">${t.price}</span>
-        <span className={`text-[15px] ${dark ? 'text-white/50' : 'text-[var(--text-secondary)]'}`}>{per(t)}</span>
+      <div className="mt-2 flex items-baseline gap-1.5">
+        {t.price === null ? (
+          <span className="font-display text-[40px] leading-[1.1] tracking-[-0.03em]">Custom</span>
+        ) : (
+          <>
+            <span className={`text-[15px] ${dark ? 'text-white/50' : 'text-[var(--text-secondary)]'}`}>SGD</span>
+            <span className="font-display text-[40px] leading-[1.1] tracking-[-0.03em]">{t.price}</span>
+            <span className={`text-[15px] ${dark ? 'text-white/50' : 'text-[var(--text-secondary)]'}`}>/month</span>
+          </>
+        )}
       </div>
-      <p className={`mt-2 min-h-[40px] text-[13px] leading-[1.4] ${dark ? 'text-white/65' : 'text-[var(--text-secondary)]'}`}>{t.description}</p>
+      <p className={`mt-2 text-[13px] leading-[1.4] ${dark ? 'text-white/65' : 'text-[var(--text-secondary)]'}`}>{t.description}</p>
+      {t.note && <p className={`mt-1.5 text-[12.5px] leading-[1.4] ${dark ? 'text-white/55' : 'text-[var(--text-secondary)]/80'}`}>{t.note}</p>}
       <div className="mt-5">{choose(t, dark)}</div>
       <ul className="mt-5 flex flex-col gap-2">
         {prevOf(t) && (
@@ -208,15 +163,14 @@ export default function PricingPage() {
             Pick the plan that <em className="italic">fits</em> your business
           </h1>
           <p className="mx-auto mt-4 max-w-[52ch] text-[16px] text-[var(--text-secondary)] sm:text-[18px]">
-            Every plan includes the unified inbox and AI agents. Billed monthly, cancel any time.
+            Every plan includes the unified customer inbox and an AI reply assistant. Cancel any time.
           </p>
         </div>
 
-        {error && <p role="alert" className="mx-auto mt-6 max-w-[640px] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] px-5 py-3 text-center text-[13px] text-rose-700">{error}</p>}
 
         {/* Flat, even row of plan cards */}
-        <div className="mx-auto mt-10 grid max-w-[1180px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {tiers.map((t) => (
+        <div className="mx-auto mt-10 grid max-w-[1040px] grid-cols-1 gap-5 lg:grid-cols-3">
+          {TIERS.map((t) => (
             <div
               key={t.name}
               className={`relative rounded-[20px] border p-5 shadow-card ${
@@ -230,7 +184,7 @@ export default function PricingPage() {
         </div>
 
         {/* Promises — same compact grid-of-rows pattern as the homepage's capability strip */}
-        <div className="mx-auto mt-10 grid max-w-[1180px] grid-cols-1 gap-px overflow-hidden rounded-[20px] border border-[var(--border-default)] bg-[var(--border-default)] sm:grid-cols-3">
+        <div className="mx-auto mt-10 grid max-w-[1040px] grid-cols-1 gap-px overflow-hidden rounded-[20px] border border-[var(--border-default)] bg-[var(--border-default)] sm:grid-cols-3">
           {PROMISES.map(([Icon, title, text]) => (
             <div key={title} className="flex gap-3 bg-[var(--bg-card)] p-5">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--bg-page)]"><Icon className="h-4.5 w-4.5" strokeWidth={1.8} /></span>
@@ -239,94 +193,6 @@ export default function PricingPage() {
           ))}
         </div>
       </section>
-
-      {/* Compare plans */}
-      {tiers.map((t) => t.name).join() === COMPARE_PLANS.join() && (
-        <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
-          <div className="text-center">
-            <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Compare</span>
-            <h2 className="mt-3 font-display text-[28px] tracking-[-0.02em] sm:text-[34px]">What each plan includes</h2>
-          </div>
-
-          <div className="mt-10 hidden overflow-x-auto rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] lg:block">
-            <table className="w-full min-w-[800px] table-fixed border-collapse text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[var(--border-default)]">
-                  <th className="w-[30%] px-5 py-4 text-left align-bottom font-normal text-[var(--text-secondary)]">Feature</th>
-                  {tiers.map((t) => {
-                    const Icon = PLAN_ICON[t.name] ?? Sprout;
-                    return (
-                      <th key={t.name} className="relative w-[17.5%] border-l border-[var(--border-default)] px-4 py-4 text-left align-bottom font-normal">
-                        {t.highlight && <span className="absolute -top-2.5 right-3 rounded-full bg-[var(--text-primary)] px-2 py-0.5 text-[10px] font-semibold text-white">Popular</span>}
-                        <Icon className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.8} />
-                        <div className="mt-1.5 text-[14px] font-medium">{t.name}</div>
-                        <div className="text-[12px] text-[var(--text-secondary)]">${t.price}/mo</div>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              {COMPARE.map((g) => (
-                <tbody key={g.group}>
-                  <tr>
-                    <td colSpan={5} className="bg-[var(--bg-page)] px-5 py-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
-                      <span className="flex items-center gap-2"><g.icon className="h-3.5 w-3.5" />{g.group}</span>
-                    </td>
-                  </tr>
-                  {g.rows.map((r) => (
-                    <tr key={r.label} className="border-b border-[var(--border-default)] last:border-b-0">
-                      <td className="px-5 py-3.5 text-left">
-                        <div className="text-[13.5px] font-medium">{r.label}</div>
-                        <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{r.hint}</div>
-                      </td>
-                      {r.cells.map((c, i) => (
-                        <td key={i} className="border-l border-[var(--border-default)] px-4 py-3.5 text-center">
-                          <CompareValue value={c} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </div>
-
-          {/* Below 1024px: one plan's values beside each feature, with a sticky plan switcher at the bottom. */}
-          <div className="mx-auto mt-8 max-w-[640px] lg:hidden">
-            <div className="rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-1">
-              {COMPARE.map((g) => (
-                <div key={g.group}>
-                  <div className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--bg-page)] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
-                    <g.icon className="h-3.5 w-3.5" />{g.group}
-                  </div>
-                  <ul>
-                    {g.rows.map((r) => (
-                      <li key={r.label} className="flex items-center gap-3 border-b border-[var(--border-default)] px-1 py-3 last:border-b-0">
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13.5px] font-medium">{r.label}</span>
-                          <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">{r.hint}</span>
-                        </span>
-                        <span className="min-w-6 shrink-0 text-center text-[13.5px]"><CompareValue value={r.cells[shownIndex]!} /></span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-            <div className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-20 mt-3 rounded-[20px] border border-[var(--border-default)] bg-[var(--bg-card)] p-2 shadow-card">
-              <Tabs<string> label="Plan to compare" size="lg" className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1" value={shown.name} onChange={setCompared} items={tiers.map((t) => ({ key: t.name, label: t.name }))} />
-              {error && <p role="alert" className="mt-2 rounded-2xl border border-[var(--border-default)] px-4 py-2 text-[12.5px] text-rose-700">{error}</p>}
-              <button
-                type="button" onClick={() => handleSelectPlan(shown.name)} disabled={loadingTier !== null}
-                className="mt-2 flex h-11 w-full items-center justify-between gap-3 rounded-full bg-[var(--text-primary)] px-5 text-[14px] font-medium text-white disabled:opacity-50"
-              >
-                <span>{loadingTier === shown.name ? 'Opening checkout…' : 'Get started'}</span>
-                <span className="text-[13px] tabular-nums text-white/70">${shown.price}{per(shown)}</span>
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* One place, not six tools */}
       <section className="mx-auto mt-24 max-w-[1180px] px-4 sm:px-8">
@@ -339,7 +205,7 @@ export default function PricingPage() {
             <div className="flex items-center justify-around gap-6 text-center">
               <div>
                 <div className="text-[12.5px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">With {PRODUCT.name}</div>
-                <div className="mt-2 font-display text-[40px] tracking-[-0.03em]">${(tiers.find((t) => t.highlight) ?? tiers[0])!.price}<span className="text-[16px] text-[var(--text-secondary)]">/mo</span></div>
+                <div className="mt-2 font-display text-[40px] tracking-[-0.03em]"><span className="text-[16px] text-[var(--text-secondary)]">SGD </span>{(TIERS.find((t) => t.highlight) ?? TIERS[0])!.price}<span className="text-[16px] text-[var(--text-secondary)]">/mo</span></div>
               </div>
               <div>
                 <div className="text-[12.5px] font-medium uppercase tracking-[0.04em] text-[var(--text-secondary)]">Instead of</div>

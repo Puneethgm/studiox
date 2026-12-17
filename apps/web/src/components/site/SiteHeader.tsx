@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import { SiteLogo } from './Logo';
 import { SiteSound } from './SiteSound';
+import { EarlyAdopterOffer } from './EarlyAdopterOffer';
 import { PRODUCT } from '@/config/InfAIraSocial';
 
 const LINKS = [
@@ -138,6 +139,7 @@ export function SiteHeader({ brand }: { brand?: 'infaira' } = {}) {
   }, []);
 
   return (
+    <>
     <header
       className={`site-glass fixed inset-x-0 z-50 mx-auto w-[calc(100%-48px)] rounded-[26px] transition-[top] duration-500 ease-[cubic-bezier(.2,.9,.1,1)] md:w-[calc(100%-96px)] md:max-w-[920px] ${
         scrolled ? 'top-3' : 'top-[25px]'
@@ -193,5 +195,8 @@ export function SiteHeader({ brand }: { brand?: 'infaira' } = {}) {
         </div>
       )}
     </header>
+    {/* A sibling, not a child: the header's blur would otherwise become the pop-up's positioning box. */}
+    <EarlyAdopterOffer />
+    </>
   );
 }
